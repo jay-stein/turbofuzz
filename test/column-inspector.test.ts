@@ -144,7 +144,7 @@ test("the one button the inspector has opens the column's menu, and only when it
   assert.ok(panel !== null);
   const buttons = [...panel.querySelectorAll("button, select, input")];
   assert.deepEqual(buttons.map((button) => button.textContent), ["Menu options ▾"], "every other part still only informs");
-  (buttons[0] as HTMLButtonElement).click();
+  (buttons[0] as unknown as HTMLButtonElement).click();
   assert.equal(opened.length, 1, "the column's menu opens");
   assert.equal(doc().querySelector(".column-inspector"), null, "and the panel gets out of its way");
 });
