@@ -964,6 +964,8 @@ export class ChartsPanel {
         onBrush: this.options.onBrush,
         onHighlight: (source, actions, label) => {
           for (const card of this.liveCards()) if (card !== source) card.setLinkedHighlight(actions, label);
+          // The hovered mark's rows light up in the peek, when the peek shows the table this chart draws.
+          this.peek.highlight(source === this.activeCard() && source.config.source === "" ? actions : null);
         },
         requestSliceBreakdown: this.options.requestSliceBreakdown,
         onRemove: (target) => this.removeCard(target),

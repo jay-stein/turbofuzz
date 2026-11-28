@@ -12,6 +12,9 @@ import { formatChartNumber, isNumericType } from "./chart-utils.js";
 import { el, svgIcon } from "./dom.js";
 import type { AggregateMessage, ColumnMeta, PivotMessage, RowsMessage } from "../worker/protocol.js";
 import type { ChartSource } from "./chart-card-types.js";
+import type { HitAction } from "./chart-hit-regions.js";
+import { parseDate } from "../parse/dates.js";
+import { parseNumber } from "../parse/numbers.js";
 
 /** The table peek shows this many rows. */
 export const PEEK_ROWS = 100;
@@ -75,9 +78,16 @@ export class ChartPeek {
   private key = "";
   private ticket = 0;
   private actionRun: () => void = () => undefined;
+  /** The table rows on show, for lighting the ones in a hovered mark; null for a view or a message. */
+  private rows: string[][] | null = null;
+  /** How many shown rows are in the hovered mark. */
+  private readonly hits: HTMLElement;
+  /** The mark lit now, so the same hover is not worked out again. */
+  private lit = "";
 
   constructor(private readonly options: PeekOptions) {
     this.summary = el("span", { class: "charts-peek-summary" });
+    this.hits = el("span", { class: "charts-peek-hits", "aria-live": "polite" });
     this.toggle = el(
       "button",
       { class: "small charts-peek-toggle", type: "button", title: "Peek at the data: the table's first rows, or the Pivot View the open chart draws", "aria-controls": "charts-peek" },
@@ -98,7 +108,7 @@ export class ChartPeek {
       this.toggle.focus();
     });
     this.root = el("section", { class: "charts-peek", id: "charts-peek", "aria-label": "Peek at the data" }, [
-      el("div", { class: "charts-peek-head" }, [this.summary, el("span", { class: "grow" }), this.action, close]),
+      el("div", { class: "charts-peek-head" }, [this.summary, this.hits, el("span", { class: "grow" }), this.action, close]),
       this.body,
     ]);
     this.context = options.context();
@@ -165,7 +175,7 @@ export class ChartPeek {
     const ticket = ++this.ticket;
     void request(0, PEEK_ROWS).then(
       (message) => {
-        if (ticket === this.ticket) this.fill(tableRows(this.options.columns(), message.rows, used));
+        if (ticket === this.ticket) this.fill(tableRows(this.options.columns(), message.rows, used), message.rows.length > 0 ? message.rows : null);
       },
       () => {
         if (ticket === this.ticket) this.fill(wait("Could not load the rows."));
@@ -205,12 +215,90 @@ export class ChartPeek {
     this.actionRun = run;
   }
 
-  private fill(content: HTMLElement): void {
+  private fill(content: HTMLElement, rows: string[][] | null = null): void {
     // Keep the reader's place when the same data comes back with new values.
     const left = this.body.scrollLeft;
     this.body.replaceChildren(content);
     this.body.scrollLeft = left;
+    this.rows = rows;
+    this.body.classList.remove("lit");
+    this.hits.textContent = "";
+    this.lit = "";
   }
+
+  /**
+   * A mark hovered on the chart: the rows shown here that are in it light up, top to bottom, and
+   * the head says how many. Only the table's rows (a view's rows are already summed); a mark whose
+   * rows cannot be told from the text shown lights nothing rather than a guess.
+   */
+  highlight(actions: readonly HitAction[] | null): void {
+    const key = actions === null ? "" : JSON.stringify(actions);
+    if (key === this.lit) return;
+    this.lit = key;
+    const trs = this.body.querySelectorAll<HTMLTableRowElement>(".chart-peek-table tbody tr");
+    for (const tr of trs) tr.classList.remove("hit");
+    this.body.classList.remove("lit");
+    this.hits.textContent = "";
+    if (actions === null || this.rows === null || !this.open) return;
+    const match = rowMatcher(actions, this.options.columns());
+    if (match === null) return;
+    let count = 0;
+    let first: HTMLTableRowElement | null = null;
+    this.rows.forEach((row, index) => {
+      const tr = trs[index];
+      if (tr === undefined || !match(row)) return;
+      // The ripple's step: the first dozen lit rows come in one after another, the rest with the last.
+      tr.style.setProperty("--peek-hit", String(Math.min(count, 12)));
+      tr.classList.add("hit");
+      first ??= tr;
+      count++;
+    });
+    this.body.classList.toggle("lit", count > 0);
+    const shown = this.rows.length;
+    this.hits.textContent = count === 0 ? `none of these ${shown.toLocaleString()} rows` : `${count.toLocaleString()} of these ${shown.toLocaleString()} ${shown === 1 ? "row" : "rows"}`;
+    // The first lit row into the peek's own view (never the page's): only when none is in view now.
+    if (first !== null) {
+      const top = (first as HTMLTableRowElement).offsetTop;
+      const head = this.body.querySelector("thead")?.offsetHeight ?? 0;
+      const lit = [...trs].filter((tr) => tr.classList.contains("hit"));
+      const inView = lit.some((tr) => tr.offsetTop >= this.body.scrollTop + head && tr.offsetTop + tr.offsetHeight <= this.body.scrollTop + this.body.clientHeight);
+      if (!inView) this.body.scrollTop = Math.max(0, top - head);
+    }
+  }
+}
+
+/**
+ * Whether a row, as the peek shows it, is in a mark: the same test as filtering the table to that
+ * mark (a value is the mark's category, a number or date within its range ends included, text
+ * contains its words). Null when a part of the mark cannot be checked from the shown text.
+ */
+export function rowMatcher(actions: readonly HitAction[], columns: readonly ColumnMeta[]): ((row: readonly string[]) => boolean) | null {
+  const tests: ((row: readonly string[]) => boolean)[] = [];
+  for (const action of actions) {
+    const meta = columns[action.column];
+    if (meta === undefined) return null;
+    const column = action.column;
+    if (action.kind === "values") {
+      const label = (meta.categories ?? meta.groups)?.labels[action.code];
+      if (label === undefined) return null;
+      tests.push((row) => (row[column] ?? "") === label);
+    } else if (action.kind === "range") {
+      const date = meta.type === "date" || meta.type === "datetime";
+      if (!date && !isNumericType(meta.type)) return null;
+      const { min, max } = action;
+      tests.push((row) => {
+        const raw = row[column] ?? "";
+        if (raw === "") return false;
+        const value = date ? parseDate(raw, meta.dateOrder) : parseNumber(raw, meta.numberLocale);
+        return !Number.isNaN(value) && (min === null || value >= min) && (max === null || value <= max);
+      });
+    } else {
+      const query = action.query.trim().toLowerCase();
+      if (query === "") return null;
+      tests.push((row) => (row[column] ?? "").toLowerCase().includes(query));
+    }
+  }
+  return tests.length === 0 ? null : (row) => tests.every((test) => test(row));
 }
 
 function wait(text: string): HTMLElement {

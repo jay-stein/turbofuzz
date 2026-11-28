@@ -20537,6 +20537,37 @@ mark.cmp-ch {
   font-style: italic;
 }
 
+/* A mark hovered on the chart: its rows here light up, the rest step back. */
+.charts-peek-hits {
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.charts-peek-hits:not(:empty)::before {
+  content: "· ";
+  color: var(--text-dim);
+}
+.charts-peek-body.lit tbody tr:not(.hit) td {
+  opacity: 0.45;
+}
+.chart-peek-table tbody tr.hit td {
+  background: var(--accent-soft);
+}
+.chart-peek-table tbody tr.hit td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+@keyframes chart-peek-hit-in {
+  from { background: transparent; transform: translateX(-3px); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .charts-peek-body tbody td { transition: opacity 120ms ease-out; }
+  .chart-peek-table tbody tr.hit td {
+    animation: chart-peek-hit-in 180ms ease-out both;
+    animation-delay: calc(var(--peek-hit, 0) * 22ms);
+  }
+}
+
 /* Renaming a chart in place: the headline becomes this box. */
 .chart-headline .chart-title-edit {
   flex: 0 1 320px;
