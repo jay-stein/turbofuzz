@@ -35,6 +35,12 @@ export function contributionReason(entry: Contribution): string {
   return `${entry.label} ${value} is ${magnitude}${direction} the typical ${median}${ratioText}`;
 }
 
+/** The readout with nothing pointed at: what it will show. */
+export function clearPointTip(tooltip: HTMLElement): void {
+  tooltip.classList.add("empty");
+  tooltip.replaceChildren(el("span", { class: "outliers-tip-dim" }, ["Point at a dot to see its row here; click a red one to open its analysis."]));
+}
+
 /**
  * The hover card for a landscape dot. A flagged dot with reasons says how unusual it is, why,
  * the values behind it, and that a click opens its analysis; any other dot says what it is.
@@ -47,6 +53,7 @@ export function fillPointTip(
   result: OutlierAnalysisMessage | null,
   methodLabel: string,
 ): boolean {
+  tooltip.classList.remove("empty");
   const detail = result === null ? undefined : findDetail(result, row);
   const rowName = `Row ${(row + 1).toLocaleString()}`;
   if (!flagged || detail === undefined || result === null) {

@@ -36,7 +36,8 @@ import {
 import { votesForRow, type RowVotes } from "../data/outlier-votes.js";
 import type { OutlierProgress } from "../data/outliers.js";
 import { paintComputeDonut, renderComputeDonut } from "./outliers-compute-donut.js";
-import { contributionReason, fillPointTip, findDetail, formatScore } from "./outliers-point-tip.js";
+import { buildChartControls, buildForestAdvice, describeChange, drawChangeMarks, FLAG_LEVELS, flaggedRows } from "./outliers-chart-controls.js";
+import { clearPointTip, contributionReason, fillPointTip, findDetail, formatScore } from "./outliers-point-tip.js";
 import { clear, el } from "./dom.js";
 import { pageHead } from "./page-head.js";
 import { describeScope } from "./scope.js";
@@ -53,6 +54,8 @@ export interface OutliersPanelOptions {
     mode: OutlierMode;
     seed?: number;
     respectFilters?: boolean;
+    /** Isolation Forest's tree count (100 standard, up to 500). */
+    trees?: number;
   }, onProgress?: (progress: OutlierProgress) => void): Promise<OutlierAnalysisMessage>;
   requestCorrelation(respectFilters: boolean): Promise<CorrelationMessage | null>;
   requestRelationships(respectFilters: boolean): Promise<RelationshipsMessage | null>;
@@ -94,7 +97,7 @@ const METHODS: readonly {
     label: "Isolation Forest",
     blurb: "Global anomalies across many numeric columns.",
     needs: "2+ numeric features, complete rows",
-    route: "Up to 300k rows · Deep: 200 trees on bigger samples",
+    route: "Up to 300k rows · 100 trees, or 200 / 500 when its check says it helps",
   },
   {
     id: "pca",
@@ -110,16 +113,6 @@ const METHODS: readonly {
     needs: "2+ numeric features, enough rows",
     route: "Up to 100k rows × 10 columns, every time",
   },
-];
-
-/** What Deep does, said plainly (the settings are in data/outliers.ts; time from bench/outliers.ts). */
-const DEEP_FOREST_TEXT =
-  "Deep Isolation Forest runs the same method more thoroughly: 200 trees, each grown on 1,024 sampled rows, and up to 40 columns (the scan uses 100 trees on 256 rows and up to 20 columns). Scores come out steadier; the top rows usually stay the same. About 15 seconds on 300,000 rows.";
-
-const CONTAMINATION_OPTIONS: readonly { value: number; label: string }[] = [
-  { value: 0.005, label: "Top 0.5%" },
-  { value: 0.01, label: "Top 1%" },
-  { value: 0.05, label: "Top 5%" },
 ];
 
 const METHOD_LABELS: Record<OutlierMethod, string> = {
@@ -284,6 +277,13 @@ export class OutliersPanel {
   private featureSignature = "";
   private results = new Map<string, OutlierAnalysisMessage>();
   private preferredMode: OutlierMode = "quick";
+  /** Isolation Forest's tree count: 100 is the standard; 200 and 500 when its check says it helps. */
+  private forestTrees = 100;
+  /** The single-column checks shown under the chart, when asked for. */
+  private extraCheck: "value" | "group" | null = null;
+  /** What the chart showed, so a switch can say and draw what changed. */
+  private shown: { key: string; label: string; rows: Set<number> } | null = null;
+  private previousFlags: { label: string; rows: Set<number> } | null = null;
   private running: { method: OutlierMethod; mode: OutlierMode; token: number } | null = null;
   private runProgress: OutlierProgress | null = null;
   private runToken = 0;
@@ -461,7 +461,8 @@ export class OutliersPanel {
   }
 
   private key(method: OutlierMethod, mode: OutlierMode): string {
-    return `${method}|${mode}|${this.respectFilters ? "current" : "all"}|${this.contamination}|${this.featureSignature}`;
+    const trees = method === "isolationForest" ? `|${this.forestTrees}` : "";
+    return `${method}|${mode}${trees}|${this.respectFilters ? "current" : "all"}|${this.contamination}|${this.featureSignature}`;
   }
 
   private resultFor(method: OutlierMethod, mode: OutlierMode = "quick"): OutlierAnalysisMessage | null {
@@ -565,14 +566,12 @@ export class OutliersPanel {
     this.runProgress = null;
     this.selectedDetail = null;
     this.error = "";
-    this.status =
-      mode === "deep"
-        ? "Deep Isolation Forest running — the earlier results stay available."
-        : "Running the scan…";
+    this.status = "";
     this.render();
     try {
+      const trees = method === "isolationForest" ? this.forestTrees : undefined;
       const result = await this.options.requestOutlier(
-        { method, columns, contamination: this.contamination, mode, seed: 42, respectFilters: this.respectFilters },
+        { method, columns, contamination: this.contamination, mode, seed: 42, respectFilters: this.respectFilters, trees },
         (progress) => {
           if (token !== this.runToken) return;
           this.runProgress = progress;
@@ -584,7 +583,6 @@ export class OutliersPanel {
       this.results.set(this.key(method, mode), result);
       this.method = method;
       this.preferredMode = mode;
-      this.status = `${METHOD_LABELS[method]} ${mode} scan finished in ${Math.round(result.ms)} ms.`;
       if (this.pendingAdvance) {
         this.pendingAdvance = false;
         const next = result.details.find((entry) => !this.reviewed.has(entry.row));
@@ -733,19 +731,6 @@ export class OutliersPanel {
     void this.analyze(method, "quick");
   }
 
-  private async compareMethods(): Promise<void> {
-    if (this.running !== null) return;
-    const original = this.method;
-    for (const entry of METHODS) {
-      if (this.resultFor(entry.id) !== null) continue;
-      await this.analyze(entry.id, "quick");
-      if (this.running !== null) continue;
-    }
-    this.method = original;
-    this.status = "Compared the available methods on the same rows and threshold.";
-    this.render();
-  }
-
   private cancelRun(): void {
     if (this.running === null) return;
     this.runToken++;
@@ -831,28 +816,11 @@ export class OutliersPanel {
       this.render();
     });
     scope.append(current, whole);
-
-    const threshold = el("label", { class: "outliers-scope-group" });
-    threshold.append(el("span", { class: "outliers-scope-label" }, ["Flag"]));
-    const select = el("select", {
-      class: "chart-picker chart-picker-small",
-      "aria-label": "Contamination threshold",
-    }) as HTMLSelectElement;
-    for (const option of CONTAMINATION_OPTIONS) {
-      select.append(el("option", { value: String(option.value) }, [option.label]) as HTMLOptionElement);
-    }
-    select.value = String(this.contamination);
-    select.addEventListener("change", () => {
-      this.contamination = Number(select.value);
-      this.clearResults();
-      this.render();
-    });
-    threshold.append(select);
-
+    // How much to flag lives on the chart now, beside the method it applies to.
     const scopeText = el("span", { class: "outliers-scope-note" }, [
       describeScope({ total: this.rowCount, visible: this.visibleRowCount }),
     ]);
-    bar.append(scope, threshold, scopeText);
+    bar.append(scope, scopeText);
     return bar;
   }
 
@@ -912,133 +880,32 @@ export class OutliersPanel {
     return wrap;
   }
 
-  private buildActions(): HTMLElement {
-    const row = el("div", { class: "outliers-actions" });
-    const multivariate = this.method !== "value" && this.method !== "group";
-    const quick = el(
-      "button",
-      { class: "primary small", type: "button" },
-      [
-        this.running?.mode === "quick"
-          ? "Running…"
-          : this.method === "value"
-            ? "Refresh value checks"
-            : this.method === "group"
-              ? "Scan groups"
-              : "Run scan",
-      ],
-    ) as HTMLButtonElement;
-    quick.disabled =
-      this.running !== null || (multivariate && this.selectedFeatures.size < 2);
-    quick.addEventListener("click", () => {
-      if (this.method === "group") {
-        void this.loadGroupAnomalies();
-        return;
-      }
-      if (this.method === "value") {
-        this.render();
-        return;
-      }
-      void this.analyze(this.method, "quick");
-    });
-    // Only Isolation Forest has a deeper pass worth waiting for; PCA and LOF already run at full depth.
-    const forest = this.method === "isolationForest";
-    const deep = el(
-      "button",
-      {
-        class: `ghost small outliers-deep${forest ? "" : " hidden"}`,
-        type: "button",
-        title: DEEP_FOREST_TEXT,
-      },
-      [this.running?.mode === "deep" ? "Deep Isolation Forest running…" : "Deep Isolation Forest"],
-    ) as HTMLButtonElement;
-    deep.disabled = this.running !== null || this.selectedFeatures.size < 2;
-    deep.addEventListener("click", () => void this.analyze("isolationForest", "deep"));
-    const compare = el(
-      "button",
-      {
-        class: "ghost small",
-        type: "button",
-        title: "Run the missing methods on the same rows and threshold",
-      },
-      ["Compare methods"],
-    ) as HTMLButtonElement;
-    compare.disabled = this.running !== null;
-    compare.addEventListener("click", () => void this.compareMethods());
-    row.append(quick, deep, compare);
-    if (this.running !== null) {
-      const cancel = el("button", { class: "ghost small", type: "button" }, ["Cancel"]);
-      cancel.addEventListener("click", () => this.cancelRun());
-      row.append(cancel, renderComputeDonut(this.running.method, this.running.mode, this.runProgress));
-      return row;
-    }
-    if (!multivariate) return row;
-    // Measured on 300k rows × 16 columns (bench/outliers.ts); a slower machine takes longer.
-    const estimate =
-      this.method === "lof"
-        ? "Under a second on most tables; LOF runs at full depth, up to 100,000 rows."
-        : this.method === "pca"
-          ? "Under a second on most tables; PCA runs at full depth, up to 1,000,000 rows."
-          : `Scan: a few seconds. ${DEEP_FOREST_TEXT}`;
-    row.append(el("span", { class: "outliers-hint outliers-estimate" }, [estimate]));
-    return row;
-  }
-
   // ---------- Outliers tab ----------
 
   private renderOutliers(): void {
     void this.loadSimilarClusters();
     const wrap = el("div", { class: "outliers-outliers" });
-    const result =
-      this.method === "value" || this.method === "group"
-        ? null
-        : this.resultFor(this.method, this.preferredMode) ??
-          this.resultFor(this.method, "quick") ??
-          this.resultFor(this.method, "deep");
-    if (this.method !== "value" && this.method !== "group") wrap.append(this.buildJourney(result));
-    wrap.append(this.buildScopeBar(), this.buildFeaturePicker(), this.buildActions());
-    wrap.append(this.buildMethodCards());
-    if (this.method !== "value" && this.method !== "group") {
-      wrap.append(
-        el("p", { class: "outliers-method-advice" }, [
-          el("strong", {}, ["Which method? "]),
-          "No one method is best: each looks for a different kind of odd row. Isolation Forest is a sound default; PCA finds rows that break how the columns usually move together; LOF finds rows unlike their near neighbours. Trust a row most when two or three methods flag it: open a row and its Confidence check runs the others for you.",
-        ]),
-      );
+    const method = this.method as OutlierMethod;
+    const result = this.resultFor(method, this.preferredMode) ?? this.resultFor(method, "quick");
+    // Remember what the chart showed before this setting, so the chart can ring what changed.
+    if (result !== null) {
+      const key = this.key(method, result.mode);
+      if (this.shown?.key !== key) {
+        this.previousFlags = this.shown === null ? null : { label: this.shown.label, rows: this.shown.rows };
+        const level = FLAG_LEVELS.find((entry) => entry.value === this.contamination)?.label ?? formatPercent(this.contamination);
+        const trees = method === "isolationForest" ? ` (${this.forestTrees} trees)` : "";
+        this.shown = { key, label: `${METHOD_LABELS[method]}${trees} at ${level}`, rows: flaggedRows(result) };
+      }
     }
-    if (this.status !== "" || this.error !== "") {
-      wrap.append(
-        el("div", { class: `outliers-status${this.error !== "" ? " error" : ""}`, role: "status" }, [
-          this.error !== "" ? this.error : this.status,
-        ]),
-      );
-    }
-
-    if (this.method === "value") {
-      wrap.append(this.buildValueOutliers());
-    } else if (this.method === "group") {
-      wrap.append(this.buildGroupOutliers());
-    } else if (result !== null) {
-      wrap.append(
-        this.buildRecipe(result),
-        this.buildInsightStrip(result),
-        this.buildLandscape(result),
-      );
+    // Setup on one line, then the chart at the centre, then everything to dig in below it.
+    wrap.append(this.buildScopeBar(), this.buildFeaturePicker());
+    if (this.status !== "") wrap.append(el("div", { class: "outliers-status", role: "status" }, [this.status]));
+    wrap.append(this.buildLandscape(result));
+    if (result !== null) {
       if (this.selectedDetail !== null) wrap.append(this.buildDetailPanel());
-      wrap.append(
-        this.buildScoreDistribution(result),
-        this.buildAgreement(),
-        this.buildTopOutliers(result),
-      );
-    } else {
-      wrap.append(
-        el("div", { class: "outliers-empty" }, [
-          "Pick a method and its scan runs automatically. Deep Isolation Forest only runs when you click it.",
-        ]),
-      );
+      wrap.append(this.buildTopOutliers(result), this.buildScoreDistribution(result), this.buildAgreement());
     }
-
-    wrap.append(this.buildCategoricalSignals());
+    wrap.append(this.buildOtherChecks(), this.buildCategoricalSignals());
     this.contentEl.append(wrap);
     if (result !== null) {
       const canvas = this.contentEl.querySelector<HTMLCanvasElement>(".outliers-landscape-canvas");
@@ -1048,159 +915,26 @@ export class OutliersPanel {
     }
   }
 
-  private buildMethodCards(): HTMLElement {
-    const grid = el("div", { class: "outliers-methods" });
-    for (const entry of METHODS) {
-      const result = this.resultFor(entry.id);
-      const card = el(
-        "button",
-        {
-          class: `outliers-method${this.method === entry.id ? " active" : ""}`,
-          type: "button",
-          title: entry.blurb,
-        },
-      ) as HTMLButtonElement;
-      card.append(
-        el("span", { class: "outliers-method-title" }, [entry.label]),
-        el("span", { class: "outliers-method-blurb" }, [entry.blurb]),
-        el("span", { class: "outliers-method-needs" }, [entry.needs]),
-        el("span", { class: "outliers-method-route" }, [entry.route]),
-      );
-      if (result !== null) {
-        card.append(
-          el("span", { class: "outliers-method-run" }, [
-            `${result.flagged.toLocaleString()} flagged · ${Math.round(result.ms)} ms`,
-          ]),
-        );
-      }
-      card.addEventListener("click", () => {
-        this.method = entry.id;
-        this.render();
-        this.autoQuickScan(entry.id);
-      });
-      grid.append(card);
-    }
+  /** Single-column checks, below the chart: one value at a time, or against its own group. */
+  private buildOtherChecks(): HTMLElement {
+    const section = el("section", { class: "outliers-section outliers-other" });
+    const buttons = el("div", { class: "outliers-other-buttons" });
     for (const entry of [
-      {
-        id: "value" as const,
-        label: "Value outliers",
-        blurb: "Single-column robust fences and text-length anomalies.",
-        needs: "Any column type",
-        route: "Instant · existing checks",
-      },
-      {
-        id: "group" as const,
-        label: "Group-relative",
-        blurb: "Values unusual next to their own category peers.",
-        needs: "A numeric value and a category group",
-        route: "Fast robust z within groups",
-      },
+      { id: "value" as const, label: "Unusual single values", title: "One column at a time: values far outside the column's usual range, and odd text lengths." },
+      { id: "group" as const, label: "Unusual within their group", title: "A value unusual next to its own category's peers (say, a price high for its region)." },
     ]) {
-      const card = el(
-        "button",
-        {
-          class: `outliers-method${this.method === entry.id ? " active" : ""}`,
-          type: "button",
-        },
-      ) as HTMLButtonElement;
-      card.append(
-        el("span", { class: "outliers-method-title" }, [entry.label]),
-        el("span", { class: "outliers-method-blurb" }, [entry.blurb]),
-        el("span", { class: "outliers-method-needs" }, [entry.needs]),
-        el("span", { class: "outliers-method-route" }, [entry.route]),
-      );
-      card.addEventListener("click", () => {
-        this.method = entry.id;
-        if (entry.id === "group" && !this.groupLoading && this.groupResult === null) {
-          void this.loadGroupAnomalies();
-        }
+      const button = el("button", { class: "ghost small", type: "button", title: entry.title, "aria-pressed": String(this.extraCheck === entry.id) }, [entry.label]);
+      button.addEventListener("click", () => {
+        this.extraCheck = this.extraCheck === entry.id ? null : entry.id;
+        if (this.extraCheck === "group" && !this.groupLoading && this.groupResult === null) void this.loadGroupAnomalies();
         this.render();
       });
-      grid.append(card);
+      buttons.append(button);
     }
-    return grid;
-  }
-
-  /**
-   * The page as a three-step path with one clear next action: see the
-   * outliers, judge how likely each is a real problem, then decide and fix.
-   */
-  private buildJourney(result: OutlierAnalysisMessage | null): HTMLElement {
-    const reviewedCount = result?.details.filter((entry) => this.reviewed.has(entry.row)).length ?? 0;
-    const total = result?.details.length ?? 0;
-    const selected = this.selectedDetail !== null;
-    const current = result === null ? 0 : !selected && reviewedCount === 0 ? 1 : 2;
-    const steps = [
-      {
-        title: "See the outliers",
-        text:
-          result === null
-            ? "Pick a method — its scan runs for you"
-            : `${result.flagged.toLocaleString()} unusual rows found`,
-        done: result !== null,
-      },
-      {
-        title: "Check confidence",
-        text: selected ? "How many methods agree, and why" : "Open a point or a ranked row",
-        done: selected || reviewedCount > 0,
-      },
-      {
-        title: "Decide and fix",
-        text:
-          total > 0 && reviewedCount > 0
-            ? `${reviewedCount} of ${total} reviewed`
-            : "Keep, fix or remove each one",
-        done: total > 0 && reviewedCount === total,
-      },
-    ];
-    const wrap = el("section", { class: "outliers-journey", "aria-label": "Outlier review steps" });
-    const list = el("ol", { class: "outliers-steps" });
-    steps.forEach((step, index) => {
-      const state = step.done ? "done" : index === current ? "current" : "todo";
-      list.append(
-        el("li", { class: `outliers-step ${state}`, "aria-current": index === current ? "step" : "false" }, [
-          el("span", { class: "outliers-step-number" }, [step.done ? "✓" : String(index + 1)]),
-          el("span", { class: "outliers-step-copy" }, [
-            el("strong", {}, [step.title]),
-            el("span", {}, [step.text]),
-          ]),
-        ]),
-      );
-    });
-    wrap.append(list);
-
-    const cta = el("div", { class: "outliers-cta" });
-    const message = el("span", { class: "outliers-cta-text" });
-    const buttons = el("span", { class: "outliers-cta-buttons" });
-    if (result === null) {
-      message.textContent =
-        this.running !== null
-          ? "Scanning… your results appear here in a moment."
-          : "Start here: choose a method below. Its scan runs automatically.";
-    } else if (result.details.length === 0) {
-      message.textContent = "Nothing cleared the threshold. Try a higher “Flag” percentage.";
-    } else if (!selected) {
-      message.textContent = `Next: check whether these ${result.flagged.toLocaleString()} rows are real problems. Start with the most unusual one.`;
-      const inspect = el("button", { class: "primary small", type: "button" }, [
-        "Inspect the top outlier →",
-      ]) as HTMLButtonElement;
-      const first = result.details.find((entry) => !this.reviewed.has(entry.row)) ?? result.details[0];
-      inspect.addEventListener("click", () => {
-        if (first !== undefined) this.selectRow(result.method, first.row, result.mode);
-      });
-      const show = el("button", { class: "ghost small", type: "button" }, ["Show flagged rows in the table"]);
-      show.addEventListener("click", () => this.options.onShowOutliers());
-      buttons.append(inspect, show);
-    } else {
-      message.textContent = this.votesChecking
-        ? "Checking this row with the other methods…"
-        : "Read the confidence below, then keep, fix or remove this row. Every change is recorded and can be undone.";
-    }
-    // Reserved height plus a thin progress bar so results never shift the page.
-    if (result === null && this.running !== null) cta.classList.add("scanning");
-    cta.append(message, buttons);
-    wrap.append(cta);
-    return wrap;
+    section.append(el("div", { class: "outliers-section-head" }, [el("h3", {}, ["Other checks"]), buttons]));
+    if (this.extraCheck === "value") section.append(this.buildValueOutliers());
+    if (this.extraCheck === "group") section.append(this.buildGroupOutliers());
+    return section;
   }
 
   /** How many methods flag one row, and why each does or does not. */
@@ -1262,7 +996,7 @@ export class OutliersPanel {
     const line = el("div", { class: "outliers-recipe" });
     const parts = [
       METHOD_LABELS[result.method],
-      result.method !== "isolationForest" ? "full depth" : result.mode === "deep" ? "deep: 200 trees" : "100 trees",
+      result.method !== "isolationForest" ? "full depth" : `${result.forestCheck?.trees ?? this.forestTrees} trees`,
       this.respectFilters ? "current rows" : "whole dataset",
       `flagged top ${formatPercent(this.contamination)}`,
       `${result.analyzed.toLocaleString()} analysed`,
@@ -1280,66 +1014,67 @@ export class OutliersPanel {
     return line;
   }
 
-  private buildInsightStrip(result: OutlierAnalysisMessage): HTMLElement {
-    const strip = el("div", { class: "outliers-insights" });
-    const share = result.analyzed > 0 ? result.flagged / result.analyzed : 0;
-    const strongest = [...result.featureImportance].sort((a, b) => b.weight - a.weight)[0];
-    const cards: { text: string; action?: () => void; title: string }[] = [
-      {
-        title: "Flagged rows",
-        text: `${result.flagged.toLocaleString()} of ${result.analyzed.toLocaleString()} analysed rows are unusual (${formatPercent(share)}).`,
-        action: () => this.options.onShowOutliers(),
-      },
-      {
-        title: "Strongest signal",
-        text: strongest === undefined
-          ? "No single feature dominates this model."
-          : `${strongest.label} carries the strongest ${METHOD_LABELS[result.method]} signal.`,
-      },
-    ];
-    const agreement = this.agreementSummary();
-    if (agreement !== null) {
-      cards.push({
-        title: "Method agreement",
-        text: `${agreement.twoPlus.toLocaleString()} rows are flagged by 2+ methods; ${agreement.single.toLocaleString()} only by one.`,
-      });
-    }
-    for (const card of cards) {
-      const className = `outliers-insight${card.action === undefined ? "" : " clickable"}`;
-      const content = [
-        el("span", { class: "outliers-insight-label" }, [card.title]),
-        el("span", { class: "outliers-insight-text" }, [card.text]),
-      ];
-      if (card.action === undefined) {
-        strip.append(el("div", { class: className, title: card.title }, content));
-      } else {
-        const node = el(
-          "button",
-          { class: className, type: "button", title: card.title },
-          content,
-        ) as HTMLButtonElement;
-        node.addEventListener("click", card.action);
-        strip.append(node);
-      }
-    }
-    return strip;
-  }
-
-  private buildLandscape(result: OutlierAnalysisMessage): HTMLElement {
-    const section = el("section", { class: "outliers-section" });
+  /**
+   * The centre of the page: the chart with its own controls (method, how much to flag, and for
+   * Isolation Forest the tree count with a verdict on whether more is worth it), what changed
+   * since the last setting, and a legend. Shown while a run is in flight too, so nothing jumps.
+   */
+  private buildLandscape(result: OutlierAnalysisMessage | null): HTMLElement {
+    const section = el("section", { class: "outliers-section outliers-chart" });
     const head = el("div", { class: "outliers-section-head" });
     head.append(
-      el("h3", {}, ["Anomaly landscape"]),
+      el("h3", {}, ["Outlier map"]),
       el("span", { class: "outliers-hint" }, [
-        "Red dots are flagged rows · click one to see why",
+        result === null
+          ? ""
+          : `${result.flagged.toLocaleString()} of ${result.analyzed.toLocaleString()} rows flagged${
+              // Rows that tie on the line are all flagged, so "Top 1%" can flag more than 1%: say why.
+              result.flagged > Math.ceil(result.analyzed * this.contamination * 1.2) ? ` (more than ${formatPercent(this.contamination)}: many rows tie exactly on the line)` : ""
+            } · click a red dot to dig in`,
       ]),
     );
-    const explain = el("p", { class: "outliers-landscape-explain" }, [
+    if (result !== null && result.flagged > 0) {
+      const show = el("button", { class: "ghost small outliers-show-table", type: "button" }, ["Show flagged rows in the Table"]);
+      show.addEventListener("click", () => this.options.onShowOutliers());
+      head.append(show);
+    }
+    const controls = buildChartControls({
+      method: this.method as OutlierMethod,
+      contamination: this.contamination,
+      trees: this.forestTrees,
+      labels: METHOD_LABELS,
+      flaggedCount: (method) => this.resultFor(method)?.flagged ?? null,
+      running: this.running !== null,
+      onMethod: (method) => this.setChart(() => (this.method = method)),
+      onLevel: (level) => this.setChart(() => (this.contamination = level)),
+      onTrees: (trees) => this.setChart(() => (this.forestTrees = trees)),
+    });
+    section.append(head, controls);
+    if (this.running !== null) {
+      const cancel = el("button", { class: "ghost small", type: "button" }, ["Cancel"]);
+      cancel.addEventListener("click", () => this.cancelRun());
+      section.append(el("div", { class: "outliers-running" }, [renderComputeDonut(this.running.method, this.running.mode, this.runProgress), cancel]));
+    }
+    if (this.error !== "") section.append(el("div", { class: "outliers-status error", role: "status" }, [this.error]));
+    if (result === null) {
+      if (this.running === null && this.error === "") section.append(el("div", { class: "outliers-empty" }, ["Pick at least two number columns above to draw the map."]));
+      return section;
+    }
+    if (this.previousFlags !== null) section.append(el("p", { class: "outliers-change" }, [describeChange(this.previousFlags, this.shown?.rows ?? new Set())]));
+    const explain = el("details", { class: "outliers-landscape-explain" }, [
+      el("summary", {}, ["How to read this map"]),
       `Each dot is a row (up to 5,000 shown). ${
         this.selectedFeatures.size > 2
           ? `The ${this.selectedFeatures.size} columns you picked are squeezed into two directions, the two that spread the rows out most (principal components)`
           : "The two columns you picked are turned to the two directions that spread the rows out most (principal components)"
-      }, so rows with similar values sit close together. The dense cloud is what is typical; the red dots are the rows ${METHOD_LABELS[result.method]} flagged, which usually sit at its edges. The axes have no units: only distance matters.`,
+      }, so rows with similar values sit close together. The dense cloud is what is typical; the red dots are the rows ${METHOD_LABELS[result.method]} flagged, which usually sit at its edges. The axes have no units: only distance matters. Switch the method or the flag level and the map rings what changed. No one method is best: trust a row most when several flag it (open it to see).`,
+    ]);
+    const legend = el("div", { class: "outliers-legend" }, [
+      el("span", {}, [el("i", { class: "dot flagged" }), "flagged"]),
+      el("span", {}, [el("i", { class: "dot typical" }), "typical"]),
+      ...(this.previousFlags === null
+        ? []
+        : [el("span", {}, [el("i", { class: "dot added" }), "newly flagged"]), el("span", {}, [el("i", { class: "dot dropped" }), "no longer flagged"])]),
     ]);
     const wrap = el("div", { class: "outliers-landscape" });
     const canvas = el("canvas", {
@@ -1349,14 +1084,32 @@ export class OutliersPanel {
     }) as HTMLCanvasElement;
     canvas.width = 640;
     canvas.height = 240;
-    const tooltip = el("div", { class: "outliers-canvas-tooltip hidden", role: "tooltip" });
+    // The pointed-at row is described in a readout under the map, never over it, so no dot is
+    // hidden; a ring on the map marks which dot it is, so you keep your place.
+    const tooltip = el("div", { class: "outliers-point-readout", role: "status" });
+    const ring = el("span", { class: "outliers-hover-ring hidden", "aria-hidden": "true" });
     this.visualTooltip = tooltip;
+    clearPointTip(tooltip);
     canvas.addEventListener("pointermove", (event) => this.hoverLandscape(event as PointerEvent));
-    canvas.addEventListener("pointerleave", () => tooltip.classList.add("hidden"));
+    canvas.addEventListener("pointerleave", () => {
+      clearPointTip(tooltip);
+      ring.classList.add("hidden");
+    });
     canvas.addEventListener("click", (event) => this.clickLandscape(event as MouseEvent));
-    wrap.append(canvas, tooltip);
-    section.append(head, explain, wrap);
+    wrap.append(canvas, ring);
+    section.append(wrap, tooltip, legend);
+    const advice = buildForestAdvice(result, this.forestTrees);
+    if (advice !== null) section.append(advice);
+    section.append(explain, this.buildRecipe(result));
     return section;
+  }
+
+  /** A chart control changed: note what the chart showed, then show (or run) the new setting. */
+  private setChart(change: () => void): void {
+    change();
+    this.selectedDetail = null;
+    this.render();
+    this.autoQuickScan(this.method as OutlierMethod);
   }
 
   private drawLandscape(canvas: HTMLCanvasElement, result: OutlierAnalysisMessage): void {
@@ -1464,6 +1217,7 @@ export class OutliersPanel {
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+    drawChangeMarks(ctx, this.visualPoints, this.previousFlags?.rows);
     const selectedRow = this.selectedDetail?.row;
     if (selectedRow !== undefined) {
       const selectedPoint = this.visualPoints.find((point) => point.row === selectedRow);
@@ -1542,18 +1296,22 @@ export class OutliersPanel {
         nearest = point;
       }
     }
+    const ring = canvas.parentElement?.querySelector<HTMLElement>(".outliers-hover-ring");
     if (nearest === null) {
-      tooltip.classList.add("hidden");
+      clearPointTip(tooltip);
+      ring?.classList.add("hidden");
       canvas.style.cursor = "";
       return;
     }
-    tooltip.classList.remove("hidden");
     const result = this.landscapeResult();
     const clickable = fillPointTip(tooltip, nearest.row, nearest.flagged, result, result === null ? "" : METHOD_LABELS[result.method]);
     canvas.style.cursor = clickable ? "pointer" : "";
-    const width = canvas.clientWidth || 640;
-    tooltip.style.left = `${Math.max(4, Math.min(x + 14, width - 340))}px`;
-    tooltip.style.top = `${Math.max(4, y - 12)}px`;
+    if (ring) {
+      ring.classList.remove("hidden");
+      ring.classList.toggle("flagged", nearest.flagged);
+      ring.style.left = `${nearest.x}px`;
+      ring.style.top = `${nearest.y}px`;
+    }
   }
 
   private detailForRow(row: number): OutlierAnalysisMessage["details"][number] | null {

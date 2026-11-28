@@ -15,11 +15,14 @@ interface Case {
   mode: OutlierMode;
   rows: number;
   features: number;
+  /** Isolation Forest's tree count; more than the standard 100 is opt-in, with the longer budget. */
+  trees?: number;
 }
 
 const CASES: readonly Case[] = [
   { method: "isolationForest", mode: "quick", rows: 300_000, features: 16 },
-  { method: "isolationForest", mode: "deep", rows: 300_000, features: 16 },
+  // The most the page offers (500 trees): opt-in and stated as a longer wait.
+  { method: "isolationForest", mode: "quick", rows: 300_000, features: 16, trees: 500 },
   // PCA and LOF run at full depth every time (no Deep pass): measured at their row caps.
   { method: "pca", mode: "quick", rows: 1_000_000, features: 24 },
   { method: "lof", mode: "quick", rows: 100_000, features: 8 },
@@ -50,7 +53,7 @@ function buildColumns(rows: number, features: number): ColumnData[] {
 
 let failed = false;
 for (const entry of CASES) {
-  const budget = entry.mode === "quick" ? QUICK_BUDGET_MS : DEEP_BUDGET_MS;
+  const budget = entry.mode === "quick" && (entry.trees ?? 100) <= 100 ? QUICK_BUDGET_MS : DEEP_BUDGET_MS;
   const columns = buildColumns(entry.rows, entry.features);
   const ids = Uint32Array.from({ length: entry.rows }, (_, index) => index);
   let flagged = 0;
@@ -62,6 +65,7 @@ for (const entry of CASES) {
         contamination: 0.01,
         mode: entry.mode,
         seed: 42,
+        trees: entry.trees,
       });
       flagged = result.flagged;
     },
@@ -70,7 +74,7 @@ for (const entry of CASES) {
   const over = timing.p95 > budget;
   if (over) failed = true;
   console.log(
-    `${over ? "OVER" : "ok  "} outliers ${entry.method} ${entry.mode} ${count(
+    `${over ? "OVER" : "ok  "} outliers ${entry.method}${entry.method === "isolationForest" ? ` ${entry.trees ?? 100} trees` : ""} ${count(
       entry.rows,
     )}×${entry.features} (${count(flagged)} flagged)  p50 ${ms(timing.p50)} ms  p95 ${ms(
       timing.p95,

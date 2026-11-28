@@ -6746,6 +6746,35 @@ tr.views-drop-after > td {
   font-variant-numeric: tabular-nums;
 }
 .outliers-donut-copy { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
+
+/* Isolation Forest's waiting picture: trees grow from the ground with the trees really built,
+   sway once grown, and a sun rises with the rows scored. Same fade-in as the donut. */
+.outliers-forest { gap: 14px; }
+.outliers-forest-svg { width: 260px; height: 84px; flex: none; overflow: visible; }
+.outliers-forest .outliers-donut-pct { position: static; display: inline; color: var(--accent); }
+.outliers-forest-ground { stroke: var(--border); stroke-width: 1.5; stroke-linecap: round; }
+.outliers-forest-trunk { fill: #8b5a2b; }
+.outliers-forest-tree {
+  transform: scale(0);
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  /* Progress arrives a few times a second: a steady ease between updates reads as growing. */
+  transition: transform 0.45s ease-out;
+}
+.outliers-forest-tree.grown { animation: outliers-forest-sway 3.2s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -0.37s); }
+/* Pale while the trees grow; it brightens and crosses the sky while the rows are scored. */
+.outliers-forest-sun { fill: #fbbf24; opacity: 0.35; transition: cx 0.3s linear, cy 0.3s linear, opacity 0.4s; }
+.outliers-forest-sun.up { opacity: 1; filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.75)); }
+
+@keyframes outliers-forest-sway {
+  from { transform: rotate(-1.6deg); }
+  to { transform: rotate(1.6deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outliers-forest-tree { transition: none; }
+  .outliers-forest-tree.grown { animation: none; }
+}
 .outliers-donut-step { color: var(--text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .outliers-estimate { max-width: 80ch; }
 
@@ -6858,6 +6887,88 @@ tr.views-drop-after > td {
   flex-wrap: wrap;
 }
 
+/* The chart's own controls: method, how much to flag, trees. Segmented, so each choice is one click. */
+.outliers-chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 4px 0 6px; }
+.outliers-seg { display: inline-flex; align-items: center; gap: 0; }
+.outliers-seg-label {
+  margin-right: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.outliers-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  margin-left: -1px;
+  background: var(--panel);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.outliers-seg-label + .outliers-seg-btn { margin-left: 0; border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.outliers-seg-btn:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.outliers-seg-btn:hover:not(:disabled) { color: var(--text); background: var(--panel-2, var(--panel)); }
+.outliers-seg-btn[aria-pressed="true"] {
+  position: relative;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.outliers-seg-btn:disabled { cursor: progress; }
+/* How many rows each method flags, once it has run. */
+.outliers-seg-note {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #dc2626 16%, transparent);
+  color: #dc2626;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.outliers-method-help { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); color: var(--text-dim); }
+.outliers-running { display: flex; align-items: center; gap: 12px; margin: 6px 0; }
+.outliers-change {
+  margin: 2px 0 6px;
+  padding: 5px 10px;
+  border-left: 3px solid #f59e0b;
+  background: color-mix(in srgb, #f59e0b 10%, transparent);
+  font-size: var(--fs-sm);
+}
+.outliers-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 8px; font-size: var(--fs-xs); color: var(--text-dim); }
+.outliers-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.outliers-legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.outliers-legend .dot.flagged { background: #dc2626; }
+.outliers-legend .dot.typical { background: var(--accent); opacity: 0.5; }
+.outliers-legend .dot.added { background: #dc2626; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px #f59e0b; }
+.outliers-legend .dot.dropped { border: 1.6px solid #dc2626; }
+/* Would more trees help? The verdict, its three reasons, and the wait. */
+.outliers-forest-advice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle, var(--border));
+  border-left: 3px solid var(--text-dim);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+}
+.outliers-forest-advice.likely { border-left-color: #16a34a; }
+.outliers-forest-advice.may { border-left-color: #f59e0b; }
+.outliers-forest-advice ul { margin: 0; padding-left: 18px; color: var(--text-dim); }
+.outliers-forest-why { margin: 0; color: var(--text-dim); line-height: 1.45; }
+.outliers-forest-why b { color: var(--text); font-weight: 600; }
+.outliers-forest-cost { color: var(--text-dim); font-size: var(--fs-xs); }
+details.outliers-landscape-explain > summary { cursor: pointer; color: var(--accent); font-size: var(--fs-sm); }
+.outliers-other-buttons { display: inline-flex; gap: 6px; }
+.outliers-other-buttons [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
 .outliers-section h3,
 .outliers-detail h3 {
   margin: 0;
@@ -6878,27 +6989,37 @@ tr.views-drop-after > td {
 
 .outliers-landscape-canvas { display: block; width: 100%; }
 
-.outliers-canvas-tooltip {
-  position: absolute;
-  z-index: 20;
-  padding: 4px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  font-size: var(--fs-sm);
-  pointer-events: none;
-  box-shadow: var(--shadow);
-}
-
-/* A red dot's card: what it is, how unusual, why, the values, and that a click opens it. */
-.outliers-canvas-tooltip:has(.outliers-tip-title) {
+/* The pointed-at row, in a strip under the map (never over it, so no dot is hidden). Its height
+   is fixed so the page does not jump as the pointer moves from dot to dot. */
+.outliers-point-readout {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  width: 330px;
-  padding: 8px 10px;
-  border-left: 3px solid #dc2626;
+  justify-content: center;
+  gap: 2px;
+  min-height: 92px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle, var(--border));
+  border-left: 3px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+}
+.outliers-point-readout:has(.outliers-tip-title) { border-left-color: #dc2626; }
+.outliers-point-readout.empty { align-items: flex-start; }
+
+/* Marks the dot being described, so you keep your place on the map. */
+/* White, larger than any other mark and glowing, so it never reads as a "newly flagged" ring. */
+.outliers-hover-ring {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--panel), 0 0 10px 2px color-mix(in srgb, var(--text) 40%, transparent);
+  /* The map draws inside 6px of padding. */
+  transform: translate(6px, 6px);
 }
 .outliers-tip-title { color: var(--text); }
 .outliers-tip-dim { color: var(--text-dim); font-size: var(--fs-xs); }

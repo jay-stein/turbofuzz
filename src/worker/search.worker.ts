@@ -2271,6 +2271,7 @@ function handleGetOutlierAnalysis(message: GetOutlierAnalysisRequest): void {
       omittedFeatures: result.omittedFeatures,
       details: result.details,
       pointDetails: result.pointDetails,
+      forestCheck: result.forestCheck,
       featureImportance: result.featureImportance,
       visualRows: result.visualRows,
       visualX: result.visualX,

@@ -4,6 +4,7 @@ import type { ModelKey } from "../data/timeseries/models.js";
 import type { SeriesShape } from "../data/timeseries/shape.js";
 import type { LengthFence, ValueFence } from "../data/anomalies.js";
 import type { ChartExclusion } from "../data/chart-exclusions.js";
+import type { ForestCheck } from "../data/outliers.js";
 import type { ViewDef } from "../data/aggregate.js";
 import type { PivotDef, PivotResult } from "../data/pivot.js";
 import type { PairOperator } from "../data/pair-checks.js";
@@ -874,6 +875,8 @@ export interface OutlierAnalysisMessage {
   details: OutlierRowDetailMessage[];
   /** Flagged rows drawn on the landscape beyond `details`, so every red dot can be explained. */
   pointDetails: OutlierRowDetailMessage[];
+  /** Isolation Forest only: how settled the flags are, measured by splitting the forest in two. */
+  forestCheck?: ForestCheck;
   featureImportance: OutlierFeatureImportanceMessage[];
   /** Sampled 2-D projection for the anomaly landscape. */
   visualRows: Uint32Array;

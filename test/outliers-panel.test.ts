@@ -116,17 +116,31 @@ function analysis(
   };
 }
 
+type OutlierRequest = { method: OutlierMethod; contamination: number; trees?: number };
+
 function buildPanel(
   onShowOutliers: () => void = () => {},
   page: OutliersPage = "outliers",
-): { window: Window; host: HTMLElement; panel: OutliersPanel; calls: string[] } {
+): { window: Window; host: HTMLElement; panel: OutliersPanel; calls: string[]; requests: OutlierRequest[] } {
   const window = setupDom();
   const host = document.createElement("div");
   const calls: string[] = [];
+  const requests: OutlierRequest[] = [];
   const panel = new OutliersPanel(host, {
     requestOutlier: (input) => {
       calls.push(`${input.method}:${input.mode}:${input.respectFilters}`);
-      return Promise.resolve(analysis(input.method, input.mode));
+      requests.push({ method: input.method, contamination: input.contamination, trees: input.trees });
+      const result = analysis(input.method, input.mode);
+      // Isolation Forest reports how settled its flags are: here, very.
+      if (input.method === "isolationForest") {
+        result.forestCheck = { trees: input.trees ?? 100, sampleSize: 256, columns: 2, halfAgreement: 0.97, unsettled: 1 };
+      }
+      // PCA flags rows 0 and 2 where the others flag 0 and 1, so switching has something to show.
+      if (input.method === "pca") {
+        result.scores = Float32Array.from([0.9, 0.2, 0.8, 0.1]);
+        result.visualFlagged = Uint8Array.from([1, 0, 1, 0]);
+      }
+      return Promise.resolve(result);
     },
     requestCorrelation: () =>
       Promise.resolve({
@@ -274,101 +288,95 @@ function buildPanel(
     100,
     100,
   );
-  return { window, host, panel, calls };
+  return { window, host, panel, calls, requests };
 }
 
-test("the outliers page offers method cards, features, quick and deep routes", async () => {
-  const { host, calls } = buildPanel();
-  assert.ok(host.querySelectorAll(".outliers-method").length >= 5);
-  assert.ok(host.querySelector(".outliers-features") !== null);
-  const quick = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Run scan",
-  ) as HTMLButtonElement;
-  quick.click();
+/** Opening the Outliers page runs Isolation Forest straight away, as the app does. */
+async function openOutliers(): Promise<ReturnType<typeof buildPanel>> {
+  const built = buildPanel();
+  built.panel.autoStart();
   await tick();
   await tick();
-  assert.deepEqual(calls, ["isolationForest:quick:true"]);
-  assert.match(host.querySelector(".outliers-recipe")?.textContent ?? "", /Isolation Forest/);
-  assert.ok(host.querySelector(".outliers-landscape-canvas") !== null);
-  assert.ok(host.querySelectorAll(".outliers-row").length === 1);
-});
+  return built;
+}
 
-test("choosing a method runs its quick scan automatically and never starts deep compute", async () => {
-  const { host, calls } = buildPanel();
-  const cards = () => [...host.querySelectorAll<HTMLButtonElement>(".outliers-method")];
-  const pca = cards().find((card) => (card.textContent ?? "").includes("PCA"));
-  assert.ok(pca !== undefined, "a PCA method card exists");
-  pca.click();
-  await tick();
-  await tick();
-  assert.equal(calls.length, 1);
-  assert.match(calls[0] ?? "", /^pca:quick:/, "only the quick scan runs");
-  assert.ok(!calls.some((call) => call.includes(":deep:")));
-
-  const again = cards().find((card) => (card.textContent ?? "").includes("PCA"));
-  again?.click();
-  await tick();
-  await tick();
-  assert.equal(calls.length, 1, "a cached result is not recomputed");
-});
-
-test("deep compute calls the worker with the deep mode", async () => {
-  const { host, calls } = buildPanel();
-  const deep = [...host.querySelectorAll("button")].find((button) =>
-    (button.textContent ?? "").includes("Deep Isolation Forest"),
-  ) as HTMLButtonElement;
-  // The page says what Deep does, not just that it is slower.
-  assert.match(host.querySelector(".outliers-estimate")?.textContent ?? "", /200 trees/);
-  deep.click();
-  await tick();
-  await tick();
-  assert.deepEqual(calls, ["isolationForest:deep:true"]);
-  assert.match(host.querySelector(".outliers-recipe")?.textContent ?? "", /deep: 200 trees/);
-});
-
-test("only Isolation Forest offers Deep: PCA and LOF already run at full depth", async () => {
-  const { host } = buildPanel();
-  const pca = [...host.querySelectorAll<HTMLButtonElement>(".outliers-method")].find((card) =>
-    (card.textContent ?? "").includes("PCA"),
+/** A button on the chart's controls, by its group ("Method", "Flag", "Trees") and its text. */
+function chartButton(host: HTMLElement, group: string, text: string): HTMLButtonElement {
+  const button = [...host.querySelectorAll<HTMLButtonElement>(`.outliers-seg[aria-label="${group}"] button`)].find((entry) =>
+    (entry.textContent ?? "").startsWith(text),
   );
-  pca?.click();
-  await tick();
-  await tick();
-  const deep = host.querySelector(".outliers-deep");
-  assert.ok(deep?.classList.contains("hidden"), "no Deep button for PCA");
-  assert.match(host.querySelector(".outliers-estimate")?.textContent ?? "", /full depth/);
+  assert.ok(button !== undefined, `no "${text}" in the chart's ${group} switch`);
+  return button;
+}
+
+test("the page opens on the chart: Isolation Forest, with its switches on the chart and no cards above it", async () => {
+  const { host, calls } = await openOutliers();
+  assert.deepEqual(calls, ["isolationForest:quick:true"]);
+  assert.ok(host.querySelector(".outliers-features") !== null, "the columns can still be chosen");
+  assert.ok(host.querySelector(".outliers-landscape-canvas") !== null);
+  assert.equal(host.querySelectorAll(".outliers-method").length, 0, "no method cards above the chart");
+  assert.ok(![...host.querySelectorAll("button")].some((button) => /Run scan|Deep/.test(button.textContent ?? "")), "no Run or Deep buttons");
+  assert.equal(chartButton(host, "Method", "Isolation Forest").getAttribute("aria-pressed"), "true");
+  assert.equal(chartButton(host, "Flag", "Top 1%").getAttribute("aria-pressed"), "true");
+  assert.equal(chartButton(host, "Trees", "100").getAttribute("aria-pressed"), "true");
+  // Below the chart: the ranked rows to dig into.
+  assert.equal(host.querySelectorAll(".outliers-row").length, 1);
 });
 
-test("showing flagged rows runs the app callback", async () => {
+test("switching the method on the chart runs it once and says what changed", async () => {
+  const { host, calls } = await openOutliers();
+  chartButton(host, "Method", "PCA").click();
+  await tick();
+  await tick();
+  assert.deepEqual(calls, ["isolationForest:quick:true", "pca:quick:true"]);
+  assert.match(host.querySelector(".outliers-change")?.textContent ?? "", /Compared with Isolation Forest \(100 trees\) at Top 1%: 1 the same, 1 newly flagged, 1 no longer flagged/);
+  assert.ok(host.querySelector(".outliers-legend .dot.added") !== null, "the legend explains the change rings");
+  assert.ok(host.querySelector(".outliers-forest-advice") === null, "trees are an Isolation Forest choice");
+  chartButton(host, "Method", "Isolation Forest").click();
+  await tick();
+  await tick();
+  assert.equal(calls.length, 2, "a method already run is shown from cache, not run again");
+});
+
+test("the flag level lives on the chart and re-runs at that level", async () => {
+  const { host, requests } = await openOutliers();
+  chartButton(host, "Flag", "Top 5%").click();
+  await tick();
+  await tick();
+  assert.deepEqual(requests.map((request) => request.contamination), [0.01, 0.05]);
+  assert.equal(chartButton(host, "Flag", "Top 5%").getAttribute("aria-pressed"), "true");
+});
+
+test("more trees: the chart says whether it is worth it here, why, and the wait, before anything runs", async () => {
+  const { host, requests } = await openOutliers();
+  const advice = host.querySelector(".outliers-forest-advice")?.textContent ?? "";
+  assert.match(advice, /unlikely to change much/);
+  assert.match(advice, /agree on 97% of the rows they flag/);
+  assert.match(advice, /Only 2 columns/);
+  assert.match(advice, /1 rows are flagged by one half only/);
+  assert.match(advice, /200 trees ≈ .*500 trees ≈/);
+  assert.equal(requests.length, 1, "reading the advice runs nothing");
+  chartButton(host, "Trees", "500").click();
+  await tick();
+  await tick();
+  assert.deepEqual(requests.map((request) => request.trees), [100, 500]);
+  assert.match(host.querySelector(".outliers-recipe")?.textContent ?? "", /500 trees/);
+});
+
+test("showing flagged rows in the Table runs the app callback", async () => {
   let shown = 0;
-  const { host } = buildPanel(() => {
+  const built = buildPanel(() => {
     shown++;
   });
-  const quick = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Run scan",
-  ) as HTMLButtonElement;
-  quick.click();
+  built.panel.autoStart();
   await tick();
   await tick();
-  const show = [...host.querySelectorAll(".outliers-row button, .outliers-actions button")].find(
-    (button) => (button.textContent ?? "").includes("Show"),
-  ) as HTMLButtonElement | undefined;
-  if (show !== undefined) show.click();
-  const insight = [...host.querySelectorAll(".outliers-insight.clickable")][0] as
-    | HTMLButtonElement
-    | undefined;
-  insight?.click();
-  assert.ok(shown >= 1);
+  (built.host.querySelector(".outliers-show-table") as HTMLButtonElement).click();
+  assert.equal(shown, 1);
 });
 
 test("top outliers explain the likely value and offer quick fixes", async () => {
-  const { host, calls } = buildPanel();
-  const quick = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Run scan",
-  ) as HTMLButtonElement;
-  quick.click();
-  await tick();
-  await tick();
+  const { host, calls } = await openOutliers();
   const row = host.querySelector(".outliers-row") as HTMLButtonElement;
   assert.match(
     row.textContent ?? "",
@@ -446,26 +454,9 @@ test("the column network shows text links, detail and an ego focus", async () =>
   assert.match(host.querySelector(".column-network-focus")?.textContent ?? "", /notes/);
 });
 
-test("the page guides a three-step path with a call to action", async () => {
-  const { host } = buildPanel();
-  assert.match(host.querySelector(".outliers-cta-text")?.textContent ?? "", /Start here/);
-  const steps = [...host.querySelectorAll(".outliers-step")];
-  assert.equal(steps.length, 3);
-  assert.ok(steps[0]?.classList.contains("current"));
-
-  const quick = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Run scan",
-  ) as HTMLButtonElement;
-  quick.click();
-  await tick();
-  await tick();
-  assert.ok(host.querySelectorAll(".outliers-step")[0]?.classList.contains("done"));
-  assert.match(host.querySelector(".outliers-cta-text")?.textContent ?? "", /check whether/);
-  const inspect = [...host.querySelectorAll(".outliers-cta button")].find((button) =>
-    (button.textContent ?? "").startsWith("Inspect the top outlier"),
-  ) as HTMLButtonElement;
-  assert.ok(inspect !== undefined, "the call to action offers the first outlier");
-  inspect.click();
+test("opening a ranked row below the chart shows its confidence across the methods", async () => {
+  const { host } = await openOutliers();
+  (host.querySelector(".outliers-row") as HTMLButtonElement).click();
   await tick();
   await tick();
   await tick();
@@ -479,10 +470,7 @@ test("the page guides a three-step path with a call to action", async () => {
 });
 
 test("keeping an outlier records the decision and shows it in the ranked list", async () => {
-  const { host } = buildPanel();
-  (host.querySelector(".outliers-method") as HTMLButtonElement).click();
-  await tick();
-  await tick();
+  const { host } = await openOutliers();
   (host.querySelector(".outliers-row") as HTMLButtonElement).click();
   await tick();
   await tick();
@@ -495,10 +483,7 @@ test("keeping an outlier records the decision and shows it in the ranked list", 
 });
 
 test("an outlier can be removed from the review panel", async () => {
-  const { host, calls } = buildPanel();
-  (host.querySelector(".outliers-method") as HTMLButtonElement).click();
-  await tick();
-  await tick();
+  const { host, calls } = await openOutliers();
   (host.querySelector(".outliers-row") as HTMLButtonElement).click();
   await tick();
   await tick();

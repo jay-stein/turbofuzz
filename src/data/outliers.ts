@@ -29,6 +29,20 @@ export interface OutlierOptions {
   onProgress?(progress: OutlierProgress): void;
 }
 
+/** Isolation Forest only: what the run says about whether more trees would change the flags. */
+export interface ForestCheck {
+  trees: number;
+  sampleSize: number;
+  columns: number;
+  /** Share of the rows one half of the forest flags that the other half flags too (0–1). */
+  halfAgreement: number;
+  /** Rows flagged by one half of the forest and not the other. */
+  unsettled: number;
+}
+
+/** The most trees a run may grow; the page offers 100, 200 and 500. */
+export const MAX_TREES = 500;
+
 export interface OutlierProgress {
   stage: "trees" | "rows";
   done: number;
@@ -88,6 +102,8 @@ export interface OutlierResult {
   details: OutlierRowDetail[];
   /** Flagged rows drawn on the landscape that are not in `details`, with the same reasons. */
   pointDetails: OutlierRowDetail[];
+  /** Isolation Forest only: would more trees change the flags? */
+  forestCheck?: ForestCheck;
   featureImportance: OutlierFeatureImportance[];
   /** A small, deterministic 2-D sample for the anomaly landscape. */
   visualRows: Uint32Array;
@@ -561,14 +577,15 @@ function scoreIsolationForest(
   threshold: number;
   featureImportance: OutlierFeatureImportance[];
   forest: IsolationForest;
+  check: ForestCheck;
 } {
   const quick = options.mode === "quick";
-  // The standard forest (Liu et al.: 100 trees on 256-row samples) at every size; Deep
-  // doubles the trees and quadruples the samples for steadier scores.
+  // The standard forest (Liu et al.: 100 trees on 256-row samples) at every size; more trees
+  // (up to 500) when asked, for steadier scores.
   const treesCount = clamp(
     Math.round(options.trees ?? (quick ? 100 : 200)),
     16,
-    quick ? 200 : 400,
+    MAX_TREES,
   );
   const sampleSize = clamp(
     Math.round(options.sampleSize ?? (quick ? 256 : 1024)),
@@ -605,10 +622,17 @@ function scoreIsolationForest(
   const { feature, threshold, left, right, path, roots } = forest;
   const dims = prepared.dims;
   const matrix = prepared.matrix;
+  // Each half of the forest also scores every row on its own (for free: the same walk), so the
+  // run can say how much the flags would move with a different set of trees.
+  const half = Math.max(1, Math.floor(roots.length / 2));
+  const firstHalf = new Float32Array(prepared.rows);
+  const secondHalf = new Float32Array(prepared.rows);
+  const toScore = (average: number): number => (normalization > 0 ? 2 ** (-average / normalization) : 0.5);
   for (let row = 0; row < prepared.rows; row++) {
     if ((row & 1023) === 0) report("rows", row, prepared.rows);
     const offset = row * dims;
     let total = 0;
+    let first = 0;
     for (let tree = 0; tree < roots.length; tree++) {
       let node = roots[tree] ?? 0;
       while ((feature[node] ?? -1) >= 0) {
@@ -620,16 +644,47 @@ function scoreIsolationForest(
         if (node < 0) break;
       }
       total += path[node] ?? 0;
+      if (tree === half - 1) first = total;
     }
-    const average = total / Math.max(1, roots.length);
-    scores[row] = normalization > 0 ? 2 ** (-average / normalization) : 0.5;
+    scores[row] = toScore(total / Math.max(1, roots.length));
+    firstHalf[row] = toScore(first / half);
+    secondHalf[row] = toScore((total - first) / Math.max(1, roots.length - half));
   }
   return {
     scores,
     threshold: percentileThreshold(scores, options.contamination),
     featureImportance: importance(prepared, splitCounts),
     forest,
+    check: forestCheck(firstHalf, secondHalf, options.contamination, roots.length, treeSample, dims),
   };
+}
+
+/**
+ * How settled the flags are: each half of the forest flags its own top share, and the rows
+ * flagged by only one half are the ones more trees would decide. Measured on this data, so it
+ * is evidence for "would more trees help here", not a rule of thumb.
+ */
+function forestCheck(
+  first: Float32Array,
+  second: Float32Array,
+  contamination: number,
+  trees: number,
+  sampleSize: number,
+  columns: number,
+): ForestCheck {
+  const a = percentileThreshold(first, contamination);
+  const b = percentileThreshold(second, contamination);
+  let both = 0;
+  let onlyOne = 0;
+  let flaggedFirst = 0;
+  for (let i = 0; i < first.length; i++) {
+    const inFirst = (first[i] ?? 0) >= a;
+    const inSecond = (second[i] ?? 0) >= b;
+    if (inFirst) flaggedFirst++;
+    if (inFirst && inSecond) both++;
+    else if (inFirst || inSecond) onlyOne++;
+  }
+  return { trees, sampleSize, columns, halfAgreement: flaggedFirst === 0 ? 1 : both / flaggedFirst, unsettled: onlyOne };
 }
 
 /** Passes progress on at most every 100 ms, so a fast run sends almost nothing. */
@@ -1233,6 +1288,7 @@ export function computeOutlierAnalysis(
   let lofNeighbors: Uint32Array | null = null;
   let lofK = 0;
   let lofFallback: Float64Array | null = null;
+  let forestCheckResult: ForestCheck | undefined;
 
   if (options.method === "isolationForest") {
     const result = scoreIsolationForest(prepared, options, random);
@@ -1240,6 +1296,7 @@ export function computeOutlierAnalysis(
     threshold = result.threshold;
     featureImportance = result.featureImportance;
     ifForest = result.forest;
+    forestCheckResult = result.check;
   } else if (options.method === "pca") {
     const result = scorePca(prepared, options, random);
     scores = result.scores;
@@ -1374,6 +1431,7 @@ export function computeOutlierAnalysis(
     omittedFeatures: prepared.omittedFeatures,
     details,
     pointDetails,
+    ...(forestCheckResult === undefined ? {} : { forestCheck: forestCheckResult }),
     featureImportance,
     visualRows: visual.rows,
     visualX: visual.x,

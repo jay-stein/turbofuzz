@@ -304,10 +304,10 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     id: "outliers",
     title: "Outliers and relationships",
     summary:
-      "A visual anomaly dashboard: scans, Deep Isolation Forest, method agreement and a text-aware column network.",
+      "An outlier map with its method, flag level and tree count on the chart, method agreement and a text-aware column network.",
     blocks: [
       p(
-        "The Outliers and Relationships lenses are separate top-level pages. Outliers studies the current rows (or the whole dataset) without changing them. Pick two or more numeric features, choose how much of the data to flag, then run a scan; it finishes within 10 seconds, and a donut shows the real work done while you wait. PCA and LOF always run at full depth. Isolation Forest has one extra step, Deep Isolation Forest: 200 trees on 1,024-row samples and up to 40 columns instead of 100 trees on 256 rows and 20 columns, for steadier scores (about 15 seconds on 300,000 rows). The earlier results stay visible while it runs, and every run reports scope, analysed rows, excluded rows, sampling and elapsed time.",
+        "The Outliers and Relationships lenses are separate top-level pages. Outliers studies the current rows (or the whole dataset) without changing them. The page opens on the outlier map, drawn by Isolation Forest. The switches on the map change the method (Isolation Forest, PCA, LOF) and how much to flag (top 0.5% to 5%); each switch rings the rows newly flagged and the rows no longer flagged, and says how many. Isolation Forest grows 100 trees by default; 200 or 500 give steadier scores and take longer. The map says whether more trees are likely to help this data, from how much two halves of the forest agree, the number of columns and the rows on the line, and how long each choice takes. A donut shows the real work done while a run takes long enough to notice. Click a red dot, or a ranked row below the map, to see the row in the table, why it was flagged and how many methods agree, then keep, fix or remove it. Every run reports scope, analysed rows, excluded rows, sampling and elapsed time.",
       ),
       list(
         "Isolation Forest finds global multivariate anomalies. PCA reconstruction finds rows that break the linear correlations between metrics. LOF finds local anomalies where a row is unlike its own neighbourhood, and projects to six components when there are more than ten features.",

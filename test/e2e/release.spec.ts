@@ -82,14 +82,16 @@ test("outliers lens runs a quick scan and shows the anomaly landscape", async ({
   await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("tab", { name: "Outliers" }).click();
   await expect(page.locator(".outliers-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Run scan" }).click();
+  // The page opens on the chart: Isolation Forest runs by itself, with its switches on the chart.
   await expect(page.locator(".outliers-landscape-canvas")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.outliers-seg[aria-label="Method"] button[aria-pressed="true"]')).toContainText("Isolation Forest");
+  await expect(page.locator(".outliers-forest-advice")).toContainText("Two halves of this forest");
   await expect(page.locator(".outliers-recipe")).toContainText("Isolation Forest");
   await expect(page.locator(".outliers-row").first()).toBeVisible();
   await page.getByRole("tab", { name: "Relationships" }).click();
   await expect(page.locator(".outliers-heatmap")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("tab", { name: "Outliers" }).click();
-  await page.locator(".outliers-insight.clickable").first().click();
+  await page.locator(".outliers-show-table").click();
   await expect(page.getByRole("tab", { name: "Table" })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -114,7 +116,6 @@ test("an outlier quick fix clips the contributing column and stays on the Outlie
   });
   await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("tab", { name: "Outliers" }).click();
-  await page.getByRole("button", { name: "Run scan" }).click();
   await expect(page.locator(".outliers-row").first()).toBeVisible({ timeout: 15_000 });
   await page.locator(".outliers-row").first().click();
   await expect(page.locator(".outliers-detail-likely")).toContainText("Likely:");
@@ -127,8 +128,8 @@ test("an outlier quick fix clips the contributing column and stays on the Outlie
     "aria-selected",
     "true",
   );
-  await expect(page.locator(".outliers-journey")).toBeVisible();
-  await expect(page.locator(".outliers-status")).toContainText("scan finished", { timeout: 20_000 });
+  await expect(page.locator(".outliers-landscape-canvas")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".outliers-recipe")).toContainText("Isolation Forest", { timeout: 20_000 });
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
