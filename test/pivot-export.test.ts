@@ -94,3 +94,11 @@ test("pivot CSV can export a share of the grand total", () => {
   assert.deepEqual(rows[1]?.slice(1, 3), ["23.8%", "11.9%"]);
   assert.deepEqual(rows[2]?.slice(1, 3), ["47.6%", "16.7%"]);
 });
+test("formula-safe pivot CSV keeps negative values as numbers", () => {
+  const p = pivot();
+  p.measures[0]!.values = Float64Array.from([-10, 5, 20, 7]);
+  const { rows } = pivotCsvRows(p, { headers: "flat", formulaSafe: true });
+  assert.equal(rows[1]?.[0], "'=North");
+  assert.ok(rows.flat().includes("-10"));
+  assert.ok(!rows.flat().some((cell) => cell.startsWith("'-")));
+});

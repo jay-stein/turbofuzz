@@ -1,4 +1,5 @@
 import type { PivotMessage } from "../worker/protocol.js";
+import { formatFormulaSafe } from "../data/formula-safe.js";
 
 export const PIVOT_CSV_CELL_CAP = 250_000;
 
@@ -13,10 +14,9 @@ export interface PivotCsvOptions {
   marginPct?: "none" | "row" | "column" | "grand";
 }
 
-const FORMULA_LIKE = /^[=+\-@\t\r]/;
-
+/** Negative totals stay numbers; only text a spreadsheet would run gets the leading quote. */
 export function pivotCsvCell(value: string, formulaSafe: boolean): string {
-  return formulaSafe && FORMULA_LIKE.test(value) ? `'${value}` : value;
+  return formulaSafe ? formatFormulaSafe(value) : value;
 }
 
 export function pivotCsvCellCount(pivot: PivotMessage): number {

@@ -3,13 +3,15 @@
  * stream through the worker; charts already hold their rendered payloads, so
  * they serialize client-side and keep the same Excel-friendly conventions.
  */
+import { formatFormulaSafe } from "../data/formula-safe.js";
 
 export function csvCell(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
+/** Every cell is formula-safe: chart labels, pivot groups and marker names come from the user's file. */
 export function rowsToCsv(rows: readonly (readonly string[])[]): string {
-  return rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+  return rows.map((row) => row.map((cell) => csvCell(formatFormulaSafe(cell))).join(",")).join("\r\n");
 }
 
 /** Download a UTF-8 CSV with a BOM, matching the table export. */
