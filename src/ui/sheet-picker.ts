@@ -136,3 +136,24 @@ export function renderSheetPicker(host: HTMLElement, sheets: readonly SheetChoic
   );
   update();
 }
+
+/**
+ * The worksheet list sits under the front page's fold, so its arrival is easy to miss: bring it
+ * into view, flash it, and say in a toast that a sheet has to be chosen (with a way back to it).
+ */
+export function announceSheetPicker(
+  picker: HTMLElement,
+  count: number,
+  toast: (message: string, action: () => void, label: string) => void,
+): void {
+  const reveal = (): void => {
+    picker.scrollIntoView({ block: "start", behavior: "smooth" });
+    picker.classList.remove("table-picker-flash");
+    // Restart the flash: a reflow between removing and adding the class replays it.
+    void picker.offsetWidth;
+    picker.classList.add("table-picker-flash");
+    picker.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+  };
+  reveal();
+  toast(`This workbook has ${count} worksheets. Choose which to load: one on its own, or several stacked into one table.`, reveal, "Show me");
+}

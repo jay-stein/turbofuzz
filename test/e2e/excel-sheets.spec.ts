@@ -27,6 +27,12 @@ test("every worksheet starts ticked; a contents page is pointed out so it can be
   const go = page.locator(".sheet-go");
   await expect(go).toBeEnabled();
   await expect(page.locator(".sheet-note")).toHaveText("“Contents” has 1 column and the others have 3. Columns are lined up by name and missing cells left empty; untick it if it isn't part of the table.");
+  // The list is easy to miss under the fold: a toast says a sheet must be chosen, and Show me goes to it.
+  await expect(page.locator(".toast-text")).toContainText("This workbook has 3 worksheets. Choose which to load");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator(".toast").getByRole("button", { name: "Show me" }).click();
+  await expect(page.locator(".table-picker")).toBeInViewport();
+  await expect(page.locator(".table-picker")).toHaveClass(/table-picker-flash/);
 
   await sheet(page, "Contents").uncheck();
   await expect(go).toHaveText("Combine 2 worksheets");

@@ -1106,6 +1106,20 @@ textarea:focus {
   background: var(--panel-2);
 }
 
+/* Just appeared, or "Show me" in the toast: a short glow so the eye lands on the worksheet list. */
+.table-picker-flash {
+  animation: table-picker-flash 1.6s ease-out;
+}
+
+@keyframes table-picker-flash {
+  0%, 30% { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  100% { border-color: var(--border-subtle); box-shadow: 0 0 0 0 transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table-picker-flash { animation: none; border-color: var(--accent); }
+}
+
 .table-picker-head {
   display: flex;
   align-items: center;

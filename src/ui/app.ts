@@ -18,7 +18,7 @@ import { decodeText } from "../parse/encoding.js";
 import { parseDelimited } from "../parse/parse.js";
 import { detectTable, statedMissingCodes, type HeaderLayout } from "../parse/header-detect.js";
 import { combineSheets, type SheetGrid } from "../parse/combine-sheets.js";
-import { renderSheetPicker } from "./sheet-picker.js";
+import { announceSheetPicker, renderSheetPicker } from "./sheet-picker.js";
 import { openHeaderRowDialog } from "./header-row-dialog.js";
 import { bufferLayoutSource, checkLayoutBeforeLoad, type LayoutCheckSource } from "./layout-check.js";
 import { LoadCard } from "./load-card.js";
@@ -2510,7 +2510,7 @@ export class App {
         },
       });
       this.tablePickerEl.classList.remove("hidden");
-      this.tablePickerEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      announceSheetPicker(this.tablePickerEl, sheets.length, (message, action, label) => this.showToast(message, action, label));
     } catch (error) {
       this.setStatusError(error instanceof Error ? error.message : "Could not read workbook");
     }
