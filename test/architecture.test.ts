@@ -78,6 +78,13 @@ test("chart modules do not import each other in a loop at run time", () => {
   assert.deepEqual(loops, []);
 });
 
+// The live site's CSP (style-src 'self') blocks a style attribute set with setAttribute; dev and the
+// tests have no CSP, so it only shows as a console error there. Set styles through node.style.
+test("nothing sets a style attribute, which the site's CSP blocks", () => {
+  const offenders = files.filter((file) => /setAttribute\(\s*["']style["']/.test(readFileSync(file, "utf8"))).map(rel);
+  assert.deepEqual(offenders, []);
+});
+
 // fflate's async calls (unzip, gunzip, inflate, AsyncZipDeflate…) run in workers made from blob:
 // URLs. The live site's CSP (worker-src 'self') blocks those, the callback never fires, and the
 // load hangs there and nowhere else: dev and the tests have no CSP. Use the *Sync calls, or the

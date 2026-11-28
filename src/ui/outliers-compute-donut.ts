@@ -38,7 +38,10 @@ const SUN_TOP = 9;
 
 function svgNode<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
   const node = document.createElementNS(SVG, tag);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "style") throw new Error("Set styles through node.style: the site's CSP blocks a style attribute.");
+    node.setAttribute(key, String(value));
+  }
   return node;
 }
 
@@ -57,7 +60,9 @@ function renderForest(): SVGSVGElement {
     const height = 26 + ((i * 37) % 23);
     const x = step * i + step / 2 + (((i * 13) % 7) - 3);
     const shade = ["#15803d", "#16a34a", "#22c55e", "#166534"][(i * 5) % 4]!;
-    const tree = svgNode("g", { class: "outliers-forest-tree", style: `--i:${i}` });
+    const tree = svgNode("g", { class: "outliers-forest-tree" });
+    // Through the CSSOM: the site's CSP (style-src 'self') blocks a style attribute, not this.
+    tree.style.setProperty("--i", String(i));
     tree.append(svgNode("rect", { class: "outliers-forest-trunk", x: x - 1.5, y: GROUND - height * 0.3, width: 3, height: height * 0.3 }));
     if (i % 3 === 1) {
       tree.append(svgNode("circle", { cx: x, cy: GROUND - height * 0.62, r: height * 0.34, fill: shade }));
