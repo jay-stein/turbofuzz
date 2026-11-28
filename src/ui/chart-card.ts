@@ -14,6 +14,7 @@ import { refreshCrosstab, refreshBubble, refreshCorrelation, drawBubble, bubbleF
 import { syncAnimationOptions, frameWidths, syncFrameOptions, refreshAnimation, animationBlock, setAnimationTime, toggleAnimationSetup, toggleAnimation, setAnimationSpeed, promptAnimationSpeed, playAnimation, stopAnimation, syncAnimationBar, renderAnimationFrames, exportAnimationGif, exportAnimationVideo, drawAnimatedHistogram, drawAnimatedTreemap, drawAnimatedDensity, drawAnimatedBars } from "./chart-draw-animated.js";
 import { drawReferenceLines, syncRefLines, type RefAxis } from "./chart-ref-lines.js";
 import { syncMarkReset } from "./chart-mark-colors.js";
+import { afterPaint, cancelGrow } from "./chart-grow-in.js";
 import { drawPlotMessage, emptySeriesMessage, subtitle, drawChart, drawSplitAggregate, drawRankedBars, drawViewAggregate, drawSeries, drawCountAxis, lineUnitLabel, drawGroupedHistogram, drawGroupedLines, syncLegend } from "./chart-draw-aggregate.js";
 import { mapExtract, regionOptions, setMapMode, syncRegionAxes, refreshMapGrid, placeFrame, beginMapBrush, endMapBrush, zoomMap, exportMapHtml, mapHtmlPayload, mapViewShown, mapViewOrAuto, dataViewOrNull, resetMapZoom, fitMapAll, markerBox, frameBox, drawMap, drawMapLayers, drawMapClusters, drawMapBody, syncDotControls, mapLabelColumn, mapDotLines, drawMapSizeLegend, mapRadii } from "./chart-map-draw.js";
 import { errorBarExtract, errorBarBlock, syncErrorBarControls, refreshErrorBars, cancelErrorBars, showErrorBarProgress, hideErrorBarProgress, errorBarAt, drawWhisker, appendErrorBarNote } from "./chart-error-bars.js";
@@ -623,6 +624,7 @@ export class ChartCard {
 
   dispose(): void {
     this.disposed = true;
+    cancelGrow(this.canvas);
     disposePanels(this);
     this.dataDrawer.dispose();
     document.removeEventListener("keydown", this.onDrawerEscape);
@@ -1774,6 +1776,15 @@ export class ChartCard {
       if (top !== this.dockedTop) this.scheduleRender(true);
     }
     this.drawLinkedOverlay(ctx);
+    afterPaint({
+      canvas: this.canvas,
+      config: this.config,
+      lastFrame: this.lastFrame,
+      refAxis: this.refAxis,
+      // Marks a person can point at, not a "Loading…" or "No rows" message.
+      drewData: !this.plotMessageDrawn && this.hitRegions.length > 0,
+      animated: (this.animationResult?.frames.length ?? 0) > 1,
+    });
     if (this.brushSpace !== null && this.noteEl.textContent?.includes("Shift+drag") !== true) {
       // Appended, not rewritten from the text: the note can hold a link (the density map, one dot per place) that must stay one.
       this.noteEl.append(this.noteEl.textContent === "" ? "Shift+drag to filter" : " · Shift+drag to filter");

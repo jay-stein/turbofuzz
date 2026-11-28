@@ -13,6 +13,9 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // Specs read chart pixels the moment a chart has drawn; the charts' grow-in must not be mid-reveal.
+    // A spec that tests motion asks for it with page.emulateMedia({ reducedMotion: "no-preference" }).
+    reducedMotion: "reduce",
   },
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
