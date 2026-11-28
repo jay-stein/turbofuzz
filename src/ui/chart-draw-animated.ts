@@ -48,6 +48,46 @@ export function drawFrameWatermark(card: ChartCard, ctx: CanvasRenderingContext2
   ctx.restore();
 }
 
+/**
+ * "▶ Play over time" on the plot: the Animate button in the header is easy to miss, so a chart that
+ * could step through a date column offers it where the eye already is. One click picks the first
+ * date column (as the header button does) and plays as soon as the frames are worked out.
+ */
+export function playHint(card: ChartCard): HTMLElement {
+  const play = el("button", { class: "chart-play-hint-go", type: "button", title: "Step this chart through time, one period per frame" }, ["▶ Play over time"]) as HTMLButtonElement;
+  const close = el("button", { class: "chart-play-hint-close", type: "button", title: "Don't offer this on this chart", "aria-label": "Don't offer playing over time on this chart" }, ["×"]) as HTMLButtonElement;
+  play.addEventListener("click", () => {
+    card.playWhenReady = true;
+    if (!card.animationSetupOpen) card.toggleAnimationSetup();
+    syncPlayHint(card);
+  });
+  close.addEventListener("click", () => {
+    card.playHintDismissed = true;
+    syncPlayHint(card);
+  });
+  return el("div", { class: "chart-play-hint hidden" }, [play, close]);
+}
+
+/** Shown only when it would work and nothing is animating: a date column, a kind that animates, no zoom badge in its corner. */
+export function syncPlayHint(card: ChartCard): void {
+  const show =
+    !card.playHintDismissed &&
+    !card.playWhenReady &&
+    !card.animationSetupOpen &&
+    (card.config.animationTimeColumn ?? -1) < 0 &&
+    card.resetViewButton.classList.contains("hidden") &&
+    card.columns.some((meta) => card.isDateLike(meta)) &&
+    card.animationBlock() === null;
+  card.playHint.classList.toggle("hidden", !show);
+}
+
+/** The frames came back: if the hint asked for it, play them. */
+function playIfAsked(card: ChartCard): void {
+  if (!card.playWhenReady) return;
+  card.playWhenReady = false;
+  if ((card.animationResult?.frames.length ?? 0) > 1) card.playAnimation();
+}
+
 /** Columns to animate over: dates, then numbers (shaded regions step through dates only). */
 export function syncAnimationOptions(card: ChartCard): void {
   const dates = card.allowedIndexes((meta) => card.isDateLike(meta));
@@ -215,9 +255,11 @@ export function refreshAnimation(card: ChartCard): void {
       card.statsMs = message.ms;
       card.animationFrame = 0;
       card.render();
+      playIfAsked(card);
     })
     .catch((error: unknown) => {
       if (generation !== card.generation || card.disposed) return;
+      card.playWhenReady = false;
       card.animationResult = null;
       card.noteEl.textContent =
         error instanceof Error ? error.message : "Could not build the animation frames.";

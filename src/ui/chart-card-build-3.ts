@@ -3,6 +3,7 @@
  * per stretch. Each takes the card it is building and returns the few elements a later stretch still needs.
  */
 import { movieIcon } from "./chart-card-parts.js";
+import { playHint } from "./chart-draw-animated.js";
 import type { TimeGrain } from "../data/aggregate.js";
 import { el } from "./dom.js";
 import { beginTitleEdit } from "./chart-title-edit.js";
@@ -148,7 +149,8 @@ export function buildPart7(card: ChartCard, field: (label: string, input: HTMLEl
     mapFit.addEventListener("click", () => card.resetMapZoom());
     mapControls.append(mapZoomIn, mapZoomOut, mapFit);
     card.mapControls = mapControls;
-    canvasWrap.append(card.resetViewButton, mapControls);
+    card.playHint = playHint(card);
+    canvasWrap.append(card.resetViewButton, mapControls, card.playHint);
     card.canvasWrap = canvasWrap;
     card.regions?.attachDrop(canvasWrap);
     card.summaryEl = el("div", { class: "chart-summary" });

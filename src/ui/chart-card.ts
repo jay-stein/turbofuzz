@@ -11,7 +11,7 @@ import { allCategoryBars, refreshSeries, refreshTreemap, drawTreemap, refreshTex
 import { disposePanels } from "./chart-panels.js";
 import { relLineOn } from "./chart-rel-line.js";
 import { refreshCrosstab, refreshBubble, refreshCorrelation, drawBubble, bubbleFraction, drawBubbleGrid, drawScatterLike, pointSizes, colorBuckets, drawColorBar, colorNote, drawPoints, drawDensity, paintDensityHeat, paintDensityBands, paintContourLines, drawCorrelationNote, pivotHeatmapData, drawPivotHeatmap, drawHeatmap, drawCorrelation } from "./chart-draw-points.js";
-import { syncAnimationOptions, frameWidths, syncFrameOptions, refreshAnimation, animationBlock, setAnimationTime, toggleAnimationSetup, toggleAnimation, setAnimationSpeed, promptAnimationSpeed, playAnimation, stopAnimation, syncAnimationBar, renderAnimationFrames, exportAnimationGif, exportAnimationVideo, drawAnimatedHistogram, drawAnimatedTreemap, drawAnimatedDensity, drawAnimatedBars } from "./chart-draw-animated.js";
+import { syncAnimationOptions, frameWidths, syncFrameOptions, refreshAnimation, animationBlock, setAnimationTime, toggleAnimationSetup, toggleAnimation, setAnimationSpeed, promptAnimationSpeed, playAnimation, stopAnimation, syncAnimationBar, renderAnimationFrames, exportAnimationGif, exportAnimationVideo, drawAnimatedHistogram, drawAnimatedTreemap, drawAnimatedDensity, drawAnimatedBars, syncPlayHint } from "./chart-draw-animated.js";
 import { drawReferenceLines, syncRefLines, type RefAxis } from "./chart-ref-lines.js";
 import { syncMarkReset } from "./chart-mark-colors.js";
 import { afterPaint, cancelGrow } from "./chart-grow-in.js";
@@ -160,6 +160,12 @@ export class ChartCard {
   animationPlaying = false;
   animationTimer: number | null = null;
   animationSetupOpen = false;
+  /** "Play over time" on the plot, for a chart that could step through dates and is not set up to. */
+  playHint!: HTMLElement;
+  /** Closed with its ×: not offered on this chart again. */
+  playHintDismissed = false;
+  /** The hint was clicked: play the frames as soon as they arrive. */
+  playWhenReady = false;
   bubbleBinsInput!: HTMLInputElement;
   gridField!: HTMLElement;
   gridHint!: HTMLElement;
@@ -1823,6 +1829,7 @@ export class ChartCard {
           this.itemWindow !== null
         ),
     );
+    syncPlayHint(this);
     this.canvas.style.cursor = zoomable
       ? this.mapDrag !== null || this.plotDrag !== null
         ? "grabbing"
