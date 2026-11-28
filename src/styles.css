@@ -16651,6 +16651,16 @@ button.qp-tile:hover {
   color: var(--text-dim);
   background: color-mix(in srgb, var(--panel-2) 60%, var(--panel));
 }
+/* The column's full menu, from the panel: the first thing in its footer. */
+.inspector-foot .inspector-menu-btn {
+  flex: none;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.inspector-foot .inspector-menu-btn:hover { background: var(--accent); color: var(--panel); }
+.inspector-foot-hint { flex: 1; }
 .inspector-foot kbd {
   padding: 1px 5px;
   border: 1px solid var(--border);

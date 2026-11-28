@@ -31,6 +31,54 @@ test("resting on a column name shows its inspector; moving away closes it and a 
   await expect(panel).toBeHidden();
 });
 
+test("the hover panel never blocks the column menu: right-click the header or the panel itself", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({ name: "orders.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
+  await page.locator(".nav-row").waitFor();
+  await page.getByRole("tab", { name: "Table" }).click();
+  const label = page.locator(".th-label", { hasText: /^region$/ });
+  const panel = page.locator(".column-inspector");
+  const menu = page.locator(".cmenu");
+
+  // The panel opens under the whole header cell, so the header stays uncovered.
+  await label.hover();
+  await expect(panel).toBeVisible();
+  const cell = await label.evaluate((node) => node.closest(".th")!.getBoundingClientRect().bottom);
+  expect((await panel.boundingBox())!.y).toBeGreaterThanOrEqual(cell);
+  // Moving down from the name into the panel (across the type line) keeps it open.
+  const box = (await panel.boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 30, { steps: 6 });
+  await page.waitForTimeout(400);
+  await expect(panel).toBeVisible();
+  await label.hover();
+
+  // Right-click the name while the panel shows: the menu opens and the panel gets out of its way.
+  await label.click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await expect(panel).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  // Right-click on the panel itself: the same column's menu.
+  await page.mouse.move(5, 5);
+  await label.hover();
+  await expect(panel).toBeVisible();
+  await panel.click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveAttribute("aria-label", /region/);
+  await expect(panel).toBeHidden();
+  await page.keyboard.press("Escape");
+
+  // Or with a plain click: the panel's own "Menu options" button.
+  await page.mouse.move(5, 5);
+  await label.hover();
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: /Menu options/ }).click();
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveAttribute("aria-label", /region/);
+  await expect(panel).toBeHidden();
+});
+
 test("double-clicking a column name renames it in place; Escape keeps the old name", async ({ page }) => {
   await page.goto("/");
   await page.locator('input[type="file"]').setInputFiles({ name: "orders.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });

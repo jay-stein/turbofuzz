@@ -22,6 +22,8 @@ export interface ColumnInspectorInfo {
   checkDates?: () => void;
   /** Opened by resting the pointer on the header: it closes when the pointer moves away, and a click pins it. */
   hover?: boolean;
+  /** A right-click on the panel opens the column's menu there, as on the header it covers. */
+  onContextMenu?: (x: number, y: number) => void;
 }
 
 /** The open inspector, if any: so a new one closes it properly, and a click can pin a hover one. */
@@ -334,13 +336,28 @@ export function openColumnInspector(
     panel.append(display);
   }
 
+  // Every action for this column, one click from the panel (a right-click anywhere on it works too).
+  const menuButton = el("button", { class: "small inspector-menu-btn", type: "button", "aria-haspopup": "menu" }, ["Menu options ▾"]) as HTMLButtonElement;
+  menuButton.addEventListener("click", () => {
+    const at = menuButton.getBoundingClientRect();
+    close();
+    info.onContextMenu?.(at.left, at.bottom + 4);
+  });
   panel.append(
     el("div", { class: "inspector-foot" }, [
-      "Right-click the header for every action",
+      ...(info.onContextMenu === undefined ? [] : [menuButton]),
+      el("span", { class: "inspector-foot-hint" }, ["or right-click the header or this panel"]),
       el("kbd", {}, ["Shift F10"]),
     ]),
   );
 
+  // A right-click on the panel is a right-click on the column: its menu, with the panel out of the way.
+  panel.addEventListener("contextmenu", (event) => {
+    if (info.onContextMenu === undefined) return;
+    event.preventDefault();
+    close();
+    info.onContextMenu(event.clientX, event.clientY);
+  });
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKey);
   window.addEventListener("resize", close);
@@ -363,7 +380,9 @@ export function openColumnInspector(
   }
   document.body.append(panel);
   anchor.classList.add("inspecting");
-  const rect = anchor.getBoundingClientRect();
+  // Below the whole header cell, not just its name: the type line and filter under the name stay
+  // in view and can still be right-clicked or used.
+  const rect = (anchor.closest(".th") ?? anchor).getBoundingClientRect();
   panel.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8))}px`;
-  panel.style.top = `${Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - panel.offsetHeight - 8))}px`;
+  panel.style.top = `${Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - panel.offsetHeight - 8))}px`;
 }

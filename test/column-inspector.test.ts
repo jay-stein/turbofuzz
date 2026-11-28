@@ -131,8 +131,22 @@ test("the inspector reports the profile and findings, and has no actions", () =>
   assert.match(text, /4 value outliers/);
   assert.match(text, /“-999” appears in 12 of 500 cells/);
   assert.doesNotMatch(text, /Click to/, "findings read as facts, not instructions");
-  assert.match(text, /Right-click the header for every action/);
+  assert.match(text, /right-click the header or this panel/);
   assert.equal(panel.querySelectorAll("button, select, input").length, 0, "left click only informs");
+});
+
+test("the one button the inspector has opens the column's menu, and only when it can", () => {
+  setupDom();
+  const label = doc().createElement("button") as unknown as HTMLElement;
+  const opened: number[][] = [];
+  openColumnInspector(label, meta(), 0, { rowCount: 50, onContextMenu: (x, y) => opened.push([x, y]) });
+  const panel = doc().querySelector(".column-inspector");
+  assert.ok(panel !== null);
+  const buttons = [...panel.querySelectorAll("button, select, input")];
+  assert.deepEqual(buttons.map((button) => button.textContent), ["Menu options ▾"], "every other part still only informs");
+  (buttons[0] as HTMLButtonElement).click();
+  assert.equal(opened.length, 1, "the column's menu opens");
+  assert.equal(doc().querySelector(".column-inspector"), null, "and the panel gets out of its way");
 });
 
 test("a clean text column shows its most common values and the all-clear", () => {

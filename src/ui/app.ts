@@ -219,7 +219,7 @@ import { parseGoTo, type GoTo } from "./table-goto.js";
 import { remapViewDef, ViewsPanel, type ViewSource } from "./views-panel.js";
 import { commandExample, openCommandBar, usageParts, type ParsedCommand } from "./command-bar.js";
 import { openTriagePanel, type TriagePanelHandle } from "./triage-panel.js";
-import { openColumnInspector } from "./column-inspector.js";
+import { closeColumnInspector, openColumnInspector } from "./column-inspector.js";
 import { CompareMode } from "./compare/compare-mode.js";
 import { resolveSource, unreadableReason } from "./source-resolver.js";
 import { MemoryMonitor, memoryGauge, usedBytes } from "./memory-gauge.js";
@@ -7913,6 +7913,7 @@ export class App {
     if (meta === undefined) return;
     openColumnInspector(anchor, meta, column, {
       hover,
+      onContextMenu: (x, y) => this.openColumnMenu(column, x, y, anchor),
       rowCount: this.rowCount,
       displayFormat: this.displayFormats.get(column) ?? null,
       displayGrouping: this.groupedNow(column),
@@ -8047,6 +8048,8 @@ export class App {
   private openColumnMenu(column: number, x: number, y: number, returnFocus?: HTMLElement): void {
     const meta = this.metas[column];
     if (meta === undefined) return;
+    // The hover panel would sit over the menu: it goes as the menu opens.
+    closeColumnInspector();
     const sections = columnActionSections({
       meta,
       column,
