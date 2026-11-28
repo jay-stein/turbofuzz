@@ -22,6 +22,7 @@ import type {
 import { fetchRowPeek, renderRowPeek, type RowPeek, type RowPeekSource } from "./outliers-row-peek.js";
 import { isIdLikeColumn, isNumericType } from "./chart-utils.js";
 import { openOutlierAddDialog } from "./outliers-add.js";
+import { downloadScatterPng, drawLegendRow, openScatterHtml, type ScatterExport } from "./plot-export.js";
 import type { FlagOutliersOp } from "../data/transform-ops.js";
 import type { TransformPreviewMessage } from "../worker/protocol.js";
 import {
@@ -83,6 +84,8 @@ export interface OutliersPanelOptions {
   previewStep?(op: FlagOutliersOp): Promise<TransformPreviewMessage>;
   /** Adds the step to the Recipe. */
   addStep?(op: FlagOutliersOp): void;
+  /** For export file names. */
+  datasetName?(): string;
 }
 
 type ReviewState = "kept" | "removed" | "fixed";
@@ -1128,6 +1131,11 @@ export class OutliersPanel {
     });
     canvas.addEventListener("click", (event) => this.clickLandscape(event as MouseEvent));
     wrap.append(canvas, ring);
+    const png = el("button", { class: "ghost small", type: "button", title: "Download the map as a picture" }, ["PNG"]);
+    png.addEventListener("click", () => this.exportLandscape("png"));
+    const page = el("button", { class: "ghost small", type: "button", title: "Download the map as a web page with hover details for every dot" }, ["Web page"]);
+    page.addEventListener("click", () => this.exportLandscape("html"));
+    legend.append(el("span", { class: "outliers-export" }, [el("span", {}, ["Export"]), png, page]));
     section.append(wrap, tooltip, legend);
     const advice = buildForestAdvice(result, this.forestTrees);
     if (advice !== null) section.append(advice);
@@ -1156,9 +1164,14 @@ export class OutliersPanel {
     if (ctx === null) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     clearCanvas(ctx, width, height);
+    this.visualPoints = this.paintLandscape(ctx, width, height, result, true);
+  }
+
+  /** Draws the landscape at any size; on screen it also marks the selected row. Returns where each point went. */
+  private paintLandscape(ctx: CanvasRenderingContext2D, width: number, height: number, result: OutlierAnalysisMessage, onScreen: boolean): Point[] {
     const xs = Array.from(result.visualX);
     const ys = Array.from(result.visualY);
-    if (xs.length === 0) return;
+    if (xs.length === 0) return [];
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -1184,10 +1197,10 @@ export class OutliersPanel {
       pad + ((value - minX) / (maxX - minX)) * (width - pad * 2);
     const py = (value: number): number =>
       height - pad - ((value - minY) / (maxY - minY)) * (height - pad * 2);
-    this.visualPoints = [];
+    const points: Point[] = [];
     for (let i = 0; i < xs.length; i++) {
       const flagged = (result.visualFlagged[i] ?? 0) === 1;
-      this.visualPoints.push({
+      points.push({
         x: px(xs[i] ?? 0),
         y: py(ys[i] ?? 0),
         row: result.visualRows[i] ?? 0,
@@ -1200,7 +1213,7 @@ export class OutliersPanel {
     const binsY = 20;
     const density = new Uint32Array(binsX * binsY);
     let peak = 1;
-    for (const point of this.visualPoints) {
+    for (const point of points) {
       if (point.flagged) continue;
       const bx = Math.min(
         binsX - 1,
@@ -1229,7 +1242,7 @@ export class OutliersPanel {
       }
     }
     ctx.globalAlpha = 1;
-    for (const point of this.visualPoints) {
+    for (const point of points) {
       if (point.flagged) continue;
       ctx.globalAlpha = 0.28;
       ctx.fillStyle = cssVar("--accent", "#2563eb");
@@ -1238,7 +1251,7 @@ export class OutliersPanel {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    for (const point of this.visualPoints) {
+    for (const point of points) {
       if (!point.flagged) continue;
       ctx.fillStyle = "#dc2626";
       ctx.beginPath();
@@ -1248,10 +1261,14 @@ export class OutliersPanel {
       ctx.lineWidth = 1;
       ctx.stroke();
     }
-    drawChangeMarks(ctx, this.visualPoints, this.previousFlags?.rows);
+    ctx.fillStyle = cssVar("--text-dim", "#62707f");
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.fillText("projection component 2", 8, 14);
+    if (!onScreen) return points;
+    drawChangeMarks(ctx, points, this.previousFlags?.rows);
     const selectedRow = this.selectedDetail?.row;
     if (selectedRow !== undefined) {
-      const selectedPoint = this.visualPoints.find((point) => point.row === selectedRow);
+      const selectedPoint = points.find((point) => point.row === selectedRow);
       if (selectedPoint !== undefined) {
         ctx.strokeStyle = cssVar("--accent", "#2563eb");
         ctx.lineWidth = 2.5;
@@ -1265,14 +1282,44 @@ export class OutliersPanel {
         ctx.stroke();
       }
     }
-    ctx.fillStyle = cssVar("--text-dim", "#62707f");
-    ctx.font = "10px system-ui, sans-serif";
-    ctx.fillText("projection component 2", 8, 14);
     if (selectedRow !== undefined) {
       ctx.fillStyle = cssVar("--accent", "#2563eb");
       ctx.font = "10px system-ui, sans-serif";
       ctx.fillText(`highlighted row ${(selectedRow + 1).toLocaleString()}`, 8, height - 6);
     }
+    return points;
+  }
+
+  /** The map as a PNG or an interactive web page: every dot, with its row, score and reasons on hover. */
+  private exportLandscape(kind: "png" | "html"): void {
+    const result = this.landscapeResult();
+    if (result === null) return;
+    const width = 1200;
+    const plotHeight = 520;
+    const legend = [{ label: `flagged by ${METHOD_LABELS[result.method]}`, color: "#dc2626" }, { label: "typical", color: cssVar("--accent", "#2563eb") }];
+    let points: Point[] = [];
+    const source: ScatterExport = {
+      datasetName: this.options.datasetName?.() ?? "data",
+      fileTag: "outliers",
+      title: `Outlier map (${METHOD_LABELS[result.method]})`,
+      subtitle: `${result.labels.join(", ")} · ${result.flagged.toLocaleString()} of ${result.analyzed.toLocaleString()} rows flagged (top ${+(this.contamination * 100).toFixed(2)}%)`,
+      width,
+      height: plotHeight + 40,
+      background: cssVar("--panel", "#ffffff"),
+      draw: (ctx) => {
+        points = this.paintLandscape(ctx, width, plotHeight, result, false);
+        drawLegendRow(ctx, legend, 16, plotHeight + 20, width - 32, cssVar("--text", "#1c2430"));
+      },
+      points: () =>
+        points.map((point) => {
+          const detail = findDetail(result, point.row);
+          const reasons = (detail?.contributions ?? []).slice(0, 3).map((c) => `${c.label}: ${c.value.toLocaleString(undefined, { maximumFractionDigits: 2 })} (typical ${c.median.toLocaleString(undefined, { maximumFractionDigits: 2 })})`);
+          return { x: point.x, y: point.y, color: point.flagged ? "#dc2626" : cssVar("--accent", "#2563eb"), lines: [`Row ${(point.row + 1).toLocaleString()}`, `Status: ${point.flagged ? "flagged" : "typical"}`, ...(detail === undefined ? [] : [`Score: ${detail.score.toFixed(3)}`]), ...reasons] };
+        }),
+      details: [`${METHOD_LABELS[result.method]} on ${result.labels.length} columns`, `${result.analyzed.toLocaleString()} rows analysed${result.sampled ? " (sampled)" : ""}`],
+    };
+    if (kind === "png") downloadScatterPng(source);
+    else openScatterHtml(source);
   }
 
   private clickLandscape(event: MouseEvent): void {

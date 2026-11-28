@@ -6960,6 +6960,7 @@ tr.views-drop-after > td {
 }
 .outliers-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 8px; font-size: var(--fs-xs); color: var(--text-dim); }
 .outliers-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.outliers-legend .outliers-export { margin-left: auto; gap: 6px; }
 .outliers-legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
 .outliers-legend .dot.flagged { background: #dc2626; }
 .outliers-legend .dot.typical { background: var(--accent); opacity: 0.5; }

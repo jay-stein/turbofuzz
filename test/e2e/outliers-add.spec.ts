@@ -35,3 +35,23 @@ test("Outliers: the big button adds whether each row is an outlier, with a reaso
   await expect(page.locator(".workspace")).toContainText("outlier_reason", { timeout: 15_000 });
   await expect(page.locator(".workspace")).toContainText("is_outlier");
 });
+
+test("Outliers: the map exports as a PNG and as an interactive web page", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({ name: "orders.csv", mimeType: "text/csv", buffer: Buffer.from(orders()) });
+  await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("tab", { name: "Outliers" }).click();
+  await expect(page.locator(".outliers-landscape-canvas")).toBeVisible({ timeout: 30_000 });
+  const exports = page.locator(".outliers-export");
+  const download = page.waitForEvent("download");
+  await exports.getByRole("button", { name: "PNG" }).click();
+  expect((await download).suggestedFilename()).toBe("orders-outliers-2400x1120.png");
+  await exports.getByRole("button", { name: "Web page" }).click();
+  const dialog = page.locator(".chart-html-modal");
+  await expect(dialog).toBeVisible();
+  // The hover lines on offer include the row's status and score.
+  await expect(dialog.locator(".chart-html-fields")).toContainText("Status");
+  const html = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: /Download|Save/ }).click();
+  expect((await html).suggestedFilename()).toBe("orders-outliers.html");
+});

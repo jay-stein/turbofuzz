@@ -5095,6 +5095,7 @@ export class App {
         this.pendingFlashName = op.name;
         void this.applyTransform([...this.transformOps, op], `Added outlier column “${op.name}” (in the Recipe)`);
       },
+      datasetName: () => this.datasetName,
     };
   }
 
