@@ -4,6 +4,7 @@
  * Moved out of chart-card.ts: each function takes the card it works on, and the card keeps a
  * one-line method of the same name that calls it.
  */
+import { drawFrameWatermark } from "./chart-draw-animated.js";
 import { cssVar } from "./chart-card-parts.js";
 import { correlationHitRegions, heatmapHitRegions } from "./chart-hit-regions.js";
 import type { SeriesGrid, SeriesPoints } from "../data/chart-series.js";
@@ -153,6 +154,7 @@ export function drawBubble(card: ChartCard, ctx: CanvasRenderingContext2D, frame
         color: animated.groups === null ? card.primaryColor() : card.groupColor(group),
       });
     }
+    drawFrameWatermark(card, ctx, frame);
     card.drawBubbleGrid(ctx, frame, {
       xMin: animated.xMin,
       xMax: animated.xMax,

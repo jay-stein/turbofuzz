@@ -19,6 +19,35 @@ import type { Frame } from "./chart-card-types.js";
 import { refAxisTop, setRefAxis } from "./chart-ref-lines.js";
 import { POINT_LIMIT, ANIMATED_KINDS } from "./chart-card-types.js";
 
+/**
+ * The frame's date, huge and faint across the plot, so a playing chart says where in time it is
+ * at a glance. Drawn first, behind the marks; over a chart its marks fill edge to edge (treemap,
+ * density) it goes on top, fainter still, so it is never hidden. Same text as the corner label.
+ */
+export function drawFrameWatermark(card: ChartCard, ctx: CanvasRenderingContext2D, frame: Frame, over = false): void {
+  const result = card.animationResult;
+  if (result === null || result.frames.length < 2 || frame.plotW < 120 || frame.plotH < 80) return;
+  const text = result.frames[Math.min(Math.max(0, card.animationFrame), result.frames.length - 1)]?.label ?? "";
+  if (text === "") return;
+  ctx.save();
+  // As big as fits: about a third of the plot's height, never wider than most of it.
+  let size = frame.plotH * 0.34;
+  ctx.font = `700 ${size}px system-ui, sans-serif`;
+  const width = ctx.measureText(text).width;
+  if (width > frame.plotW * 0.86) size *= (frame.plotW * 0.86) / width;
+  if (size < 18 * frame.ui) {
+    ctx.restore();
+    return;
+  }
+  ctx.font = `700 ${size}px system-ui, sans-serif`;
+  ctx.fillStyle = frame.text;
+  ctx.globalAlpha = over ? 0.1 : 0.07;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, frame.left + frame.plotW / 2, frame.top + frame.plotH * 0.55);
+  ctx.restore();
+}
+
 /** Columns to animate over: dates, then numbers (shaded regions step through dates only). */
 export function syncAnimationOptions(card: ChartCard): void {
   const dates = card.allowedIndexes((meta) => card.isDateLike(meta));
@@ -552,6 +581,7 @@ export function drawAnimatedHistogram(card: ChartCard, ctx: CanvasRenderingConte
   const ui = frame.ui;
   const maxCount = refAxisTop(card, Math.max(1, result.maxCount));
   setRefAxis(card, frame, 0, maxCount);
+  drawFrameWatermark(card, ctx, frame);
   const slotW = frame.plotW / bins;
   const barW = Math.max(1, slotW - 1);
 
@@ -686,6 +716,7 @@ export function drawAnimatedTreemap(card: ChartCard, ctx: CanvasRenderingContext
     );
   });
   ctx.textAlign = "left";
+  drawFrameWatermark(card, ctx, frame, true);
   const time = result.frames[frameIndex]?.label ?? "";
   card.font(ctx, ui, 12, "600");
   ctx.fillStyle = frame.text;
@@ -750,6 +781,7 @@ export function drawAnimatedDensity(card: ChartCard, ctx: CanvasRenderingContext
   } finally {
     card.seriesCorrelation = savedCorrelation;
   }
+  drawFrameWatermark(card, ctx, frame, true);
   const time = result.frames[frameIndex]?.label ?? "";
   card.font(ctx, frame.ui, 12, "600");
   ctx.textAlign = "left";
@@ -780,6 +812,7 @@ export function drawAnimatedBars(card: ChartCard, ctx: CanvasRenderingContext2D,
   // time are visible instead of each frame refilling the plot.
   const maxCount = refAxisTop(card, Math.max(1, result.maxCount));
   setRefAxis(card, frame, 0, maxCount);
+  drawFrameWatermark(card, ctx, frame);
   const slotW = frame.plotW / width;
   const barW = Math.max(4, slotW - Math.min(18 * ui, slotW * 0.25));
 
