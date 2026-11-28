@@ -77,3 +77,20 @@ test("chart modules do not import each other in a loop at run time", () => {
   for (const file of chart) if (!state.has(file)) visit(file);
   assert.deepEqual(loops, []);
 });
+
+// fflate's async calls (unzip, gunzip, inflate, AsyncZipDeflate…) run in workers made from blob:
+// URLs. The live site's CSP (worker-src 'self') blocks those, the callback never fires, and the
+// load hangs there and nowhere else: dev and the tests have no CSP. Use the *Sync calls, or the
+// streaming classes (Zip, ZipDeflate, Unzip, UnzipInflate) that run in place.
+test("nothing uses fflate's worker-based calls, which the site's CSP blocks", () => {
+  const ASYNC = /\b(unzip|gunzip|inflate|decompress|unzlib|zip|gzip|deflate|zlib|compress)\b(?!Sync)|\bAsync[A-Z]\w*/;
+  const offenders: string[] = [];
+  for (const file of files) {
+    const text = readFileSync(file, "utf8");
+    for (const match of text.matchAll(/(?:import\s*\{([^}]*)\}\s*from\s*"fflate"|const\s*\{([^}]*)\}\s*=\s*await\s+import\("fflate"\))/g)) {
+      const names = (match[1] ?? match[2] ?? "").split(",").map((name) => name.trim().split(/\s+as\s+/)[0]!).filter(Boolean);
+      for (const name of names) if (ASYNC.test(name) && !/Sync$/.test(name)) offenders.push(`${rel(file)}: ${name}`);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});

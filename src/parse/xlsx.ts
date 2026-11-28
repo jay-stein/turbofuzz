@@ -18,14 +18,11 @@ async function unzipFiltered(
   data: Uint8Array,
   filter: (name: string) => boolean,
 ): Promise<ZipFiles> {
-  // Loaded on demand so the main bundle stays lean.
-  const { unzip } = await import("fflate");
-  return new Promise((resolve, reject) => {
-    unzip(data, { filter: (file) => filter(file.name) }, (error, files) => {
-      if (error !== null) reject(error);
-      else resolve(files);
-    });
-  });
+  // Loaded on demand so the main bundle stays lean. Synchronous on purpose: fflate's async
+  // `unzip` inflates big sheets in blob: workers, which the site's CSP blocks, and the load then
+  // hangs in production only (see parse/archive.ts).
+  const { unzipSync } = await import("fflate");
+  return unzipSync(data, { filter: (file) => filter(file.name) });
 }
 
 /** Case-insensitive file lookup (ZIP paths vary by writer). */
