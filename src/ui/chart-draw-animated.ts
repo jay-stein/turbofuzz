@@ -851,8 +851,9 @@ export function drawAnimatedBars(card: ChartCard, ctx: CanvasRenderingContext2D,
   const offset = frameIndex * width;
   const ui = frame.ui;
   // Every frame scales to the global maximum, so growth and decline over
-  // time are visible instead of each frame refilling the plot.
-  const maxCount = refAxisTop(card, Math.max(1, result.maxCount));
+  // time are visible instead of each frame refilling the plot. Headroom above the tallest bar,
+  // as the still bar chart has, so its count sits above it, not on it.
+  const maxCount = refAxisTop(card, Math.max(1, result.maxCount) * 1.12);
   setRefAxis(card, frame, 0, maxCount);
   drawFrameWatermark(card, ctx, frame);
   const slotW = frame.plotW / width;
