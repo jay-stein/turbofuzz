@@ -13219,9 +13219,13 @@ body:has(.th-filter-popover) .hint-callout {
 }
 
 /* Header-row override dialog */
+/* Wide: a sheet of 20 columns should show most of them; the preview scrolls sideways for the rest. */
 .header-row-modal {
-  width: min(760px, 100%);
+  width: min(1180px, 100%);
 }
+
+.header-row-howto { margin: 0 0 6px; font-size: var(--fs-sm); color: var(--text-dim); }
+.header-row-howto strong { color: var(--text); }
 
 /* Why the automatic read needs checking before it loads. */
 .header-row-reasons {
@@ -13251,15 +13255,17 @@ body:has(.th-filter-popover) .hint-callout {
   font-size: var(--fs-sm);
 }
 
+/* Rows are as wide as their columns, so the grid scrolls sideways; the gutter on the left
+   (row number, what the row is, the row's buttons) stays put. Backgrounds are solid so the
+   sticky gutter covers the cells sliding under it. */
 .header-row-line {
   display: flex;
-  gap: 8px;
-  align-items: baseline;
-  width: 100%;
-  padding: 3px 8px;
+  align-items: stretch;
+  width: max-content;
+  min-width: 100%;
   border: 0;
   border-bottom: 1px solid var(--border);
-  background: transparent;
+  background: var(--panel);
   color: var(--text);
   text-align: left;
   font: inherit;
@@ -13267,7 +13273,22 @@ body:has(.th-filter-popover) .hint-callout {
 }
 
 .header-row-line:hover {
-  background: var(--surface-2);
+  background: var(--surface-2, var(--panel-2));
+}
+
+.header-row-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 15em;
+  padding: 3px 8px;
+  background: inherit;
+  border-right: 1px solid var(--border);
+  font-family: var(--font-sans);
 }
 
 .header-row-num {
@@ -13275,29 +13296,78 @@ body:has(.th-filter-popover) .hint-callout {
   width: 2.5em;
   color: var(--muted);
   text-align: right;
+  font-family: var(--mono);
 }
 
 .header-row-cells {
-  flex: 1;
-  min-width: 0;
+  flex: none;
+  display: flex;
+  align-items: center;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 3px 0;
 }
 
 .header-row-tag {
   flex: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
   color: var(--muted);
 }
 
-.header-row-skipped {
-  opacity: 0.5;
+/* The row's buttons replace its tag while the row is pointed at or focused. */
+.header-row-actions { display: none; gap: 2px; }
+.header-row-actions .small { padding: 0 5px; font-size: var(--fs-xs); }
+.header-row-line:hover .header-row-actions,
+.header-row-line:focus-within .header-row-actions { display: inline-flex; }
+.header-row-line:hover .header-row-gutter > .header-row-tag,
+.header-row-line:focus-within .header-row-gutter > .header-row-tag { display: none; }
+
+.header-row-skipped .header-row-cells {
+  opacity: 0.45;
 }
 
-.header-row-ignored {
+.header-row-ignored .header-row-cells {
   opacity: 0.4;
   text-decoration: line-through;
+}
+
+/* Where the data starts and ends: a bold rule and the label in the gutter. */
+.header-row-first { border-top: 2px solid var(--accent); }
+.header-row-last { border-bottom: 2px solid var(--accent); }
+.header-row-first .header-row-tag,
+.header-row-last .header-row-tag { color: var(--accent); }
+
+/* The column letters: sticky at the top, click to leave a column out or bring it back. */
+.header-row-colbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: stretch;
+  width: max-content;
+  min-width: 100%;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2, var(--panel));
+}
+.header-row-coltoggle {
+  margin: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.header-row-coltoggle:hover:not(:disabled) { background: var(--accent-soft); }
+.header-row-coltoggle.out { color: #dc2626; }
+.header-row-coltoggle:disabled { color: var(--text-dim); cursor: default; }
+/* A column left out stays in view, greyed and struck, so it can be brought back. */
+.header-row-cell-out {
+  opacity: 0.35;
+  text-decoration: line-through;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 14%, transparent) 6px 8px);
 }
 
 /* The bottom of a file that is not numbered: shown as read, with a note on rows that look like footnotes. */
@@ -13312,21 +13382,13 @@ body:has(.th-filter-popover) .hint-callout {
   background: color-mix(in srgb, var(--muted) 10%, transparent);
 }
 
-.header-row-end {
-  flex: none;
-  visibility: hidden;
-  padding: 0 6px;
-}
-
-.header-row-line:hover .header-row-end,
-.header-row-line:focus-within .header-row-end {
-  visibility: visible;
-}
-
-.header-row-header {
-  background: var(--accent-soft);
+/* The header row stands out: the names every column will get. */
+.header-row-header,
+.header-row-header:hover {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
   font-weight: 700;
 }
+.header-row-header .header-row-tag { color: var(--accent); }
 
 .multi-file-warning {
   margin: 0;
@@ -15954,7 +16016,6 @@ button.qp-tile:hover {
 .table-read-note-hide { margin-left: auto; }
 
 /* Import settings preview: one box per column, and the original text on request. */
-.header-row-cells { display: flex; }
 .header-row-cell {
   flex: none;
   width: 14ch;
@@ -15964,7 +16025,7 @@ button.qp-tile:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.header-row-cell:first-child { border-left: 0; padding-left: 0; }
+.header-row-cell:first-child { border-left: 0; }
 .header-row-cell-empty, .header-row-cell-more { color: var(--text-dim); }
 .header-row-view {
   display: inline-flex;

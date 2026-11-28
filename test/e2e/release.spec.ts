@@ -304,7 +304,7 @@ test("a statistics-agency file loads without its notes and the end can be set by
   await expect(page.locator(".header-row-ignored").first()).toBeVisible();
   // Keep data only up to the Utilities row (row 9 of the parsed rows) with the per-row button.
   await page.locator(".header-row-line").nth(8).hover();
-  await page.locator(".header-row-line").nth(8).getByRole("button", { name: "End here" }).click();
+  await page.locator(".header-row-line").nth(8).getByRole("button", { name: "End", exact: true }).click();
   await page.getByRole("button", { name: "Apply and reload" }).click();
   await expect(page.locator(".header-row-modal")).toHaveCount(0);
   await page.getByRole("tab", { name: "Table" }).click();

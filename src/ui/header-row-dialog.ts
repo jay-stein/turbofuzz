@@ -46,8 +46,16 @@ export interface HeaderRowInput {
 
 type EndMode = "auto" | "file" | "blank" | "row";
 
-const MAX_CELLS = 10;
+/** Every column is drawn (the preview scrolls sideways); this only guards against a runaway sheet. */
+const MAX_CELLS = 300;
 const MAX_CELL_CHARS = 28;
+
+/** Spreadsheet column letters: 0 → A, 25 → Z, 26 → AA. */
+function columnLetter(index: number): string {
+  let name = "";
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
+  return name;
+}
 const MAX_NAMES = 14;
 /** How much of a whole source is drawn from each end; the rest is a gap you can still reach with the numbers. */
 const HEAD_ROWS = 60;
@@ -240,7 +248,7 @@ export function openHeaderRowDialog(input: HeaderRowInput): Promise<HeaderRowRes
         asText.setAttribute("aria-pressed", String(next === "text"));
         grid.classList.toggle("hidden", next === "text");
         raw.classList.toggle("hidden", next !== "text");
-        for (const part of [toTop, toBottom, lookAt]) part.classList.toggle("hidden", next === "text");
+        for (const part of [toTop, toBottom, lookAt, howTo]) part.classList.toggle("hidden", next === "text");
         if (next === "text" && rawText === null) {
           raw.textContent = "Reading…";
           void splitting
@@ -267,7 +275,14 @@ export function openHeaderRowDialog(input: HeaderRowInput): Promise<HeaderRowRes
       asText.addEventListener("click", () => setView("text"));
       jump.prepend(el("div", { class: "header-row-view", role: "group", "aria-label": "Preview" }, [asColumns, asText]));
     }
-    body.append(jump, grid, raw);
+    const howTo = el("p", { class: "header-row-howto" }, [
+      "Click a row to make it the header. Point at a row for ",
+      el("strong", {}, ["Start"]),
+      " (the data starts here) and ",
+      el("strong", {}, ["End"]),
+      " (the data ends here). Click a column’s letter to leave it out, or to bring it back. Scroll sideways to see every column.",
+    ]);
+    body.append(jump, howTo, grid, raw);
     const names = el("div", { class: "cast-summary", role: "status" });
     body.append(names);
     modal.append(body);
@@ -366,51 +381,101 @@ export function openHeaderRowDialog(input: HeaderRowInput): Promise<HeaderRowRes
               : index < dataStop
                 ? "data"
                 : "ignored";
+      // As wide as the widest row, so every column gets a letter and a box.
+      const width = Math.min(MAX_CELLS, Math.max(allHeaders.length, ...preview.slice(0, headEnd).map((row) => row.length)));
+      // A sticky bar of column letters: click one to leave that column out, or to bring it back.
+      const bar = el("div", { class: "header-row-colbar", role: "row" }, [
+        el("span", { class: "header-row-gutter" }, [
+          el("span", { class: "header-row-num" }, [""]),
+          el("span", { class: "header-row-tag" }, [`${(allHeaders.length - skippedCols.size).toLocaleString()} of ${allHeaders.length.toLocaleString()} columns`]),
+        ]),
+      ]);
+      const letters = el("span", { class: "header-row-cells" });
+      for (let column = 0; column < width; column++) {
+        const name = allHeaders[column] ?? "";
+        const out = skippedCols.has(column);
+        const label = `${columnLetter(column)}${name === "" ? "" : ` · ${name}`}`;
+        const toggle = el(
+          "button",
+          {
+            class: `header-row-cell header-row-coltoggle${out ? " out" : ""}`,
+            type: "button",
+            "aria-pressed": String(!out),
+            title: out ? `Read column ${label}` : `Leave column ${label} out`,
+          },
+          [`${out ? "✕" : "✓"} ${columnLetter(column)}`],
+        );
+        toggle.disabled = column >= allHeaders.length;
+        toggle.addEventListener("click", () => {
+          if (out) skippedCols.delete(column);
+          else skippedCols.add(column);
+          render();
+        });
+        letters.append(toggle);
+      }
+      bar.append(letters);
+      grid.append(bar);
       const addRow = (row: string[], index: number | null): void => {
         const role = index === null ? "tail" : roleOf(index);
+        const first = index === dataStart && role === "data";
+        const last = index === dataStop - 1 && role === "data" && dataStop - 1 > dataStart;
         const line = el("div", {
-          class: `header-row-line header-row-${role}`,
+          class: `header-row-line header-row-${role}${first ? " header-row-first" : ""}${last ? " header-row-last" : ""}`,
           role: "row",
           ...(index === null ? {} : { tabindex: "0", title: `Use row ${index + 1} as the header` }),
         });
-        line.append(el("span", { class: "header-row-num" }, [index === null ? "end" : String(index + 1)]));
-        // Columns left out do not appear, so the preview shows what will be read.
-        const kept = skippedCols.size === 0 ? row : row.filter((_, column) => !skippedCols.has(column));
-        const cells = kept.slice(0, MAX_CELLS).map((cell) => clip(cell.trim()));
-        // One box per column, so the preview reads as a table, not as text with "|" in it.
-        line.append(
-          el("span", { class: "header-row-cells" }, [
-            ...cells.map((cell) => el("span", { class: cell === "" ? "header-row-cell header-row-cell-empty" : "header-row-cell" }, [cell === "" ? "·" : cell])),
-            ...(kept.length > MAX_CELLS ? [el("span", { class: "header-row-cell header-row-cell-more" }, [`+${kept.length - MAX_CELLS} more`])] : []),
-          ]),
-        );
         const blank = row.every((cell) => cell.trim() === "");
-        if (index !== null && (role === "skipped" || role === "header" || (role === "ignored" && !blank))) {
-          line.append(el("span", { class: "header-row-tag" }, [role]));
-        }
+        // The row's part in the read, always in view on the left however far the columns scroll.
+        let tag =
+          role === "header" ? "Header" : first ? "Data starts" : last ? "Data ends" : role === "skipped" ? "Skipped" : role === "ignored" && !blank ? "Left out" : "";
         if (index === null) {
           // An unnumbered tail cannot be cut by row, but a row with most cells empty is probably a note.
           const filled = row.filter((cell) => cell.trim() !== "").length;
-          if (!blank && filled * 2 < Math.max(2, detected.headers.length)) line.append(el("span", { class: "header-row-tag" }, ["note?"]));
+          tag = !blank && filled * 2 < Math.max(2, detected.headers.length) ? "note?" : "";
         }
-        if (index !== null && role === "data") {
-          const endHere = el(
-            "button",
-            {
-              class: "ghost small header-row-end",
-              type: "button",
-              title: `Keep data up to row ${index + 1} and leave out the rest`,
-            },
-            ["End here"],
-          );
-          endHere.addEventListener("click", (event) => {
-            event.stopPropagation();
-            endMode = "row";
-            endRow = index + 1;
-            render();
+        const gutter = el("span", { class: "header-row-gutter" }, [
+          el("span", { class: "header-row-num" }, [index === null ? "end" : String(index + 1)]),
+          el("span", { class: "header-row-tag" }, [tag]),
+        ]);
+        if (index !== null) {
+          const actions = el("span", { class: "header-row-actions" });
+          const action = (text: string, title: string, run: () => void): void => {
+            const button = el("button", { class: "ghost small", type: "button", title }, [text]);
+            button.addEventListener("click", (event) => {
+              event.stopPropagation();
+              run();
+              render();
+            });
+            actions.append(button);
+          };
+          action("Header", `Use row ${index + 1} as the header`, () => {
+            skip = index;
+            if (levels === 0) levels = 1;
           });
-          line.append(endHere);
+          if (index >= skip + levels && levels > 0) {
+            action("Start", `The data starts at row ${index + 1}; rows between the header and it are left out`, () => {
+              after = index - (skip + levels);
+            });
+          }
+          if (index >= dataStart) {
+            action("End", `Keep data up to row ${index + 1} and leave out the rest`, () => {
+              endMode = "row";
+              endRow = index + 1;
+            });
+          }
+          gutter.append(actions);
         }
+        line.append(gutter);
+        // One box per column, so the preview reads as a table. A column left out stays in view, struck through.
+        const cells = el("span", { class: "header-row-cells" });
+        for (let column = 0; column < width; column++) {
+          const cell = clip((row[column] ?? "").trim());
+          const classes = ["header-row-cell"];
+          if (cell === "") classes.push("header-row-cell-empty");
+          if (skippedCols.has(column)) classes.push("header-row-cell-out");
+          cells.append(el("span", { class: classes.join(" "), title: row[column] ?? "" }, [cell === "" ? "·" : cell]));
+        }
+        line.append(cells);
         if (index !== null) {
           const pick = (): void => {
             skip = index;
