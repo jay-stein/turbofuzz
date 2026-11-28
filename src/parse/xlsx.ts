@@ -2,6 +2,8 @@ export interface WorkbookSheet {
   name: string;
   rows: number;
   columns: number;
+  /** 1-based place among the workbook's tabs, as Excel shows them (empty sheets still count). */
+  position?: number;
 }
 
 export interface WorkbookListing {
@@ -194,10 +196,10 @@ export async function listWorkbookSheets(
   });
 
   const sheets: WorkbookSheet[] = [];
-  for (const sheet of selected) {
+  for (const [index, sheet] of selected.entries()) {
     const size = dataExtent(decode(fileOf(files, sheet.path)));
     if (size.rows === 0 && size.columns === 0) continue;
-    sheets.push({ name: sheet.name, rows: size.rows, columns: size.columns });
+    sheets.push({ name: sheet.name, rows: size.rows, columns: size.columns, position: index + 1 });
   }
 
   return { sheets, total: resolved.length };

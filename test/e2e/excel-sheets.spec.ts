@@ -24,6 +24,8 @@ async function openTable(page: Page): Promise<void> {
 test("every worksheet starts ticked; a contents page is pointed out so it can be unticked", async ({ page }) => {
   await openWorkbook(page, [contents, jan, feb]);
   for (const name of ["Contents", "Jan", "Feb"]) await expect(sheet(page, name)).toBeChecked();
+  // Each worksheet carries its tab number, as in Excel.
+  await expect(page.locator(".sheet-row .sheet-number")).toHaveText(["1", "2", "3"]);
   const go = page.locator(".sheet-go");
   await expect(go).toBeEnabled();
   await expect(page.locator(".sheet-note")).toHaveText("“Contents” has 1 column and the others have 3. Columns are lined up by name and missing cells left empty; untick it if it isn't part of the table.");
@@ -38,6 +40,8 @@ test("every worksheet starts ticked; a contents page is pointed out so it can be
   await expect(go).toHaveText("Combine 2 worksheets");
   await expect(page.getByLabel(/Add a column excel_worksheetname/)).toBeChecked();
   await go.click();
+  // Choosing closes the "choose a worksheet" toast: it no longer applies.
+  await expect(page.locator(".toast-text", { hasText: "worksheets. Choose which to load" })).toHaveCount(0);
   await openTable(page);
   await expect(page.locator(".count").first()).toContainText("3 rows");
   await expect.poll(() => headers(page)).toEqual(["id", "amount", "region", "excel_worksheetname"]);

@@ -290,11 +290,13 @@ export class FrontCompare {
       clear,
     ]);
     const list = el("div", { class: "fc-sheets", role: "radiogroup", "aria-label": `Sheet for ${side.toUpperCase()}` });
-    for (const sheet of chosen.book.sheets) {
+    for (const [index, sheet] of chosen.book.sheets.entries()) {
       const selected = sheet.name === chosen.sheet;
       const usedByOther = sameBook && other?.kind === "book" && other.sheet === sheet.name;
+      const tab = ("position" in sheet && typeof sheet.position === "number" ? sheet.position : undefined) ?? index + 1;
       const pick = el("button", { class: "fc-sheet-pick", type: "button", role: "radio", "aria-checked": selected ? "true" : "false" }, [
         el("span", { class: "fc-radio", "aria-hidden": "true" }),
+        el("span", { class: "sheet-number", title: `Tab ${tab} in the workbook` }, [String(tab)]),
         el("span", { class: "fc-sheet-name", title: sheet.name }, [sheet.name]),
         el("span", { class: "fc-sheet-size" }, [rowsLabel(Math.max(0, sheet.rows - 1))]),
       ]) as HTMLButtonElement;

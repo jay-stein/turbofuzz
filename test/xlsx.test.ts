@@ -76,8 +76,9 @@ test("lists sheets in workbook order with actual data extents", async () => {
   const listing = await listWorkbookSheets(buffer, 50);
   assert.equal(listing.total, 3);
   assert.deepEqual(listing.sheets, [
-    { name: "Sales", rows: 3, columns: 2 },
-    { name: "R&D", rows: 1, columns: 1 },
+    { name: "Sales", rows: 3, columns: 2, position: 1 },
+    // "Empty" (tab 2) is not listed, but R&D keeps its own tab number.
+    { name: "R&D", rows: 1, columns: 1, position: 3 },
   ]);
 });
 
@@ -93,7 +94,7 @@ test("ignores formatting-only rows when measuring", async () => {
   ]);
 
   const listing = await listWorkbookSheets(buffer);
-  assert.deepEqual(listing.sheets, [{ name: "Messy", rows: 2, columns: 2 }]);
+  assert.deepEqual(listing.sheets, [{ name: "Messy", rows: 2, columns: 2, position: 1 }]);
 });
 
 test("returns the first sheets in order, up to the limit", async () => {

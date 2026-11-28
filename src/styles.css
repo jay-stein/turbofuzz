@@ -1196,6 +1196,19 @@ textarea:focus {
 .sheet-row:hover {
   background: color-mix(in srgb, var(--text) 5%, transparent);
 }
+/* The sheet's tab number, in a small badge before its name. */
+.sheet-number {
+  flex: none;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .sheet-row input,
 .sheet-column-option input {
   flex: none;

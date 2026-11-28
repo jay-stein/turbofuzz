@@ -6,6 +6,8 @@ export interface SheetChoice {
   /** Rows as the workbook listing counts them (a header row included), and columns. */
   rows: number;
   columns: number;
+  /** 1-based tab position in the workbook; the list order when not known. */
+  position?: number;
 }
 
 export type SheetPlan =
@@ -71,7 +73,7 @@ export function renderSheetPicker(host: HTMLElement, sheets: readonly SheetChoic
   let sheetColumn = true;
   const boxes = new Map<string, HTMLInputElement>();
   const list = el("div", { class: "sheet-list", role: "group", "aria-label": "Worksheets" });
-  for (const sheet of sheets) {
+  for (const [index, sheet] of sheets.entries()) {
     const box = el("input", { type: "checkbox", "aria-label": sheet.name }) as HTMLInputElement;
     box.checked = true;
     box.addEventListener("change", () => {
@@ -83,6 +85,8 @@ export function renderSheetPicker(host: HTMLElement, sheets: readonly SheetChoic
     list.append(
       el("label", { class: "sheet-row" }, [
         box,
+        // Its place among the workbook's tabs, so "sheet 3" means the same here as in Excel.
+        el("span", { class: "sheet-number", title: `Tab ${sheet.position ?? index + 1} in the workbook` }, [String(sheet.position ?? index + 1)]),
         el("span", { class: "sheet-name", title: sheet.name }, [sheet.name]),
         el("span", { class: "sheet-size" }, [`${nf.format(sheet.rows)} rows × ${sheet.columns} column${sheet.columns === 1 ? "" : "s"}`]),
       ]),
@@ -155,5 +159,13 @@ export function announceSheetPicker(
     picker.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
   };
   reveal();
-  toast(`This workbook has ${count} worksheets. Choose which to load: one on its own, or several stacked into one table.`, reveal, "Show me");
+  const message = `This workbook has ${count} worksheets. Choose which to load: one on its own, or several stacked into one table.`;
+  toast(message, reveal, "Show me");
+  // Once a sheet is chosen the list hides: the toast has done its job, so it goes too.
+  const watch = new MutationObserver(() => {
+    if (!picker.classList.contains("hidden")) return;
+    watch.disconnect();
+    for (const node of document.querySelectorAll(".toast")) if (node.textContent?.startsWith(message)) node.remove();
+  });
+  watch.observe(picker, { attributes: true, attributeFilter: ["class"] });
 }
