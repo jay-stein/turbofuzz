@@ -110,7 +110,7 @@ import {
   type IngestProgress,
   type IngestResult,
 } from "./ingest.js";
-import type { CleanColumnsRequest, ClearExcludedRowsRequest, ColumnDetail, ColumnMeta, FileImportMeta, DropRowsRequest, FinalizeStatsRequest, CompareLoadRequest, CompareRunRequest, CompareRowsRequest, CompareDiffsRequest, CompareFindRequest, CompareSetupRequest, CompareSideInfo, GetRowsRequest, GetRowIdsRequest, FindRowRequest, GetOrderRequest, PreviewFormulaRequest, RowLimit, GetStatsRequest, GetChartBinsRequest, GetRelLineRequest, GetGroupedBinsRequest, GetMissingnessRequest, GetChartSeriesRequest, GetBoxStatsRequest, GetSliceBreakdownRequest, GetCrosstabRequest, GetCorrelationRequest, GetAggregateRequest, GetPivotRequest, GetCoMissingnessRequest, GetGroupAnomaliesRequest, GetOutlierAnalysisRequest, GetDependenciesRequest, GetRelationshipsRequest, GetTimeSeriesRequest, GetColumnNetworkRequest, GetTextProfileRequest, GetColumnSampleRequest, GetDateAuditRequest, GetValueSuggestionsRequest, ScanSensitiveRequest, GetRowsAffectedRequest, GetExceptionsRequest, QualityReportXlsxRequest, GetDistributionChangesRequest, GetSimilarClustersRequest, GetGridCountsRequest, GetAnimationRequest, GetErrorBarsRequest, GetRegionValuesRequest, SuggestRegionJoinRequest, LoadRequest, PreviewCleanRequest, KnnEvaluateRequest, KnnPlanRequest, PreviewSample, PreviewTransformRequest, RenameHeadersRequest, ResolveNullsAllRequest, SetFilterRequest, SetFiltersRequest, SetNullPolicyRequest, SetNumberLocaleRequest, SetTypeRequest, CheckKeyDuplicatesRequest, CheckPairRequest, EvaluateRulesRequest, SortRequest, SpecialKind, TransformRequest, TransformPreviewNote, WorkerRequest, WorkerResponse } from "./protocol.js";
+import type { CleanColumnsRequest, ClearExcludedRowsRequest, ColumnDetail, ColumnMeta, FileImportMeta, DropRowsRequest, FinalizeStatsRequest, CompareLoadRequest, CompareRunRequest, CompareRowsRequest, CompareDiffsRequest, CompareFindRequest, CompareSetupRequest, CompareSideInfo, GetRowsRequest, GetRowIdsRequest, FindRowRequest, CountOutsideRequest, LimitBinsRequest, GetOrderRequest, PreviewFormulaRequest, RowLimit, GetStatsRequest, GetChartBinsRequest, GetRelLineRequest, GetGroupedBinsRequest, GetMissingnessRequest, GetChartSeriesRequest, GetBoxStatsRequest, GetSliceBreakdownRequest, GetCrosstabRequest, GetCorrelationRequest, GetAggregateRequest, GetPivotRequest, GetCoMissingnessRequest, GetGroupAnomaliesRequest, GetOutlierAnalysisRequest, GetDependenciesRequest, GetRelationshipsRequest, GetTimeSeriesRequest, GetColumnNetworkRequest, GetTextProfileRequest, GetColumnSampleRequest, GetDateAuditRequest, GetValueSuggestionsRequest, ScanSensitiveRequest, GetRowsAffectedRequest, GetExceptionsRequest, QualityReportXlsxRequest, GetDistributionChangesRequest, GetSimilarClustersRequest, GetGridCountsRequest, GetAnimationRequest, GetErrorBarsRequest, GetRegionValuesRequest, SuggestRegionJoinRequest, LoadRequest, PreviewCleanRequest, KnnEvaluateRequest, KnnPlanRequest, PreviewSample, PreviewTransformRequest, RenameHeadersRequest, ResolveNullsAllRequest, SetFilterRequest, SetFiltersRequest, SetNullPolicyRequest, SetNumberLocaleRequest, SetTypeRequest, CheckKeyDuplicatesRequest, CheckPairRequest, EvaluateRulesRequest, SortRequest, SpecialKind, TransformRequest, TransformPreviewNote, WorkerRequest, WorkerResponse } from "./protocol.js";
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
@@ -412,6 +412,12 @@ async function handle(message: WorkerRequest): Promise<void> {
       break;
     case "findRow":
       handleFindRow(message);
+      break;
+    case "countOutside":
+      handleCountOutside(message);
+      break;
+    case "limitBins":
+      handleLimitBins(message);
       break;
     case "getOrder":
       handleGetOrder(message);
@@ -1451,6 +1457,53 @@ function handleGetRowIds(message: GetRowIdsRequest): void {
   const start = Math.max(0, message.start);
   const ids = sortedIds.slice(start, Math.max(start, Math.min(message.end, sortedIds.length)));
   post({ type: "rowIds", requestId: message.requestId, start, ids }, [ids.buffer]);
+}
+
+/** Counts for "Limit to a range": every row, as the clip step applies to every row, not just the filtered ones. */
+function handleCountOutside(message: CountOutsideRequest): void {
+  const { dataset } = state();
+  const counts = message.limits.map(({ column, min, max }) => {
+    let below = 0;
+    let above = 0;
+    const numbers = dataset.columns[column]?.numbers();
+    if (numbers !== undefined) {
+      for (let row = 0; row < numbers.length; row++) {
+        const value = numbers[row]!;
+        if (!Number.isFinite(value)) continue;
+        if (min !== null && value < min) below++;
+        else if (max !== null && value > max) above++;
+      }
+    }
+    return { column, below, above };
+  });
+  post({ type: "countOutside", requestId: message.requestId, counts });
+}
+
+/** Full-range bins (not the chart's p1–p99 range): the extremes are exactly what a limit cuts. */
+function handleLimitBins(message: LimitBinsRequest): void {
+  const { dataset } = state();
+  const bins = Math.max(1, Math.min(200, Math.round(message.bins)));
+  const columns = message.columns.flatMap((column) => {
+    const numbers = dataset.columns[column]?.numbers();
+    if (numbers === undefined) return [];
+    let min = Infinity;
+    let max = -Infinity;
+    for (let row = 0; row < numbers.length; row++) {
+      const value = numbers[row]!;
+      if (!Number.isFinite(value)) continue;
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
+    if (!(max >= min)) return [];
+    const counts = new Array<number>(bins).fill(0);
+    const scale = max > min ? bins / (max - min) : 0;
+    for (let row = 0; row < numbers.length; row++) {
+      const value = numbers[row]!;
+      if (Number.isFinite(value)) counts[Math.min(bins - 1, Math.floor((value - min) * scale))]!++;
+    }
+    return [{ column, min, max, counts }];
+  });
+  post({ type: "limitBins", requestId: message.requestId, columns });
 }
 
 function handleFindRow(message: FindRowRequest): void {

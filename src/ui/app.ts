@@ -67,7 +67,8 @@ import { openCastDialog } from "./cast-dialog.js";
 import { openDateAudit } from "./date-audit-dialog.js";
 import { tidyAllNames } from "./header-tidy.js";
 import { openBatchCastDialog } from "./batch-cast-dialog.js";
-import { formatBound, openRangePrompt } from "./range-prompt.js";
+import { formatBound } from "./range-prompt.js";
+import { limitColumns, limitOps, openNumberLimitsDialog } from "./number-limits-dialog.js";
 import { pandasRecipeScript, type RecipeInput, viewToPandas } from "../data/recipe.js";
 import { polarsRecipeScript } from "../data/recipe-polars.js";
 import { recipeSourceOf, supportHint, type RecipeScript, type RecipeTarget } from "../data/recipe-support.js";
@@ -5465,6 +5466,8 @@ export class App {
       onProtect: (card, anchor) => this.openProtectMenu(card, anchor),
       onFixIssues: (issues) => this.fixIssues(issues),
       onTextHammer: (mode) => void this.textHammer(mode),
+      onLimitRanges: () => void this.limitRanges(),
+      hasNumberColumns: () => limitColumns(this.metas).length > 0,
       onShowIssue: (issue) => this.showIssue(issue),
       onShowIssueSide: (issue, special) => this.showIssueSide(issue, special),
       onReviewIssue: (issue) => this.reviewIssue(issue),
@@ -7778,7 +7781,7 @@ export class App {
         {
           label: "Clip to a range I choose…",
           title: "Type your own lowest and highest allowed values",
-          action: () => void this.clipToRange(index),
+          action: () => void this.limitRanges([index]),
         },
       );
       const fence = meta.valueFence;
@@ -7799,31 +7802,18 @@ export class App {
   }
 
   /** Clip (or empty) one column to limits the user types, with the column's span as context. */
-  private async clipToRange(column: number): Promise<void> {
-    const meta = this.metas[column];
-    if (meta === undefined) return;
-    const { min, max } = meta.stats;
-    const fence = meta.valueFence;
-    const span =
-      min !== null && max !== null ? `Currently ${formatBound(min)} to ${formatBound(max)}.` : "";
-    const typical =
-      fence === null ? "" : ` Typical range ${formatBound(fence.lo)} – ${formatBound(fence.hi)}.`;
-    const choice = await openRangePrompt({
-      title: `Clip “${meta.name}” to a range`,
-      hint: `${span}${typical} Leave a side blank for no limit on that side.`.trim(),
-      min: fence === null ? null : Number(fence.lo.toPrecision(6)),
-      max: fence === null ? null : Number(fence.hi.toPrecision(6)),
-      confirmLabel: "Apply",
+  /** Cap number columns at limits you type: every number column (Clean page), or the ones given (a column's menu). */
+  private async limitRanges(only?: number[]): Promise<void> {
+    const columns = limitColumns(this.metas, only);
+    if (columns.length === 0) return;
+    const choice = await openNumberLimitsDialog({
+      columns,
+      count: async (limits) => new Map((await this.client.countOutside(limits)).counts.map((c) => [c.column, c])),
+      bins: async (picked) => new Map((await this.client.getLimitBins(picked)).columns.map((c) => [c.column, c])),
     });
     if (choice === null) return;
-    const verb = choice.outside === "blank" ? "Emptied" : "Clipped";
-    this.applyTransform(
-      [
-        ...this.transformOps,
-        { kind: "clip", column, min: choice.min, max: choice.max, outside: choice.outside },
-      ],
-      `${verb} “${meta.name}” outside ${choice.min ?? "−∞"} … ${choice.max ?? "∞"}`,
-    );
+    const name = choice.limits.length === 1 ? `“${this.metas[choice.limits[0]!.column]?.name ?? "?"}”` : `${choice.limits.length} columns`;
+    void this.applyTransform([...this.transformOps, ...limitOps(choice)], `${choice.outside === "blank" ? "Emptied" : "Limited"} ${name} · ${choice.cells.toLocaleString()} values outside the range`);
   }
 
   private blankOutliers(column: number, lo: number, hi: number): void {
@@ -8119,6 +8109,7 @@ export class App {
       onInsert: (at) => void this.openNewColumn(at),
       onDelete: () => void this.confirmDeleteColumn(column),
       onQuickClean: (op) => this.applyQuickClean(column, op),
+      onLimitRange: () => void this.limitRanges([column]),
       onOpenClean: (tab, preset) => this.openClean(column, tab, preset),
       onSuggestion: (suggestion) => this.applySuggestion(column, suggestion),
       onConvertTokens: (tokens) => this.convertToken(column, tokens),

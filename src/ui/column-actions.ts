@@ -45,6 +45,8 @@ export interface ColumnActionContext {
   onInsert(at: number): void;
   onDelete(): void;
   onQuickClean(op: CleanOp): void;
+  /** Cap this number column at a lowest and/or highest value. */
+  onLimitRange(): void;
   onOpenClean(tab: "values" | "nulls", preset?: CleanOp): void;
   onSuggestion(suggestion: ColumnSuggestion): void;
   onConvertTokens(tokens: string[]): void;
@@ -276,7 +278,16 @@ export function columnActionSections(ctx: ColumnActionContext): ActionSection[] 
       run: () => ctx.onOpenTransform({ type: "knn", column }),
     },
   ];
-  if (numeric && !temporal) transform.push({ label: "Round…", icon: ICONS.round, run: () => ctx.onOpenTransform({ type: "round", column }) });
+  if (numeric && !temporal) {
+    transform.push({ label: "Round…", icon: ICONS.round, run: () => ctx.onOpenTransform({ type: "round", column }) });
+    // Every number column, outliers or not: a cap is usually a rule you bring (age at most 79).
+    transform.push({
+      label: "Limit to a range…",
+      hint: "Set a lowest and/or highest allowed value; values outside move to it, or are emptied",
+      icon: ICONS.outlier,
+      run: () => ctx.onLimitRange(),
+    });
+  }
   transform.push({ label: "Split column…", icon: ICONS.split, run: () => ctx.onOpenTransform({ type: "splitColumn", column }) });
   transform.push({ label: "Explode to rows…", hint: "One row per value in a cell, like pandas explode", icon: ICONS.explode, run: () => ctx.onExplode() });
   if (temporal) {

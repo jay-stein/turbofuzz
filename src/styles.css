@@ -20999,6 +20999,34 @@ select.chart-add-agg {
 .hammer-tag { font-size: var(--fs-xs); color: var(--text-dim); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
 .hammer-count { color: var(--text); font-variant-numeric: tabular-nums; }
 .hammer-count.hammer-none { color: var(--text-dim); }
+
+/* Limit number ranges: one row per number column, the same grid as its header row. */
+.limits-modal { width: min(1100px, 100%); }
+/* Each column's spread: blue bars, grey for what the limits leave out, a thin line at each limit. */
+.limits-hist { display: block; width: 150px; height: 30px; overflow: visible; }
+.limits-bar { fill: var(--accent); }
+.limits-bar.out { fill: var(--text-dim); opacity: 0.35; }
+.limits-line { stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.limits-outside { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 4px 0 8px; font-size: var(--fs-sm); }
+.limits-outside-label { color: var(--text-dim); }
+.limits-outside label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.limits-list li.limits-head,
+.limits-list li.limits-row {
+  display: grid;
+  grid-template-columns: auto minmax(8ch, 1.2fr) 150px minmax(10ch, 1fr) minmax(10ch, 1fr) 9ch 9ch minmax(12ch, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+}
+.limits-list li.limits-head { font-size: var(--fs-xs); font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.limits-list li.limits-row:hover { background: var(--panel-2); }
+.limits-dim { color: var(--text-dim); font-family: var(--mono); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.limits-use { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-family: var(--mono); font-size: var(--fs-xs); text-align: left; cursor: pointer; white-space: nowrap; }
+.limits-use:hover { text-decoration: underline; }
+.limits-input { width: 100%; padding: 3px 6px; font-family: var(--mono); font-size: var(--fs-sm); }
+.limits-input.invalid { border-color: #dc2626; }
+.hammer-count.limits-bad { color: #dc2626; }
 .cl-next-title { font-weight: 600; }
 .cl-next-dim { color: var(--text-dim); font-size: var(--fs-sm); }
 .cl-next-pts { margin-left: auto; font-weight: 600; color: var(--ok-text); font-variant-numeric: tabular-nums; }

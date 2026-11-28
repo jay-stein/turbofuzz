@@ -325,6 +325,26 @@ test("other missing clean, transform and worksheet commands parse", () => {
   assert.equal(parseCommand("flag amount", columns).kind, "transform");
 });
 
+test("limit caps a number column at the limits typed, either side or both", () => {
+  const op = (text: string): unknown => {
+    const parsed = parseCommand(text, columns);
+    return parsed.kind === "transform" ? parsed.ops[0] : parsed;
+  };
+  assert.deepEqual(op("limit amount max 79"), { kind: "clip", column: 0, min: null, max: 79, outside: "limit" });
+  assert.deepEqual(op("limit amount min 0"), { kind: "clip", column: 0, min: 0, max: null, outside: "limit" });
+  assert.deepEqual(op("limit amount 0 79"), { kind: "clip", column: 0, min: 0, max: 79, outside: "limit" });
+  assert.deepEqual(op("clip amount 0..79"), { kind: "clip", column: 0, min: 0, max: 79, outside: "limit" });
+  assert.deepEqual(op("cap amount min -5 max 1,000"), { kind: "clip", column: 0, min: -5, max: 1000, outside: "limit" });
+  assert.deepEqual(op("limit amount min 0 empty"), { kind: "clip", column: 0, min: 0, max: null, outside: "blank" });
+  // A column name with spaces and numbers is still found: limits are read from the end.
+  assert.deepEqual(op("limit start station id max 500"), { kind: "clip", column: 2, min: null, max: 500, outside: "limit" });
+  // "clip outliers …" still means winsorize (the longer command wins).
+  assert.deepEqual(op("clip outliers amount 5"), { kind: "winsorize", column: 0, percent: 5 });
+  assert.equal(parseCommand("limit amount 79", columns).kind, "error", "one bare number is ambiguous");
+  assert.equal(parseCommand("limit amount 80 10", columns).kind, "error", "lowest above highest");
+  assert.equal(parseCommand("limit notes max 3", columns).kind, "error", "text columns cannot be limited");
+});
+
 test("sort, filter, view and output commands parse", () => {
   const sort = parseCommand("sort amount desc", columns);
   assert.equal(sort.kind, "sort");

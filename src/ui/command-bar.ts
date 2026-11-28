@@ -162,6 +162,11 @@ const VERBS: readonly { name: string; aliases: readonly string[]; hint: string }
     hint: "Clamp extreme values at a percentile — “winsorize amount 1”",
   },
   {
+    name: "limit",
+    aliases: ["clip", "cap", "clamp"],
+    hint: "Cap a number column at your own limits — “limit age max 79”, “limit age min 0” or “limit age 0 79” (add “empty” to empty them instead)",
+  },
+  {
     name: "flag",
     aliases: ["flag outliers"],
     hint: "Add a Yes/No outlier column — “flag amount”",
@@ -277,8 +282,60 @@ const COLUMN_VERBS = new Set([
   "chart",
   "knn",
   "winsorize",
+  "limit",
   "flag",
 ]);
+
+/**
+ * "limit age max 79", "limit age min 0", "limit age 0 79", "limit age 0..79", and "… empty" to
+ * empty the values outside instead of moving them to the limit. The limits are read from the end,
+ * so a column name with spaces or numbers in it still works.
+ */
+function parseLimit(rest: string, columns: readonly ColumnMeta[]): ParsedCommand {
+  const example = "e.g. “limit age max 79”, “limit age min 0” or “limit age 0 79”";
+  const words = rest.split(/\s+/).filter((word) => word !== "");
+  const isNumber = (word: string): boolean => /^-?\d[\d,]*(?:\.\d+)?$|^-?\.\d+$/.test(word);
+  const toNumber = (word: string): number => Number(word.replace(/,/g, ""));
+  const tail: string[] = [];
+  while (words.length > 0) {
+    const word = words[words.length - 1]!.toLowerCase();
+    if (isNumber(word) || /^-?[\d.,]+\.\.-?[\d.,]+$/.test(word) || ["min", "max", "to", "empty", "blank"].includes(word)) tail.unshift(words.pop()!.toLowerCase());
+    else break;
+  }
+  const target = splitColumnPrefix(words.join(" "), columns);
+  if (target === null) return { kind: "error", message: `Limit needs a number column, ${example}.` };
+  if (columns[target.index]?.type !== "integer" && columns[target.index]?.type !== "number") {
+    return { kind: "error", message: `“${target.name}” is not numeric — limit works on number columns.` };
+  }
+  const outside: "limit" | "blank" = tail.some((word) => word === "empty" || word === "blank") ? "blank" : "limit";
+  const parts = tail.filter((word) => word !== "empty" && word !== "blank" && word !== "to").flatMap((word) => (word.includes("..") ? word.split("..") : [word]));
+  let min: number | null = null;
+  let max: number | null = null;
+  if (parts.includes("min") || parts.includes("max")) {
+    for (let i = 0; i < parts.length; i++) {
+      const next = parts[i + 1];
+      if ((parts[i] === "min" || parts[i] === "max") && next !== undefined && isNumber(next)) {
+        if (parts[i] === "min") min = toNumber(next);
+        else max = toNumber(next);
+        i++;
+      } else {
+        return { kind: "error", message: `Say a number after min or max, ${example}.` };
+      }
+    }
+  } else if (parts.length === 2 && parts.every(isNumber)) {
+    min = toNumber(parts[0]!);
+    max = toNumber(parts[1]!);
+  } else {
+    return { kind: "error", message: `Say which limit: ${example}.` };
+  }
+  if (min !== null && max !== null && min > max) return { kind: "error", message: `The lowest (${min}) is above the highest (${max}).` };
+  // "Limited age to at most 79" / "Emptied age values below 0".
+  const label =
+    outside === "limit"
+      ? `Limited ${target.name} to ${min !== null && max !== null ? `${min} … ${max}` : min !== null ? `at least ${min}` : `at most ${max}`}`
+      : `Emptied ${target.name} values ${min !== null && max !== null ? `outside ${min} … ${max}` : min !== null ? `below ${min}` : `above ${max}`}`;
+  return { kind: "transform", ops: [{ kind: "clip", column: target.index, min, max, outside }], label };
+}
 
 /** Splits a command tail into the longest matching column prefix and its args. */
 function splitColumnPrefix(
@@ -340,6 +397,7 @@ function columnFitsVerb(verb: string, meta: ColumnMeta): boolean {
     case "repair":
     case "knn":
     case "winsorize":
+    case "limit":
     case "flag":
       return numeric;
     case "date":
@@ -1162,6 +1220,8 @@ export function parseCommand(input: string, columns: readonly ColumnMeta[]): Par
         label: `Winsorised ${target.name} at ${percent}% / ${100 - percent}%`,
       };
     }
+    case "limit":
+      return parseLimit(rest, columns);
     case "flag": {
       const target = splitColumnPrefix(rest, columns);
       if (target === null) {
@@ -1294,7 +1354,7 @@ function argumentOptions(verb: string, meta: ColumnMeta): { arg: string; hint: s
 
 /** What a column name typed on its own offers, in this order; the ones with something to act on rise to the top. */
 const COLUMN_FIRST = [
-  "fill", "flag", "winsorize", "merge", "sort", "filter", "chart", "round", "trim", "upper", "lower", "title",
+  "fill", "flag", "winsorize", "limit", "merge", "sort", "filter", "chart", "round", "trim", "upper", "lower", "title",
   "date", "number", "rename", "type", "split", "replace", "drop",
 ];
 
@@ -1358,6 +1418,8 @@ export function commandSuggestions(
         return "dropempty";
       case "winsorize":
         return `winsorize ${bracket(pickColumn("winsorize"))} 1`;
+      case "limit":
+        return `limit ${bracket(pickColumn("limit"))} max 100`;
       case "flag":
         return `flag ${bracket(pickColumn("flag"))}`;
       case "theme":

@@ -95,6 +95,10 @@ export interface QualityPageCallbacks {
   onFixIssues?(issues: readonly PageIssue[]): Promise<FixOutcome | null>;
   /** The two big hammers: trim spaces, or change case, in every text column at once. */
   onTextHammer?(mode: "trim" | "case"): void;
+  /** The number hammer: cap number columns at limits you type, all in one list. */
+  onLimitRanges?(): void;
+  /** False when the table has no number column, so the number hammer is not offered. */
+  hasNumberColumns?(): boolean;
   /** Open the one-by-one review for an issue; resolves with what was applied, or null when cancelled. */
   onReviewIssue?(issue: PageIssue): Promise<FixOutcome | null>;
   /** Show the rows behind an issue (filters the table or runs its finding action). */
@@ -556,6 +560,7 @@ export class QualityPage {
         {
           fixAllSafe: () => void this.fix(safe),
           ...(this.callbacks.onTextHammer === undefined ? {} : { textHammer: this.callbacks.onTextHammer }),
+          ...(this.callbacks.onLimitRanges === undefined || this.callbacks.hasNumberColumns?.() === false ? {} : { limitRanges: this.callbacks.onLimitRanges }),
           fixNext: () => void this.fix(topSafe),
           openNext: () => {
             if (top !== null) this.openStep(top.group.id);

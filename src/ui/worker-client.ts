@@ -4,7 +4,7 @@ import { waitedMs } from "./wait-time.js";
 import type { GeoWorkerReply, GeoWorkerRequest } from "../worker/geo.worker.js";
 import type { IntervalKind } from "../data/error-bars.js";
 import type { QualityWorkbookInput } from "./quality-xlsx.js";
-import type { ErrorBarsMessage, ErrorBarsProgressMessage, OutlierProgressMessage, JoinSuggestionsMessage, RegionsLoadedMessage, RegionValuesMessage, RegionValuesRequestInput } from "../worker/protocol.js";
+import type { CountOutsideMessage, CountOutsideRequest, LimitBinsMessage, ErrorBarsMessage, ErrorBarsProgressMessage, OutlierProgressMessage, JoinSuggestionsMessage, RegionsLoadedMessage, RegionValuesMessage, RegionValuesRequestInput } from "../worker/protocol.js";
 import type { TsConfig, TsMode } from "../data/timeseries/aggregate.js";
 import type { ModelKey } from "../data/timeseries/models.js";
 import type { HeaderLayout } from "../parse/header-detect.js";
@@ -336,6 +336,16 @@ export class SearchWorkerClient {
   }
 
   /** Position of a dataset row in the current order (-1 when filtered out). */
+  /** How many values fall outside each column's limits, over every row (for "Limit to a range"). */
+  countOutside(limits: CountOutsideRequest["limits"]): Promise<CountOutsideMessage> {
+    return this.request<CountOutsideMessage>({ type: "countOutside", limits });
+  }
+
+  /** Each column's values in equal bins over its whole range, for the limits list's histograms. */
+  getLimitBins(columns: number[], bins = 40): Promise<LimitBinsMessage> {
+    return this.request<LimitBinsMessage>({ type: "limitBins", columns, bins });
+  }
+
   findRow(row: number): Promise<RowPositionMessage> {
     return this.request<RowPositionMessage>({ type: "findRow", row });
   }

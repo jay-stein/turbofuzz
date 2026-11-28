@@ -298,6 +298,26 @@ export interface RowIdsMessage { type: "rowIds"; requestId: number; start: numbe
 
 /** Where a dataset row (0-based) sits in the current order; -1 when filters hide it. */
 export type FindRowRequest = { type: "findRow"; requestId: number; row: number };
+
+/** How many values of each column fall below `min` or above `max` (null: no limit that side), over every row. */
+export type CountOutsideRequest = {
+  type: "countOutside";
+  requestId: number;
+  limits: { column: number; min: number | null; max: number | null }[];
+};
+export interface CountOutsideMessage {
+  type: "countOutside";
+  requestId: number;
+  counts: { column: number; below: number; above: number }[];
+}
+
+/** Each column's values in equal bins over its whole range (extremes included), for the limits list. */
+export type LimitBinsRequest = { type: "limitBins"; requestId: number; columns: number[]; bins: number };
+export interface LimitBinsMessage {
+  type: "limitBins";
+  requestId: number;
+  columns: { column: number; min: number; max: number; counts: number[] }[];
+}
 export interface RowPositionMessage { type: "rowPosition"; requestId: number; position: number; exists: boolean }
 
 /** A new column's formula, checked and evaluated without changing the data. */
@@ -1690,6 +1710,8 @@ export type WorkerRequest =
   | GetRowsRequest
   | GetRowIdsRequest
   | FindRowRequest
+  | CountOutsideRequest
+  | LimitBinsRequest
   | GetOrderRequest
   | PreviewFormulaRequest
   | SuggestFormulasRequest
@@ -2000,6 +2022,8 @@ export type WorkerResponse =
   | SortedMessage
   | RowIdsMessage
   | RowPositionMessage
+  | CountOutsideMessage
+  | LimitBinsMessage
   | OrderMessage
   | FormulaPreviewMessage
   | FormulaSuggestionsMessage

@@ -83,6 +83,7 @@ function context(calls: string[], overrides: Partial<ColumnActionContext> = {}):
     onInsert: (at) => calls.push(`insert:${at}`),
     onDelete: () => calls.push("delete"),
     onQuickClean: (op) => calls.push(`clean:${op.kind}`),
+    onLimitRange: () => calls.push("limit"),
     onOpenClean: (tab) => calls.push(`clean-panel:${tab}`),
     onSuggestion: () => calls.push("suggestion"),
     onConvertTokens: (tokens) => calls.push(`tokens:${tokens.join("|")}`),

@@ -245,7 +245,7 @@ export interface CleanHeroInput {
  */
 export function buildCleanHero(
   input: CleanHeroInput,
-  actions: { fixAllSafe: () => void; fixNext: () => void; openNext: () => void; openStep: (id: string) => void; openReport: () => void; textHammer?: (mode: "trim" | "case") => void },
+  actions: { fixAllSafe: () => void; fixNext: () => void; openNext: () => void; openStep: (id: string) => void; openReport: () => void; textHammer?: (mode: "trim" | "case") => void; limitRanges?: () => void },
 ): HTMLElement {
   const root = el("section", { class: "cl-hero", "aria-label": "Cleaning progress" });
   const now = input.overall;
@@ -310,20 +310,27 @@ export function buildCleanHero(
 
   // The two big hammers, before any step: stray spaces and mixed capitals cause most spelling issues,
   // so clearing them across every text column first leaves Standardise only the real differences.
-  if (actions.textHammer !== undefined) {
-    const hammer = actions.textHammer;
-    const big = (mode: "trim" | "case", icon: string, title: string, sub: string): HTMLElement => {
-      const button = el("button", { class: "cl-hammer", type: "button", "data-qp": `hammer-${mode}` }, [
+  // The third, for numbers: cap columns at limits you bring (age at most 79), every number column in one list.
+  if (actions.textHammer !== undefined || actions.limitRanges !== undefined) {
+    const big = (key: string, icon: string, title: string, sub: string, run: () => void): HTMLElement => {
+      const button = el("button", { class: "cl-hammer", type: "button", "data-qp": `hammer-${key}` }, [
         el("span", { class: "cl-hammer-icon", "aria-hidden": "true" }, [icon]),
         el("span", { class: "cl-hammer-text" }, [el("b", {}, [title]), el("span", {}, [sub])]),
       ]);
-      button.addEventListener("click", () => hammer(mode));
+      button.addEventListener("click", run);
       return button;
     };
+    const hammer = actions.textHammer;
+    const limit = actions.limitRanges;
     root.append(
-      el("div", { class: "cl-hammers", role: "group", "aria-label": "Quick fixes for every text column" }, [
-        big("trim", "⇥⇤", "Trim spaces", "Remove spaces at the start and end of every text value"),
-        big("case", "Aa", "Change case", "Make every text column UPPER, lower or Title Case"),
+      el("div", { class: "cl-hammers", role: "group", "aria-label": "Quick fixes for every column" }, [
+        ...(hammer === undefined
+          ? []
+          : [
+              big("trim", "⇥⇤", "Trim spaces", "Remove spaces at the start and end of every text value", () => hammer("trim")),
+              big("case", "Aa", "Change case", "Make every text column UPPER, lower or Title Case", () => hammer("case")),
+            ]),
+        ...(limit === undefined ? [] : [big("limit", "↧↥", "Limit number ranges", "Set a lowest or highest allowed value, like age at most 79", limit)]),
       ]),
     );
   }
