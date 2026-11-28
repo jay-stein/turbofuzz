@@ -1219,12 +1219,12 @@ export function canDraw(card: ChartCard): boolean {
       return count((meta) => lineAxisAllowed(card, meta)) > 0;
     case "barplot": {
       const category = card.meta(card.config.column);
+      // No value column is "Count of rows", which draws too.
       const measure = card.meta(card.config.valueColumn ?? -1);
       return (
         category !== undefined &&
-        measure !== undefined &&
         isGroupable(category) &&
-        (isNumericType(measure.type) || measure.type === "duration")
+        (measure === undefined || isNumericType(measure.type) || measure.type === "duration")
       );
     }
     case "bar":

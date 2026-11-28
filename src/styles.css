@@ -15832,7 +15832,8 @@ button.qp-tile:hover {
 .workspace-progress-bar { height: 100%; width: 0; background: var(--accent); transition: width 120ms ease-out; }
 .workspace-progress-label { min-height: 1.4em; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .chart-tag.disabled select { cursor: not-allowed; }
-.chart-ref-hint { display: block; margin-top: 4px; }
+/* A sentence, not a value: it wraps in the narrow settings panel instead of pushing it sideways. */
+.chart-ref-hint { display: block; margin-top: 4px; font-family: inherit; white-space: normal; }
 .chart-fit { display: flex; flex-direction: column; gap: 4px; }
 .chart-check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); cursor: pointer; }
 
