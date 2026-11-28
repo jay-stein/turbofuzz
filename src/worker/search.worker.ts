@@ -2240,6 +2240,7 @@ function handleGetOutlierAnalysis(message: GetOutlierAnalysisRequest): void {
     neighbors: message.neighbors,
     components: message.components,
     seed: message.seed,
+    onProgress: (progress) => post({ type: "outlierProgress", requestId: message.requestId, ...progress }),
   });
   const bits = new BitSet(dataset.rowCount);
   for (let i = 0; i < result.rowIndices.length; i++) {

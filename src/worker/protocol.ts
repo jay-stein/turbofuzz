@@ -1205,6 +1205,15 @@ export type GetErrorBarsRequest = {
   kind: IntervalKind;
 };
 
+/** Isolation Forest's real progress: trees built, then rows scored. */
+export interface OutlierProgressMessage {
+  type: "outlierProgress";
+  requestId: number;
+  stage: "trees" | "rows";
+  done: number;
+  total: number;
+}
+
 export interface ErrorBarsProgressMessage extends BootstrapProgress {
   type: "errorBarsProgress";
   requestId: number;
@@ -2029,6 +2038,7 @@ export type WorkerResponse =
   | GridCountsMessage
   | AnimationMessage
   | ErrorBarsProgressMessage
+  | OutlierProgressMessage
   | ErrorBarsMessage
   | JoinSuggestionsMessage
   | RegionValuesMessage

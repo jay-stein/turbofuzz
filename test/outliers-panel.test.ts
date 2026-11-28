@@ -281,7 +281,7 @@ test("the outliers page offers method cards, features, quick and deep routes", a
   assert.ok(host.querySelectorAll(".outliers-method").length >= 5);
   assert.ok(host.querySelector(".outliers-features") !== null);
   const quick = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Run quick scan",
+    (button) => button.textContent === "Run scan",
   ) as HTMLButtonElement;
   quick.click();
   await tick();
@@ -314,13 +314,28 @@ test("choosing a method runs its quick scan automatically and never starts deep 
 test("deep compute calls the worker with the deep mode", async () => {
   const { host, calls } = buildPanel();
   const deep = [...host.querySelectorAll("button")].find((button) =>
-    (button.textContent ?? "").includes("Deep compute"),
+    (button.textContent ?? "").includes("Deep Isolation Forest"),
   ) as HTMLButtonElement;
+  // The page says what Deep does, not just that it is slower.
+  assert.match(host.querySelector(".outliers-estimate")?.textContent ?? "", /200 trees/);
   deep.click();
   await tick();
   await tick();
   assert.deepEqual(calls, ["isolationForest:deep:true"]);
-  assert.match(host.querySelector(".outliers-recipe")?.textContent ?? "", /Deep compute/);
+  assert.match(host.querySelector(".outliers-recipe")?.textContent ?? "", /deep: 200 trees/);
+});
+
+test("only Isolation Forest offers Deep: PCA and LOF already run at full depth", async () => {
+  const { host } = buildPanel();
+  const pca = [...host.querySelectorAll<HTMLButtonElement>(".outliers-method")].find((card) =>
+    (card.textContent ?? "").includes("PCA"),
+  );
+  pca?.click();
+  await tick();
+  await tick();
+  const deep = host.querySelector(".outliers-deep");
+  assert.ok(deep?.classList.contains("hidden"), "no Deep button for PCA");
+  assert.match(host.querySelector(".outliers-estimate")?.textContent ?? "", /full depth/);
 });
 
 test("showing flagged rows runs the app callback", async () => {
@@ -329,7 +344,7 @@ test("showing flagged rows runs the app callback", async () => {
     shown++;
   });
   const quick = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Run quick scan",
+    (button) => button.textContent === "Run scan",
   ) as HTMLButtonElement;
   quick.click();
   await tick();
@@ -348,7 +363,7 @@ test("showing flagged rows runs the app callback", async () => {
 test("top outliers explain the likely value and offer quick fixes", async () => {
   const { host, calls } = buildPanel();
   const quick = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Run quick scan",
+    (button) => button.textContent === "Run scan",
   ) as HTMLButtonElement;
   quick.click();
   await tick();
@@ -438,7 +453,7 @@ test("the page guides a three-step path with a call to action", async () => {
   assert.ok(steps[0]?.classList.contains("current"));
 
   const quick = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Run quick scan",
+    (button) => button.textContent === "Run scan",
   ) as HTMLButtonElement;
   quick.click();
   await tick();

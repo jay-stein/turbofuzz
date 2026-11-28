@@ -82,7 +82,7 @@ test("outliers lens runs a quick scan and shows the anomaly landscape", async ({
   await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("tab", { name: "Outliers" }).click();
   await expect(page.locator(".outliers-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Run quick scan" }).click();
+  await page.getByRole("button", { name: "Run scan" }).click();
   await expect(page.locator(".outliers-landscape-canvas")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".outliers-recipe")).toContainText("Isolation Forest");
   await expect(page.locator(".outliers-row").first()).toBeVisible();
@@ -114,7 +114,7 @@ test("an outlier quick fix clips the contributing column and stays on the Outlie
   });
   await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("tab", { name: "Outliers" }).click();
-  await page.getByRole("button", { name: "Run quick scan" }).click();
+  await page.getByRole("button", { name: "Run scan" }).click();
   await expect(page.locator(".outliers-row").first()).toBeVisible({ timeout: 15_000 });
   await page.locator(".outliers-row").first().click();
   await expect(page.locator(".outliers-detail-likely")).toContainText("Likely:");

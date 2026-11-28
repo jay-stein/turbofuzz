@@ -5084,7 +5084,7 @@ export class App {
 
   private outliersPanelOptions(): OutliersPanelOptions {
     return {
-      requestOutlier: (input) => this.client.getOutlierAnalysis(input),
+      requestOutlier: (input, onProgress) => this.client.getOutlierAnalysis(input, onProgress),
       rowPeek: this.client,
       requestCorrelation: (respectFilters) =>
         this.requestNumericCorrelation(respectFilters),

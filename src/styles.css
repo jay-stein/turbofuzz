@@ -6699,25 +6699,53 @@ tr.views-drop-after > td {
   color: var(--accent);
 }
 
-.outliers-progress {
+/* The working donut: fills with real progress, spins slowly inside. It fades in after
+   0.4 s, so a fast run never shows it; the result is never held back for it. */
+.outliers-donut {
   display: inline-flex;
-  width: 120px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--panel-2);
-  overflow: hidden;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  animation: outliers-donut-in 0.25s ease-out 0.4s forwards;
+}
+.outliers-donut-ring { position: relative; width: 52px; height: 52px; flex: none; }
+.outliers-donut-svg { width: 52px; height: 52px; transform: rotate(-90deg); }
+.outliers-donut-svg circle { fill: none; stroke-width: 5; }
+.outliers-donut-track { stroke: var(--panel-2, var(--border)); }
+.outliers-donut-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.2s linear; }
+/* A short red arc orbiting just outside the ring (r 24.5, circumference ~154). */
+.outliers-donut-spin {
+  stroke: #dc2626;
+  stroke-width: 2.5 !important;
+  stroke-linecap: round;
+  stroke-dasharray: 22 132;
+  transform-origin: 26px 26px;
+  animation: outliers-donut-spin 1.1s linear infinite;
+}
+.outliers-donut-pct {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.outliers-donut-copy { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
+.outliers-donut-step { color: var(--text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.outliers-estimate { max-width: 80ch; }
+
+@keyframes outliers-donut-in {
+  to { opacity: 1; }
 }
 
-.outliers-progress-bar {
-  width: 40%;
-  height: 100%;
-  background: var(--accent);
-  animation: outliers-progress 1.1s ease-in-out infinite alternate;
+@keyframes outliers-donut-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
-@keyframes outliers-progress {
-  from { transform: translateX(-20%); }
-  to { transform: translateX(180%); }
+@media (prefers-reduced-motion: reduce) {
+  .outliers-donut-spin { animation: none; }
 }
 
 .outliers-methods {

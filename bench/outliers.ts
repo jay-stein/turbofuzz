@@ -6,7 +6,8 @@ import {
 } from "../src/data/outliers.js";
 import { count, measure, ms } from "./bench-utils.js";
 
-const QUICK_BUDGET_MS = 5_000;
+// The scan a person waits for gets 10 s; Deep Isolation Forest is the one run allowed longer.
+const QUICK_BUDGET_MS = 10_000;
 const DEEP_BUDGET_MS = 30_000;
 
 interface Case {
@@ -19,10 +20,10 @@ interface Case {
 const CASES: readonly Case[] = [
   { method: "isolationForest", mode: "quick", rows: 300_000, features: 16 },
   { method: "isolationForest", mode: "deep", rows: 300_000, features: 16 },
-  { method: "pca", mode: "quick", rows: 100_000, features: 16 },
-  { method: "pca", mode: "deep", rows: 250_000, features: 16 },
-  { method: "lof", mode: "quick", rows: 20_000, features: 8 },
-  { method: "lof", mode: "deep", rows: 50_000, features: 8 },
+  // PCA and LOF run at full depth every time (no Deep pass): measured at their row caps.
+  { method: "pca", mode: "quick", rows: 1_000_000, features: 24 },
+  { method: "lof", mode: "quick", rows: 100_000, features: 8 },
+  { method: "lof", mode: "quick", rows: 50_000, features: 10 },
 ];
 
 function buildColumns(rows: number, features: number): ColumnData[] {

@@ -25,6 +25,14 @@ export interface OutlierOptions {
   neighbors?: number;
   components?: number;
   seed?: number;
+  /** Real work done so far, for a progress graphic; called a few times a second at most. */
+  onProgress?(progress: OutlierProgress): void;
+}
+
+export interface OutlierProgress {
+  stage: "trees" | "rows";
+  done: number;
+  total: number;
 }
 
 export interface OutlierContribution {
@@ -547,8 +555,10 @@ function scoreIsolationForest(
   forest: IsolationForest;
 } {
   const quick = options.mode === "quick";
+  // The standard forest (Liu et al.: 100 trees on 256-row samples) at every size; Deep
+  // doubles the trees and quadruples the samples for steadier scores.
   const treesCount = clamp(
-    Math.round(options.trees ?? (quick ? (prepared.rows <= 250_000 ? 100 : 64) : 200)),
+    Math.round(options.trees ?? (quick ? 100 : 200)),
     16,
     quick ? 200 : 400,
   );
@@ -559,7 +569,9 @@ function scoreIsolationForest(
   );
   const treeSample = Math.min(sampleSize, prepared.rows);
   const trees: IsolationTree[] = [];
+  const report = progressReporter(options.onProgress);
   for (let tree = 0; tree < treesCount; tree++) {
+    report("trees", tree, treesCount);
     const sample = new Uint32Array(treeSample);
     if (treeSample === prepared.rows) {
       for (let i = 0; i < treeSample; i++) sample[i] = i;
@@ -586,6 +598,7 @@ function scoreIsolationForest(
   const dims = prepared.dims;
   const matrix = prepared.matrix;
   for (let row = 0; row < prepared.rows; row++) {
+    if ((row & 1023) === 0) report("rows", row, prepared.rows);
     const offset = row * dims;
     let total = 0;
     for (let tree = 0; tree < roots.length; tree++) {
@@ -608,6 +621,20 @@ function scoreIsolationForest(
     threshold: percentileThreshold(scores, options.contamination),
     featureImportance: importance(prepared, splitCounts),
     forest,
+  };
+}
+
+/** Passes progress on at most every 100 ms, so a fast run sends almost nothing. */
+function progressReporter(
+  onProgress: OutlierOptions["onProgress"],
+): (stage: OutlierProgress["stage"], done: number, total: number) => void {
+  if (onProgress === undefined) return () => {};
+  let last = performance.now();
+  return (stage, done, total) => {
+    const now = performance.now();
+    if (now - last < 100) return;
+    last = now;
+    onProgress({ stage, done, total });
   };
 }
 
@@ -1054,10 +1081,12 @@ function capsFor(method: OutlierMethod, mode: OutlierMode): {
       // 300k keeps the measured 500k-row worst case inside the 5s/30s gates
       // with headroom for slower machines; larger tables are sampled.
       return { rows: 300_000, features: quick ? 20 : 40 };
+    // PCA and LOF run at full depth every time: it measures well under a second, so they
+    // have no Deep pass (the mode is accepted and ignored).
     case "pca":
-      return { rows: 1_000_000, features: quick ? 20 : 40 };
+      return { rows: 1_000_000, features: 40 };
     case "lof":
-      return { rows: quick ? 50_000 : 100_000, features: quick ? 8 : 10 };
+      return { rows: 100_000, features: 10 };
   }
 }
 
@@ -1174,10 +1203,8 @@ export function computeOutlierAnalysis(
   // LOF with more than ten features projects to six PCA components, so its
   // row cap can stay at the generous end of the budget.
   const prepareCaps = { ...caps };
-  if (options.method === "lof" && selected.columns.length > 10) {
-    prepareCaps.rows = options.mode === "quick" ? 50_000 : 100_000;
-  } else if (options.method === "lof" && selected.columns.length > 8) {
-    prepareCaps.rows = options.mode === "quick" ? 20_000 : 50_000;
+  if (options.method === "lof" && selected.columns.length > 8 && selected.columns.length <= 10) {
+    prepareCaps.rows = 50_000;
   }
   const prepared = prepareMatrix(columns, ids, selected.columns, prepareCaps.rows, random);
   if ("error" in prepared) throw new Error(prepared.error);

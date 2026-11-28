@@ -34,6 +34,8 @@ import {
   type ForceOptions,
 } from "../data/force-layout.js";
 import { votesForRow, type RowVotes } from "../data/outlier-votes.js";
+import type { OutlierProgress } from "../data/outliers.js";
+import { paintComputeDonut, renderComputeDonut } from "./outliers-compute-donut.js";
 import { clear, el } from "./dom.js";
 import { pageHead } from "./page-head.js";
 import { describeScope } from "./scope.js";
@@ -50,7 +52,7 @@ export interface OutliersPanelOptions {
     mode: OutlierMode;
     seed?: number;
     respectFilters?: boolean;
-  }): Promise<OutlierAnalysisMessage>;
+  }, onProgress?: (progress: OutlierProgress) => void): Promise<OutlierAnalysisMessage>;
   requestCorrelation(respectFilters: boolean): Promise<CorrelationMessage | null>;
   requestRelationships(respectFilters: boolean): Promise<RelationshipsMessage | null>;
   requestColumnNetwork(respectFilters: boolean): Promise<ColumnNetworkMessage | null>;
@@ -91,23 +93,27 @@ const METHODS: readonly {
     label: "Isolation Forest",
     blurb: "Global anomalies across many numeric columns.",
     needs: "2+ numeric features, complete rows",
-    route: "Quick: up to 500k rows · Deep: 200 trees",
+    route: "Up to 300k rows · Deep: 200 trees on bigger samples",
   },
   {
     id: "pca",
     label: "PCA reconstruction",
     blurb: "Rows that break the linear correlations between metrics.",
     needs: "2+ numeric features, linear structure",
-    route: "Quick: up to 1M × 20 features · Deep: 1M × 40",
+    route: "Up to 1M rows × 40 columns, every time",
   },
   {
     id: "lof",
     label: "LOF",
     blurb: "Local anomalies where a row is unlike its own neighbourhood.",
     needs: "2+ numeric features, enough rows",
-    route: "Quick: 50k rows · Deep: 100k rows",
+    route: "Up to 100k rows × 10 columns, every time",
   },
 ];
+
+/** What Deep does, said plainly (the settings are in data/outliers.ts; time from bench/outliers.ts). */
+const DEEP_FOREST_TEXT =
+  "Deep Isolation Forest runs the same method more thoroughly: 200 trees, each grown on 1,024 sampled rows, and up to 40 columns (the scan uses 100 trees on 256 rows and up to 20 columns). Scores come out steadier; the top rows usually stay the same. About 15 seconds on 300,000 rows.";
 
 const CONTAMINATION_OPTIONS: readonly { value: number; label: string }[] = [
   { value: 0.005, label: "Top 0.5%" },
@@ -305,6 +311,7 @@ export class OutliersPanel {
   private results = new Map<string, OutlierAnalysisMessage>();
   private preferredMode: OutlierMode = "quick";
   private running: { method: OutlierMethod; mode: OutlierMode; token: number } | null = null;
+  private runProgress: OutlierProgress | null = null;
   private runToken = 0;
   private scopeVersion = 0;
   private status = "";
@@ -581,22 +588,24 @@ export class OutliersPanel {
     const token = ++this.runToken;
     const scopeVersion = this.scopeVersion;
     this.running = { method, mode, token };
+    this.runProgress = null;
     this.selectedDetail = null;
     this.error = "";
     this.status =
       mode === "deep"
-        ? "Deep compute running — quick results stay available."
-        : "Running the quick scan…";
+        ? "Deep Isolation Forest running — the earlier results stay available."
+        : "Running the scan…";
     this.render();
     try {
-      const result = await this.options.requestOutlier({
-        method,
-        columns,
-        contamination: this.contamination,
-        mode,
-        seed: 42,
-        respectFilters: this.respectFilters,
-      });
+      const result = await this.options.requestOutlier(
+        { method, columns, contamination: this.contamination, mode, seed: 42, respectFilters: this.respectFilters },
+        (progress) => {
+          if (token !== this.runToken) return;
+          this.runProgress = progress;
+          const donut = this.contentEl.querySelector(".outliers-donut");
+          if (donut !== null) paintComputeDonut(donut, progress);
+        },
+      );
       if (token !== this.runToken || scopeVersion !== this.scopeVersion) return;
       this.results.set(this.key(method, mode), result);
       this.method = method;
@@ -937,7 +946,7 @@ export class OutliersPanel {
             ? "Refresh value checks"
             : this.method === "group"
               ? "Scan groups"
-              : "Run quick scan",
+              : "Run scan",
       ],
     ) as HTMLButtonElement;
     quick.disabled =
@@ -953,20 +962,19 @@ export class OutliersPanel {
       }
       void this.analyze(this.method, "quick");
     });
+    // Only Isolation Forest has a deeper pass worth waiting for; PCA and LOF already run at full depth.
+    const forest = this.method === "isolationForest";
     const deep = el(
       "button",
       {
-        class: "ghost small outliers-deep",
+        class: `ghost small outliers-deep${forest ? "" : " hidden"}`,
         type: "button",
-        title: "Thorough analysis; typically 10–30 seconds. Quick results stay visible.",
+        title: DEEP_FOREST_TEXT,
       },
-      [this.running?.mode === "deep" ? "Deep compute running…" : "Deep compute"],
+      [this.running?.mode === "deep" ? "Deep Isolation Forest running…" : "Deep Isolation Forest"],
     ) as HTMLButtonElement;
-    deep.disabled =
-      this.running !== null || !multivariate || this.selectedFeatures.size < 2;
-    deep.addEventListener("click", () => {
-      if (multivariate) void this.analyze(this.method as OutlierMethod, "deep");
-    });
+    deep.disabled = this.running !== null || this.selectedFeatures.size < 2;
+    deep.addEventListener("click", () => void this.analyze("isolationForest", "deep"));
     const compare = el(
       "button",
       {
@@ -980,26 +988,20 @@ export class OutliersPanel {
     compare.addEventListener("click", () => void this.compareMethods());
     row.append(quick, deep, compare);
     if (this.running !== null) {
-      row.append(
-        el("span", { class: "outliers-progress" }, [
-          el("span", { class: "outliers-progress-bar" }),
-        ]),
-      );
       const cancel = el("button", { class: "ghost small", type: "button" }, ["Cancel"]);
       cancel.addEventListener("click", () => this.cancelRun());
-      row.append(cancel);
+      row.append(cancel, renderComputeDonut(this.running.method, this.running.mode, this.runProgress));
+      return row;
     }
+    if (!multivariate) return row;
+    // Measured on 300k rows × 16 columns (bench/outliers.ts); a slower machine takes longer.
     const estimate =
-      this.running !== null
-        ? this.running.mode === "deep"
-          ? "~10–30s"
-          : "a few seconds"
-        : this.method === "lof"
-          ? "quick ~2–4s · deep ~10–30s"
-          : this.method === "pca"
-            ? "quick ~1s · deep ~5–15s"
-            : "quick ~1–3s · deep ~10–30s";
-    row.append(el("span", { class: "outliers-hint" }, [estimate]));
+      this.method === "lof"
+        ? "Under a second on most tables; LOF runs at full depth, up to 100,000 rows."
+        : this.method === "pca"
+          ? "Under a second on most tables; PCA runs at full depth, up to 1,000,000 rows."
+          : `Scan: a few seconds. ${DEEP_FOREST_TEXT}`;
+    row.append(el("span", { class: "outliers-hint outliers-estimate" }, [estimate]));
     return row;
   }
 
@@ -1052,7 +1054,7 @@ export class OutliersPanel {
     } else {
       wrap.append(
         el("div", { class: "outliers-empty" }, [
-          "Pick a method to run its quick scan automatically. Deep compute only runs when you click it.",
+          "Pick a method and its scan runs automatically. Deep Isolation Forest only runs when you click it.",
         ]),
       );
     }
@@ -1154,7 +1156,7 @@ export class OutliersPanel {
         title: "See the outliers",
         text:
           result === null
-            ? "Pick a method — a quick scan runs for you"
+            ? "Pick a method — its scan runs for you"
             : `${result.flagged.toLocaleString()} unusual rows found`,
         done: result !== null,
       },
@@ -1195,7 +1197,7 @@ export class OutliersPanel {
       message.textContent =
         this.running !== null
           ? "Scanning… your results appear here in a moment."
-          : "Start here: choose a method below. A quick scan runs automatically.";
+          : "Start here: choose a method below. Its scan runs automatically.";
     } else if (result.details.length === 0) {
       message.textContent = "Nothing cleared the threshold. Try a higher “Flag” percentage.";
     } else if (!selected) {
@@ -1281,7 +1283,7 @@ export class OutliersPanel {
     const line = el("div", { class: "outliers-recipe" });
     const parts = [
       METHOD_LABELS[result.method],
-      result.mode === "deep" ? "Deep compute" : "Quick scan",
+      result.method !== "isolationForest" ? "full depth" : result.mode === "deep" ? "deep: 200 trees" : "100 trees",
       this.respectFilters ? "current rows" : "whole dataset",
       `flagged top ${formatPercent(this.contamination)}`,
       `${result.analyzed.toLocaleString()} analysed`,

@@ -4,7 +4,7 @@ import { waitedMs } from "./wait-time.js";
 import type { GeoWorkerReply, GeoWorkerRequest } from "../worker/geo.worker.js";
 import type { IntervalKind } from "../data/error-bars.js";
 import type { QualityWorkbookInput } from "./quality-xlsx.js";
-import type { ErrorBarsMessage, ErrorBarsProgressMessage, JoinSuggestionsMessage, RegionsLoadedMessage, RegionValuesMessage, RegionValuesRequestInput } from "../worker/protocol.js";
+import type { ErrorBarsMessage, ErrorBarsProgressMessage, OutlierProgressMessage, JoinSuggestionsMessage, RegionsLoadedMessage, RegionValuesMessage, RegionValuesRequestInput } from "../worker/protocol.js";
 import type { TsConfig, TsMode } from "../data/timeseries/aggregate.js";
 import type { ModelKey } from "../data/timeseries/models.js";
 import type { HeaderLayout } from "../parse/header-detect.js";
@@ -487,8 +487,13 @@ export class SearchWorkerClient {
     components?: number;
     seed?: number;
     respectFilters?: boolean;
-  }): Promise<OutlierAnalysisMessage> {
-    return this.request<OutlierAnalysisMessage>({ type: "getOutlierAnalysis", ...input });
+  }, onProgress?: (message: OutlierProgressMessage) => void): Promise<OutlierAnalysisMessage> {
+    // request() takes the next id, so the progress stream is keyed to it before sending.
+    const requestId = this.nextId;
+    if (onProgress !== undefined) this.streams.set(requestId, (message) => onProgress(message as OutlierProgressMessage));
+    return this.request<OutlierAnalysisMessage>({ type: "getOutlierAnalysis", ...input }).finally(() =>
+      this.streams.delete(requestId),
+    );
   }
 
   getDependencies(respectFilters = true): Promise<DependenciesMessage> {
@@ -811,7 +816,7 @@ export class SearchWorkerClient {
   private streams = new Map<number, (message: WorkerResponse) => void>();
 
   private handle(message: WorkerResponse): void {
-    if (message.type === "sensitiveColumn" || message.type === "errorBarsProgress") {
+    if (message.type === "sensitiveColumn" || message.type === "errorBarsProgress" || message.type === "outlierProgress") {
       this.streams.get(message.requestId)?.(message);
       return;
     }

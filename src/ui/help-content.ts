@@ -304,10 +304,10 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     id: "outliers",
     title: "Outliers and relationships",
     summary:
-      "A visual anomaly dashboard: quick scans, Deep compute, method agreement and a text-aware column network.",
+      "A visual anomaly dashboard: scans, Deep Isolation Forest, method agreement and a text-aware column network.",
     blocks: [
       p(
-        "The Outliers and Relationships lenses are separate top-level pages. Outliers studies the current rows (or the whole dataset) without changing them. Pick two or more numeric features, choose how much of the data to flag, then run a quick scan. A quick scan targets a few seconds; the brain button runs Deep compute with more trees, a larger sample or more neighbours and is aimed at 10–30 seconds. Quick results stay visible while Deep compute runs, and either path reports scope, analysed rows, excluded rows, sampling and elapsed time.",
+        "The Outliers and Relationships lenses are separate top-level pages. Outliers studies the current rows (or the whole dataset) without changing them. Pick two or more numeric features, choose how much of the data to flag, then run a scan; it finishes within 10 seconds, and a donut shows the real work done while you wait. PCA and LOF always run at full depth. Isolation Forest has one extra step, Deep Isolation Forest: 200 trees on 1,024-row samples and up to 40 columns instead of 100 trees on 256 rows and 20 columns, for steadier scores (about 15 seconds on 300,000 rows). The earlier results stay visible while it runs, and every run reports scope, analysed rows, excluded rows, sampling and elapsed time.",
       ),
       list(
         "Isolation Forest finds global multivariate anomalies. PCA reconstruction finds rows that break the linear correlations between metrics. LOF finds local anomalies where a row is unlike its own neighbourhood, and projects to six components when there are more than ten features.",
