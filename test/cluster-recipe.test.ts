@@ -53,6 +53,15 @@ test("numbers mode writes 1..k and a taken name gets a suffix", () => {
   assert.ok(out.columns[3].raw.every((value) => value === "" || ["1", "2", "3"].includes(value)));
 });
 
+test("column names that look like Python words stay as they are in the script", () => {
+  const { raw } = table(120);
+  const op = { ...opFor("kmeans", raw, 120), names: ["true story", "null island", "False"] };
+  const script = clusterScriptLines(op, ["id", "nullable", "is_true"], { label: "segment" }, "pandas").join("\n");
+  assert.match(script, /\["nullable", "is_true"\]/);
+  assert.match(script, /\["true story", "null island", "False"\]/);
+  assert.match(script, /_log = np\.array\(\[(True|False), (True|False)\]/);
+});
+
 const python = spawnSync("python", ["-c", "import numpy, polars"], { encoding: "utf8" }).status === 0;
 
 for (const method of ["kmeans", "gmm", "dbscan"] as const) {

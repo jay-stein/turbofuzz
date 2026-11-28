@@ -5,7 +5,9 @@
 import { CLUSTER_METHOD_LABELS } from "./cluster.js";
 import type { ClusterOp } from "./transform-ops.js";
 
-const pyList = (values: readonly unknown[]): string => JSON.stringify(values).replace(/true/g, "True").replace(/false/g, "False").replace(/null/g, "None");
+/** A Python list literal; each value converted on its own, so a column called "nullable" stays as it is. */
+const pyList = (values: readonly (string | number | boolean)[]): string =>
+  `[${values.map((value) => (typeof value === "boolean" ? (value ? "True" : "False") : typeof value === "number" ? (Number.isFinite(value) ? String(value) : "float('nan')") : JSON.stringify(value))).join(", ")}]`;
 /** Full precision, so the script's distances match the app's to the last digit that matters. */
 const pyMatrix = (rows: readonly (readonly number[])[]): string => `[${rows.map((row) => `[${row.map((v) => String(v)).join(", ")}]`).join(", ")}]`;
 
