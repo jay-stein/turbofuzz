@@ -19,6 +19,7 @@ import type {
   RelationshipsMessage,
   SimilarClustersMessage,
 } from "../worker/protocol.js";
+import { fetchRowPeek, renderRowPeek, type RowPeek, type RowPeekSource } from "./outliers-row-peek.js";
 import {
   formatChartNumber,
   formatCount,
@@ -72,6 +73,8 @@ export interface OutliersPanelOptions {
   onOpenClean(column: number): void;
   /** Removes rows (dataset row ids) from the working set; resolves true when removed. */
   onRemoveRows?(rows: number[]): Promise<boolean>;
+  /** Reads a flagged row with its neighbours as the Table orders them. */
+  rowPeek?: RowPeekSource;
 }
 
 type ReviewState = "kept" | "removed" | "fixed";
@@ -289,6 +292,8 @@ function drawNetworkArrow(
 export class OutliersPanel {
   private readonly contentEl: HTMLElement;
   private metas: readonly ColumnMeta[] = [];
+  private rowPeek: RowPeek | null = null;
+  private rowPeekLoading = -1;
   private stats: DatasetStats | null = null;
   private rowCount = 0;
   private visibleRowCount = 0;
@@ -395,6 +400,8 @@ export class OutliersPanel {
       this.metas.length !== metas.length ||
       this.metas.some((meta, index) => meta.name !== metas[index]?.name);
     this.metas = metas;
+    // The rows, their order or the filters may have changed: fetch the row peek again.
+    this.rowPeek = null;
     this.stats = stats;
     this.rowCount = rowCount;
     this.visibleRowCount = visibleRowCount;
@@ -1010,6 +1017,14 @@ export class OutliersPanel {
     if (this.method !== "value" && this.method !== "group") wrap.append(this.buildJourney(result));
     wrap.append(this.buildScopeBar(), this.buildFeaturePicker(), this.buildActions());
     wrap.append(this.buildMethodCards());
+    if (this.method !== "value" && this.method !== "group") {
+      wrap.append(
+        el("p", { class: "outliers-method-advice" }, [
+          el("strong", {}, ["Which method? "]),
+          "No one method is best: each looks for a different kind of odd row. Isolation Forest is a sound default; PCA finds rows that break how the columns usually move together; LOF finds rows unlike their near neighbours. Trust a row most when two or three methods flag it: open a row and its Confidence check runs the others for you.",
+        ]),
+      );
+    }
     if (this.status !== "" || this.error !== "") {
       wrap.append(
         el("div", { class: `outliers-status${this.error !== "" ? " error" : ""}`, role: "status" }, [
@@ -1335,9 +1350,16 @@ export class OutliersPanel {
     head.append(
       el("h3", {}, ["Anomaly landscape"]),
       el("span", { class: "outliers-hint" }, [
-        "Sampled 2-D projection · orange points are flagged · hover to inspect",
+        "Red dots are flagged rows · click one to see why",
       ]),
     );
+    const explain = el("p", { class: "outliers-landscape-explain" }, [
+      `Each dot is a row (up to 5,000 shown). ${
+        this.selectedFeatures.size > 2
+          ? `The ${this.selectedFeatures.size} columns you picked are squeezed into two directions, the two that spread the rows out most (principal components)`
+          : "The two columns you picked are turned to the two directions that spread the rows out most (principal components)"
+      }, so rows with similar values sit close together. The dense cloud is what is typical; the red dots are the rows ${METHOD_LABELS[result.method]} flagged, which usually sit at its edges. The axes have no units: only distance matters.`,
+    ]);
     const wrap = el("div", { class: "outliers-landscape" });
     const canvas = el("canvas", {
       class: "outliers-landscape-canvas",
@@ -1352,7 +1374,7 @@ export class OutliersPanel {
     canvas.addEventListener("pointerleave", () => tooltip.classList.add("hidden"));
     canvas.addEventListener("click", (event) => this.clickLandscape(event as MouseEvent));
     wrap.append(canvas, tooltip);
-    section.append(head, wrap);
+    section.append(head, explain, wrap);
     return section;
   }
 
@@ -1795,6 +1817,28 @@ export class OutliersPanel {
     return bar;
   }
 
+  /**
+   * The whole flagged row, with the row just above and below it as the Table orders them:
+   * the row in light red, the value that sets it apart most in dark red.
+   */
+  private buildRowPeek(row: number, column: number): HTMLElement {
+    const source = this.options.rowPeek;
+    if (source === undefined) return el("div", { class: "hidden" });
+    const peek = this.rowPeek?.row === row ? this.rowPeek : null;
+    if (peek === null && this.rowPeekLoading !== row) {
+      this.rowPeekLoading = row;
+      void fetchRowPeek(row, source)
+        .catch((): RowPeek => ({ row, position: -1, start: 0, rows: [], ids: [] }))
+        .then((loaded) => {
+          if (this.rowPeekLoading !== row) return;
+          this.rowPeekLoading = -1;
+          this.rowPeek = loaded;
+          if (this.selectedDetail?.row === row) this.render();
+        });
+    }
+    return renderRowPeek(peek, this.metas, column);
+  }
+
   private buildDetailPanel(): HTMLElement {
     const detail = this.selectedDetail;
     if (detail === null) return el("div", { class: "hidden" });
@@ -1856,7 +1900,15 @@ export class OutliersPanel {
       wrapper.append(reason, el("span", { class: "outliers-reason-detail" }, [contributionReason(entry)]));
       reasons.append(wrapper);
     }
-    aside.append(head, this.buildConfidence(row.row), values, el("h4", {}, ["Why this row"]), reasons);
+    aside.append(
+      head,
+      this.buildConfidence(row.row),
+      values,
+      el("h4", {}, ["The row in the table"]),
+      this.buildRowPeek(row.row, topContribution?.column ?? -1),
+      el("h4", {}, ["Why this row"]),
+      reasons,
+    );
     aside.append(el("h4", {}, ["Decide"]));
     const decide = el("div", { class: "outliers-detail-actions outliers-decide" });
     const keep = el(

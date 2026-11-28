@@ -6989,6 +6989,23 @@ tr.views-drop-after > td {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 6px;
 }
+/* The flagged row in place: light red row, dark red cell for the value that sets it apart. */
+.outliers-peek { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.outliers-peek-caption { margin: 0; font-size: var(--fs-sm); color: var(--text-dim); }
+.outliers-peek-scroll { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.outliers-peek-table { border-collapse: collapse; font-size: var(--fs-sm); white-space: nowrap; }
+.outliers-peek-table th,
+.outliers-peek-table td { padding: 4px 10px; text-align: left; border-bottom: 1px solid var(--border-subtle); }
+.outliers-peek-table th { font-weight: 600; color: var(--text-dim); background: var(--panel-2, var(--panel)); }
+.outliers-peek-table td { font-family: var(--mono); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.outliers-peek-table tbody tr:last-child td { border-bottom: none; }
+.outliers-peek-table th.outliers-peek-feature { color: #dc2626; }
+.outliers-peek-table .outliers-peek-rownum { color: var(--text-dim); font-family: var(--mono); }
+.outliers-peek-table tr.outliers-peek-flagged td { background: rgba(220, 38, 38, 0.16); color: var(--text); font-weight: 600; }
+.outliers-peek-table tr.outliers-peek-flagged td.outliers-peek-cell { background: #991b1b; color: #fff; }
+.outliers-landscape-explain,
+.outliers-method-advice { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--text-dim); line-height: 1.45; max-width: 90ch; }
+.outliers-method-advice strong { color: var(--text); }
 .outliers-detail-value { display: flex; flex-direction: column; gap: 1px; }
 .outliers-detail-label { font-size: var(--fs-xs); color: var(--text-dim); }
 .outliers-detail-number { font-family: var(--mono); font-size: var(--fs-sm); }
