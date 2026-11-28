@@ -372,3 +372,21 @@ test("pandas time buckets and date parts are real key columns that keep the app'
   assert.match(since, /"P" \+ df\["_group0"\]\.astype\(str\)/);
   assert.match(since, /"_group0": "periods since first qty \(month\)"/);
 });
+
+test("a line break in a column name cannot turn a comment into code", async () => {
+  const { polarsRecipeScript } = await import("../src/data/recipe-polars.js");
+  const { viewToPandas } = await import("../src/data/recipe.js");
+  for (const evil of ["zip\nimport os; os.system('x')  #", "zip\rimport os; os.system('x')  #"]) {
+    const input = {
+      cleans: [{ name: evil, ops: [{ kind: "trim" as const }] }],
+      transforms: [],
+      schema: [{ name: evil, numeric: false }],
+      types: [{ name: evil, type: "string" as const }],
+    };
+    const view = viewToPandas({ name: evil, dimensions: [], measures: [] } as unknown as Parameters<typeof viewToPandas>[0], [evil]);
+    for (const code of [pandasRecipeScript(input).code, polarsRecipeScript(input).code, view]) {
+      const live = code.split(/\r\n|\r|\n/).filter((line) => line.includes("os.system") && !/^\s*#/.test(line) && !line.includes('"'));
+      assert.deepEqual(live, [], code);
+    }
+  }
+});

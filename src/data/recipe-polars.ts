@@ -13,6 +13,7 @@ import {
   type TransformOp,
 } from "./transform-ops.js";
 import {
+  joinScript,
   missingTokenSetup,
   readAsTextColumns,
   supportHeaderLines,
@@ -1474,6 +1475,6 @@ export function polarsRecipeScript(input: RecipeInput): RecipeScript {
     ...polarsReadLines(input.schema, input.source),
     ...polarsMissingLines(input.nulls ?? []),
   ];
-  const code = [...header, "", ...setup, ...body].join("\n");
+  const code = joinScript([...header, "", ...setup, ...body]);
   return { target: "polars", code, entries };
 }

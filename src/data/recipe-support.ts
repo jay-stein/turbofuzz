@@ -94,6 +94,15 @@ export function supportHint(target: RecipeTarget, entries: readonly SupportEntry
   return parts.join(" · ");
 }
 
+/**
+ * Joins a generated Python script. A line that starts with # is one comment, so a
+ * line break inside it is flattened: column names, view names and formulas come from
+ * the user's file and can hold \n or \r, and the text after the break would run as code.
+ */
+export function joinScript(lines: readonly string[]): string {
+  return lines.map((line) => (/^\s*#/.test(line) ? line.replace(/[\r\n]+/g, " ") : line)).join("\n");
+}
+
 /** One header comment listing every step the generator cannot fully express. */
 export function supportHeaderLines(entries: readonly SupportEntry[]): string[] {
   const manual = entries.filter((entry) => entry.status === "manual_step_required");

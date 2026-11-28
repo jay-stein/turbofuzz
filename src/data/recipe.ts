@@ -9,6 +9,7 @@ import {
   type TransformOp,
 } from "./transform-ops.js";
 import {
+  joinScript,
   missingTokenSetup,
   readAsTextColumns,
   supportHeaderLines,
@@ -589,7 +590,7 @@ export function viewToPandas(view: ViewDef, columnNames: readonly string[]): str
   if (view.partial === "exclude") {
     lines.push("# incomplete first/last periods were excluded in the app; trim the same edges here");
   }
-  return lines.join("\n");
+  return joinScript(lines);
 }
 
 /** Accounting negatives: the app reads (1,234.50) as -1234.5, so the script must turn the brackets into a sign before it strips symbols. */
@@ -1430,7 +1431,7 @@ export function pandasRecipeScript(input: RecipeInput): RecipeScript {
     ...pandasReadLines(input.schema, input.source),
     ...pandasMissingLines(input.nulls ?? []),
   ];
-  const code = [...header, "", ...setup, ...body].join("\n");
+  const code = joinScript([...header, "", ...setup, ...body]);
   return { target: "pandas", code, entries };
 }
 
