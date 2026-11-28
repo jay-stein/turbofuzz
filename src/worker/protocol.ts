@@ -872,6 +872,8 @@ export interface OutlierAnalysisMessage {
   projectionComponents: number;
   omittedFeatures: number;
   details: OutlierRowDetailMessage[];
+  /** Flagged rows drawn on the landscape beyond `details`, so every red dot can be explained. */
+  pointDetails: OutlierRowDetailMessage[];
   featureImportance: OutlierFeatureImportanceMessage[];
   /** Sampled 2-D projection for the anomaly landscape. */
   visualRows: Uint32Array;

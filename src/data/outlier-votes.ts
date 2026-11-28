@@ -109,7 +109,8 @@ export function votesForRow(
       });
       continue;
     }
-    const detail = result.details.find((entry) => entry.row === row);
+    const detail =
+      result.details.find((entry) => entry.row === row) ?? result.pointDetails.find((entry) => entry.row === row);
     if (detail !== undefined && contributions === null) contributions = detail.contributions;
     const score = scoreOfRow(result, row);
     if (score === null) {

@@ -6891,6 +6891,20 @@ tr.views-drop-after > td {
   box-shadow: var(--shadow);
 }
 
+/* A red dot's card: what it is, how unusual, why, the values, and that a click opens it. */
+.outliers-canvas-tooltip:has(.outliers-tip-title) {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 330px;
+  padding: 8px 10px;
+  border-left: 3px solid #dc2626;
+}
+.outliers-tip-title { color: var(--text); }
+.outliers-tip-dim { color: var(--text-dim); font-size: var(--fs-xs); }
+.outliers-tip-values { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-dim); }
+.outliers-tip-cta { margin-top: 2px; color: var(--accent); font-weight: 600; font-size: var(--fs-xs); }
+
 .outliers-histogram { min-height: 90px; }
 .outliers-histogram-wrap { position: relative; }
 

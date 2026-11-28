@@ -36,6 +36,7 @@ import {
 import { votesForRow, type RowVotes } from "../data/outlier-votes.js";
 import type { OutlierProgress } from "../data/outliers.js";
 import { paintComputeDonut, renderComputeDonut } from "./outliers-compute-donut.js";
+import { contributionReason, fillPointTip, findDetail, formatScore } from "./outliers-point-tip.js";
 import { clear, el } from "./dom.js";
 import { pageHead } from "./page-head.js";
 import { describeScope } from "./scope.js";
@@ -135,37 +136,10 @@ const RELATIONSHIP_LABELS: Record<string, string> = {
   tokenOverlap: "Token overlap",
 };
 
-function formatScore(value: number): string {
-  if (!Number.isFinite(value)) return "—";
-  if (value !== 0 && Math.abs(value) < 0.001) return value.toExponential(1);
-  return value >= 100 ? formatCount(value) : value.toFixed(value >= 10 ? 1 : 3);
-}
-
 function formatPercent(value: number): string {
   return `${(value * 100).toFixed(value > 0.1 ? 0 : 1)}%`;
 }
 
-/** Plain-language reason: value versus the column's typical value. */
-function contributionReason(
-  entry: OutlierAnalysisMessage["details"][number]["contributions"][number],
-): string {
-  const value = Number.isFinite(entry.value) ? formatChartNumber(entry.value) : "—";
-  const median = Number.isFinite(entry.median) ? formatChartNumber(entry.median) : "—";
-  const direction = entry.z >= 0 ? "above" : "below";
-  const magnitude = Math.abs(entry.z) >= 3 ? "far " : "";
-  const ratio =
-    Number.isFinite(entry.median) &&
-    Math.abs(entry.median) > 1e-9 &&
-    Number.isFinite(entry.value) &&
-    entry.value / entry.median > 0
-      ? entry.value / entry.median
-      : null;
-  const ratioText =
-    ratio !== null && (ratio >= 5 || ratio <= 1 / 5)
-      ? ` (≈${formatChartNumber(ratio >= 1 ? ratio : 1 / ratio)}× the typical)`
-      : "";
-  return `${entry.label} ${value} is ${magnitude}${direction} the typical ${median}${ratioText}`;
-}
 
 function colorForCorrelation(value: number): string {
   const strength = Math.min(1, Math.abs(value));
@@ -632,10 +606,15 @@ export class OutliersPanel {
     }
   }
 
-  private selectRow(method: OutlierMethod, row: number, mode: OutlierMode): void {
+  /** `toDetail`: a dot clicked on the landscape goes straight to its analysis, not back to the chart. */
+  private selectRow(method: OutlierMethod, row: number, mode: OutlierMode, toDetail = false): void {
     this.selectedDetail = { method, row, mode };
     this.render();
-    this.revealLandscape();
+    if (toDetail) {
+      window.setTimeout(() => this.contentEl.querySelector<HTMLElement>(".outliers-detail")?.scrollIntoView?.({ block: "start", behavior: "smooth" }), 0);
+    } else {
+      this.revealLandscape();
+    }
     void this.ensureVotes();
   }
 
@@ -1526,18 +1505,25 @@ export class OutliersPanel {
       }
     }
     if (nearest === null) return;
-    for (const method of ["isolationForest", "pca", "lof"] as const) {
-      const result =
-        this.resultFor(method, this.preferredMode) ?? this.resultFor(method, "quick");
-      if (result?.details.some((detail) => detail.row === nearest.row) === true) {
-        this.selectRow(method, nearest.row, result.mode);
+    // The method drawn on the landscape first, so a red dot opens the analysis that made it red.
+    const shown = this.landscapeResult();
+    const order = [shown, ...(["isolationForest", "pca", "lof"] as const).map((method) => this.resultFor(method, this.preferredMode) ?? this.resultFor(method, "quick"))];
+    for (const result of order) {
+      if (result !== null && findDetail(result, nearest.row) !== undefined) {
+        this.selectRow(result.method, nearest.row, result.mode, true);
         return;
       }
     }
-    this.status = `Row ${(nearest.row + 1).toLocaleString()} · ${
-      nearest.flagged ? "flagged" : "inside the normal cloud"
-    } · open Top outliers for detail`;
+    this.status = nearest.flagged
+      ? `Row ${(nearest.row + 1).toLocaleString()} is flagged; open it from Top outliers.`
+      : `Row ${(nearest.row + 1).toLocaleString()} sits inside the normal cloud: nothing to act on.`;
     this.render();
+  }
+
+  /** The result the landscape draws: the chosen method's. */
+  private landscapeResult(): OutlierAnalysisMessage | null {
+    if (this.method === "value" || this.method === "group") return null;
+    return this.resultFor(this.method, this.preferredMode) ?? this.resultFor(this.method, "quick") ?? this.resultFor(this.method, "deep");
   }
 
   private hoverLandscape(event: PointerEvent): void {
@@ -1558,14 +1544,16 @@ export class OutliersPanel {
     }
     if (nearest === null) {
       tooltip.classList.add("hidden");
+      canvas.style.cursor = "";
       return;
     }
     tooltip.classList.remove("hidden");
-    tooltip.textContent = `Row ${(nearest.row + 1).toLocaleString()} · ${
-      nearest.flagged ? "flagged" : "normal"
-    }${this.detailForRow(nearest.row) !== null ? " · click to inspect" : ""}`;
-    tooltip.style.left = `${Math.min(x + 12, Math.max(4, (canvas.clientWidth || 640) - 200))}px`;
-    tooltip.style.top = `${Math.max(4, y - 28)}px`;
+    const result = this.landscapeResult();
+    const clickable = fillPointTip(tooltip, nearest.row, nearest.flagged, result, result === null ? "" : METHOD_LABELS[result.method]);
+    canvas.style.cursor = clickable ? "pointer" : "";
+    const width = canvas.clientWidth || 640;
+    tooltip.style.left = `${Math.max(4, Math.min(x + 14, width - 340))}px`;
+    tooltip.style.top = `${Math.max(4, y - 12)}px`;
   }
 
   private detailForRow(row: number): OutlierAnalysisMessage["details"][number] | null {
@@ -1575,7 +1563,7 @@ export class OutliersPanel {
         this.resultFor(method, "quick") ??
         this.resultFor(method, "deep");
       if (result === null) continue;
-      const found = result.details.find((detail) => detail.row === row);
+      const found = findDetail(result, row);
       if (found !== undefined) return found;
     }
     return null;
@@ -1846,7 +1834,7 @@ export class OutliersPanel {
     if (detail === null) return el("div", { class: "hidden" });
     const result = this.resultFor(detail.method, detail.mode);
     const row =
-      result?.details.find((entry) => entry.row === detail.row) ??
+      (result === null ? undefined : findDetail(result, detail.row)) ??
       this.detailForRow(detail.row);
     const aside = el("aside", { class: "outliers-detail" });
     if (row === null || result === null) {

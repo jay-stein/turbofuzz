@@ -92,6 +92,7 @@ function analysis(
     projected: false,
     projectionComponents: 0,
     omittedFeatures: 0,
+    pointDetails: [],
     details: [
       {
         row: 0,

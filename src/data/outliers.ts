@@ -86,6 +86,8 @@ export interface OutlierResult {
   /** Selected features omitted by the quick/deep feature cap. */
   omittedFeatures: number;
   details: OutlierRowDetail[];
+  /** Flagged rows drawn on the landscape that are not in `details`, with the same reasons. */
+  pointDetails: OutlierRowDetail[];
   featureImportance: OutlierFeatureImportance[];
   /** A small, deterministic 2-D sample for the anomaly landscape. */
   visualRows: Uint32Array;
@@ -120,6 +122,8 @@ const EULER = 0.5772156649015329;
 const SAMPLE_STATS = 20_000;
 const PCA_COVARIANCE_SAMPLE = 200_000;
 const DETAIL_ROWS = 25;
+/** Red dots on the landscape beyond the ranked rows that also get their reasons (5,000 dots × 5% flagged at most). */
+const POINT_DETAIL_ROWS = 300;
 const CONTRIBUTION_ROWS = 5;
 
 function clamp(value: number, min: number, max: number): number {
@@ -349,17 +353,21 @@ function percentileThreshold(scores: Float32Array, contamination: number): numbe
   return sorted[index] ?? Number.NaN;
 }
 
-function detailsFor(
-  prepared: PreparedMatrix,
-  scores: Float32Array,
-  threshold: number,
-  contributions: (row: number) => OutlierContribution[],
-): OutlierRowDetail[] {
-  const ranked = Array.from({ length: scores.length }, (_, index) => index)
+/** The most unusual flagged rows (prepared indexes), highest score first. */
+function topFlagged(scores: Float32Array, threshold: number): number[] {
+  return Array.from({ length: scores.length }, (_, index) => index)
     .filter((index) => (scores[index] ?? Number.NEGATIVE_INFINITY) >= threshold)
     .sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0) || a - b)
     .slice(0, DETAIL_ROWS);
-  return ranked.map((index) => {
+}
+
+function detailsFor(
+  prepared: PreparedMatrix,
+  scores: Float32Array,
+  indices: readonly number[],
+  contributions: (row: number) => OutlierContribution[],
+): OutlierRowDetail[] {
+  return indices.map((index) => {
     const row = prepared.rowIndices[index] ?? 0;
     return {
       row,
@@ -1305,7 +1313,7 @@ export function computeOutlierAnalysis(
     }
   }
 
-  const details = detailsFor(prepared, scores, threshold, (index) => {
+  const contributionsFor = (index: number): OutlierContribution[] => {
     if (options.method === "isolationForest" && ifForest !== null) {
       return ifContributions(prepared, ifForest, index);
     }
@@ -1324,7 +1332,8 @@ export function computeOutlierAnalysis(
       }
     }
     return normalizedContributions(prepared, index, fallback);
-  });
+  };
+  const details = detailsFor(prepared, scores, topFlagged(scores, threshold), contributionsFor);
 
   let flagged = 0;
   for (const score of scores) if (score >= threshold) flagged++;
@@ -1335,6 +1344,17 @@ export function computeOutlierAnalysis(
     seed,
     details.map((detail) => detail.row),
   );
+  // Every red dot on the landscape gets its reasons too, so hovering or clicking any of them
+  // explains it (the ranked list keeps only the top rows).
+  const listed = new Set(details.map((detail) => detail.row));
+  const pointIndices: number[] = [];
+  for (let i = 0; i < visual.rows.length && pointIndices.length < POINT_DETAIL_ROWS; i++) {
+    const row = visual.rows[i] ?? 0;
+    if (visual.flagged[i] !== 1 || listed.has(row)) continue;
+    const index = preparedIndexOfRow(prepared, row);
+    if (index >= 0) pointIndices.push(index);
+  }
+  const pointDetails = detailsFor(prepared, scores, pointIndices, contributionsFor);
 
   return {
     method: options.method,
@@ -1353,6 +1373,7 @@ export function computeOutlierAnalysis(
     projectionComponents,
     omittedFeatures: prepared.omittedFeatures,
     details,
+    pointDetails,
     featureImportance,
     visualRows: visual.rows,
     visualX: visual.x,

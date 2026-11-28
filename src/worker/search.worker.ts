@@ -2270,6 +2270,7 @@ function handleGetOutlierAnalysis(message: GetOutlierAnalysisRequest): void {
       projectionComponents: result.projectionComponents,
       omittedFeatures: result.omittedFeatures,
       details: result.details,
+      pointDetails: result.pointDetails,
       featureImportance: result.featureImportance,
       visualRows: result.visualRows,
       visualX: result.visualX,
