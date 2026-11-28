@@ -2302,3 +2302,177 @@ Also seen: helper processes left running from an interactive test session
 (11 `node launch.mjs` processes on 2026-11-13) slowed a gate run. Check for
 stray `node`/headless browser processes before trusting a red gate (see the
 E2E run-limits note).
+
+## PLAN (owner, 2026-11-29): a Clusters page in the research lane
+
+The app has no real cluster analysis. The owner approved an interactive mockup
+(Claude artifact "Clusters page mockup", https://claude.ai/artifact/Kxre628XkGncxgjLP7sugk;
+its source was a scratch file, so rebuild from this section, not from that HTML).
+The look was approved as is ("that looks beautiful").
+
+### Where it goes
+
+- New `ViewId` `"clusters"`, label **Clusters**, in `RESEARCH_VIEWS` between
+  Outliers and Relationships:
+  `["timeseries", "map", "outliers", "clusters", "relationships"]` (`src/ui/view-tabs.ts`).
+  Needs a title ("Group rows that look alike, see what sets each group apart, and
+  add the group to the table"), an icon, and a check that the 1–9/0 keyboard
+  hint still covers 11 tabs.
+- Theme A page look (DEC 2026-11-27), app tokens, Inter for words and headline
+  figures, JetBrains Mono for values, codes and column names.
+
+### Layout (from the mockup)
+
+Three columns, stacking on narrow screens:
+
+1. **Settings rail (left)**
+   - **Columns to group on:** numeric columns only, as checkboxes, at least 2.
+     A `log` chip marks the columns that are being logged.
+   - **Scaling:** Standardize (default) / Robust (median, IQR) / Min–max / None,
+     with a one-line note for the chosen option. None is there to show why scaling
+     matters: the column with the biggest units decides everything, for PCA and
+     for clustering alike.
+   - **Log skewed columns:** a checkbox, on by default when skew > 1. It names the
+     columns it applies to (flag every assumption, allow the override). Log runs
+     first, then scaling.
+   - **Method:** k-means, Gaussian mixture, Density (DBSCAN), each with a one-line
+     description.
+   - **All three on your rows:** a small table with one row per method showing
+     clusters found, separation (silhouette) and stability (ARI over resamples).
+     One row gets a **Suggested** chip with a one-line reason, and clicking a row
+     switches method. The suggestion rule:
+     - rule out a method that is unstable (ARI < 0.75), leaves more than 15% of
+       rows as noise, or finds fewer than 2 clusters;
+     - pick the best silhouette of the rest;
+     - prefer k-means when it is within 0.03 of the best, because it is the
+       easiest to explain.
+   - **"Which should I pick?":** a collapsible section of rules of thumb. It says
+     plainly that the scores measure how cleanly rows split, not whether the split
+     is useful.
+   - **DBSCAN ε:** a slider. The default comes from the 85th percentile of the
+     10th-nearest-neighbour distance and is stated on screen.
+   - **How good are these clusters?:**
+     - silhouette, with a Strong / Some overlap / Heavy overlap chip;
+     - stability, from re-fitting on 3 resamples that each leave out 20% of rows
+       (ARI against the main fit; Stable / Mostly stable / Unstable);
+     - the noise share for DBSCAN.
+
+     These checks answer the owner's overfitting concern: clusters that change
+     when a fifth of the rows are left out are flagged.
+2. **Plot (centre)**
+   - **k band** above the plot, prominent:
+     - the current k in large type with − and + buttons, e.g. "5 clusters · k-means";
+     - clickable silhouette bars for k = 2–8, with the best one marked;
+     - a hint with a **Use N** button when another k separates better.
+
+     For DBSCAN the band shows the count found and the noise share, and hides
+     − and +.
+   - **Scatter** on the first two principal components (PCA), coloured by cluster:
+     - wheel zoom, drag to pan, Reset view;
+     - numbered centroids;
+     - a **Column arrows** toggle that draws a biplot of the column loadings.
+   - **Hover tip:** row ID, cluster name, the row's values for the 3 columns that
+     most set its cluster apart, and confidence for the Gaussian mixture.
+   - **Click pins a card:** every column for that row next to the cluster median,
+     distance to centre, and "Open row in Table".
+   - **Legend chips** (name and %) focus one cluster and dim the rest. The heatmap
+     and the cards focus the same way.
+   - **Caption:** the share of variation the two axes keep, and a warning that
+     closeness on screen can mislead for the rest.
+   - UMAP is shown disabled and planned later (it would need a worker).
+3. **Profiles (right)**
+   - **Heatmap:** clusters × all numeric columns. Each cell is the effect size, the
+     cluster mean minus the overall mean in SD units, after log where the column
+     is skewed. Columns not used to group are shown dimmed as "not used".
+   - **One card per cluster:**
+     - an editable name, suggested from the top two traits (e.g.
+       "High spend · Ordered recently");
+     - row count and share;
+     - up to 3 traits with |effect| ≥ 0.4 SD, each giving cluster median vs overall
+       median in real units;
+     - a **rule**: a depth-2 greedy split that maximises F1, written in real units
+       (`annual_spend > $3,900 and days_since_order ≤ 41 d`) and followed by
+       "finds X% of this cluster · Y% of rows it finds belong here".
+   - **No SHAP**, by design. Clusters have no target column. The page explains
+     this in one line and offers the contrast with everyone else plus the rule
+     instead.
+
+### Add cluster info to the table
+
+- A big primary **＋ Add cluster info to table** button in the page header (the
+  owner found the form at the bottom too hidden). After adding, it turns green and
+  reads "✓ Cluster info added · Edit".
+- It opens a dialog (×, Esc or a click outside closes it) with:
+  - the column name (default `cluster`);
+  - the values: Cluster names / Numbers;
+  - optional `distance_to_centre`;
+  - optional `cluster_confidence` (Gaussian mixture only);
+  - a striped preview of the first 8 rows;
+  - each value that will be written, with its row count;
+  - a note that noise rows stay empty.
+- Add closes the dialog and shows a toast with Undo.
+- The column is a **Recipe step**: columns, transforms, scaling, method, k or ε,
+  and seed, so a reload rebuilds the same column. Every row gets a value, not only
+  the plotted sample. The step must survive the script exporters (pandas, R) or
+  say clearly that it can't, since k-means results depend on the seed and the
+  implementation.
+
+### Big data
+
+- Fit on **all rows**. Over ~20k rows, use mini-batch k-means; the Gaussian
+  mixture fits on a sample and then assigns every row.
+- The plot draws a **5,000-row random sample**. Clusters under 1% are topped up so
+  they stay visible, and the strip above says so.
+- DBSCAN and silhouette compare every pair of rows, so they cannot run on the full
+  table:
+  - silhouette is scored on a fixed 800-row sample;
+  - DBSCAN runs on a sample (or behind a grid index) and assigns the remaining
+    rows to the nearest core point;
+  - this is stated on screen.
+- Everything runs in a worker, with timings shown ("k-means fitted in 38 ms").
+  Add bench cases with p95 budgets to `npm run gate`: fit at 50k / 500k rows, PCA,
+  and a k-curve.
+
+### Build order
+
+1. Engine (`src/cluster/`), pure and unit-tested: scaling and log, PCA (Jacobi on
+   the covariance, fixed sign), k-means++ / Lloyd and mini-batch, diagonal
+   Gaussian mixture, DBSCAN, silhouette, ARI, resample stability, effect sizes,
+   rule finder. Check it against scikit-learn on fixtures (ARI ≥ 0.95 on
+   well-separated blobs).
+2. Worker plus bench budgets.
+3. Page shell: tab, rail, plot, k band, legend.
+4. Profiles: heatmap, cards, rules, editable names.
+5. Add-to-table dialog, the Recipe step, and export round-trip tests.
+6. Method comparison table and suggestion.
+7. Targeted Playwright spec: pick columns, change k, switch method, pin a point,
+   add the column, see it in the Table, undo.
+
+### Open questions
+
+- Should text and category columns join in later (one-hot, or Gower distance with
+  k-prototypes)? For now they are profiled only, never used for distance.
+- Should the cluster names written to the table update when the user renames a
+  cluster afterwards? Proposal: yes, while the Recipe step is the latest; otherwise
+  ask.
+
+## TODO (owner, 2026-11-29): an "Add to table" button on the Outliers page
+
+The Outliers page should get the same big header button as Clusters, **＋ Add
+outlier info to table**, opening the same kind of dialog. Today the only way to
+write a flag is the small per-column "Flag “X”" button inside a row's detail
+(`outliers-panel.ts`, `onFlagAnomalies`), which is easy to miss and covers one
+column at a time.
+
+- **Main column** (default name `is_outlier`), using the page's current method and
+  flag setting. The values are a choice: `true/false` (default) or `1/0`.
+- **Optional extra columns:**
+  - `outlier_score`: the method's score, so rows can be sorted;
+  - `outlier_methods`: how many methods agree, e.g. `3 of 4`;
+  - `outlier_reason`: the column(s) that drive it, e.g. "amount high (+4.2 MAD)";
+  - per-column flags (`amount_outlier`, …) for the columns the user ticks.
+- The dialog shows a preview of the first rows and the count that will be flagged
+  ("212 of 48,210 rows, 0.4%").
+- After adding: a toast with Undo, a Recipe step that records method, threshold and
+  columns, and a green "✓ Outlier info added · Edit" state on the button.
+- Share the dialog component with Clusters, so both pages look and behave the same.
