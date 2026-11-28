@@ -47,7 +47,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         "Columns carry a logical type — Text, Category, Integer, Number, Date, Date & time, Time of day, Duration, Boolean, ID — inferred from the values and changeable from the header dropdown. Date stays a calendar date; a timestamp keeps its time-of-day (and any zone offset); ambiguous clock text such as 09:30 stays text until you choose an interpretation.",
         "Click a column name to read about it: completeness, profile, distribution, most common values and findings. Clicking only informs. Right-click a header (or press Shift+F10 on its name) for every action on the column, grouped as Fix / View / Column / Clean / Transform / Check, with submenus and a search box: type to find any action. Parameter-free cleans (Trim, UPPERCASE, lowercase, Title Case, Convert to number/date, Keep only numbers, Keep only text, formula escaping) apply instantly with an Undo toast; configurable operations open their panel with that column (and operation) already selected. Drag the divider on a header's right edge to resize it (double-click the divider to reset).",
         "Use Export… when you are done; the dialog states exactly which rows will be written, with an optional first-N subset.",
-        "Nine tabs, all always available: Table, Overview, Data Quality, Pivot View and Chart, then, after a thin green divider, the deeper tools: Time Series, Map, Outliers and Relationships.",
+        "Eleven tabs, all always available: Table, Overview, Clean, Data Quality Report, Pivot View and Chart, then, after a thin green divider, the deeper tools: Time Series, Map, Outliers, Clusters and Relationships. Keys 1–9 and 0 reach the first ten.",
         "The header Theme control cycles Auto / Light / Dark — Auto follows your operating system.",
         "Help (this drawer) is searchable; the Chart tab shows a chart of the current result set and exports it as a PNG.",
       ),
@@ -321,6 +321,27 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       ),
       note(
         "No network request is made: the analysis runs in the worker from the loaded data. Results are deterministic for the same rows, features, threshold and seed.",
+      ),
+    ],
+  },
+  {
+    id: "clusters",
+    title: "Clusters",
+    summary: "Group rows that look alike, see what sets each group apart, and add the group to the table as a column.",
+    blocks: [
+      p(
+        "The Clusters tab groups rows on the number columns you tick. Each column is first logged if it is right-skewed (skew above 1, named on screen; untick to keep it as it is) and then scaled, so a column measured in thousands does not outweigh one measured in fractions. Standardize is the default; Robust resists outliers; Min–max squeezes each column into 0 to 1; None shows why scaling matters.",
+      ),
+      list(
+        "Methods: k-means (round groups, every row in one), Gaussian mixture (stretched groups, a confidence per row) and DBSCAN (dense groups of any shape; rows that fit nowhere are noise and stay unassigned). A table under the methods fits all three on a 4,000-row sample and suggests one: stable when a fifth of the rows are left out, few unassigned rows, best separated, and k-means when it is about as good.",
+        "The number of clusters sits above the map. Its bars compare the k-means silhouette for k = 2 to 8, and a Use button jumps to the best one. DBSCAN finds the count itself from ε, which starts at the 85th percentile of each row's 10th-nearest-neighbour distance.",
+        "The map draws up to 5,000 rows on the first two principal components, coloured by cluster, with numbered centres. Its caption says how much of the variation the two axes keep. Hover a point for its values, click to pin it, scroll to zoom, drag to pan; Column arrows show which way each column pulls. Export saves it as a PNG or as a web page with hover details.",
+        "Each cluster gets a card: a name you can edit (suggested from its two most distinctive columns), its size, the columns where it differs most from everyone else (in standard deviations, with medians), and the simplest one- or two-condition rule that finds it, with how much of the cluster the rule finds and how much of what it finds belongs. The heatmap shows the same differences for every numeric column.",
+        "Quality: separation is the silhouette on an 800-row sample; stability re-fits on three resamples that each leave out 20% of the rows and measures agreement with the adjusted Rand index.",
+        "Large tables: k-means fits on a 50,000-row sample and is then refined on all rows; the mixture fits on 30,000 rows; DBSCAN finds dense groups in 4,000 rows and every other row joins its nearest core point within ε. Every row of the table is assigned.",
+      ),
+      note(
+        "Add cluster info to table adds a column of cluster names or numbers (and, if ticked, the distance to the centre and the mixture's confidence) to every row. It is a Recipe step that stores the fitted model, so the column comes back the same when the file reloads, and the pandas and Polars scripts rebuild it with numpy. Rows with a missing value get an empty cell.",
       ),
     ],
   },

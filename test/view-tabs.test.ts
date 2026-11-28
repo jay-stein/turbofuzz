@@ -14,7 +14,7 @@ function setupDom(): Window {
 }
 
 test("the keyboard hint follows the number of registered tabs", () => {
-  assert.equal(VIEW_ORDER.length, 10);
+  assert.equal(VIEW_ORDER.length, 11);
   assert.deepEqual(VIEW_ORDER, [
     "table",
     "overview",
@@ -25,15 +25,26 @@ test("the keyboard hint follows the number of registered tabs", () => {
     "timeseries",
     "map",
     "outliers",
+    "clusters",
     "relationships",
   ]);
   assert.equal(viewSwitchHint(), "switch anytime with 1–9 and 0");
   assert.equal(viewSwitchHint(5), "switch anytime with 1–5");
 });
 
-test("the research tools are Time Series, Map, Outliers and Relationships, last on the bar", () => {
-  assert.deepEqual(RESEARCH_VIEWS, ["timeseries", "map", "outliers", "relationships"]);
+test("the research tools are Time Series, Map, Outliers, Clusters and Relationships, last on the bar", () => {
+  assert.deepEqual(RESEARCH_VIEWS, ["timeseries", "map", "outliers", "clusters", "relationships"]);
   assert.deepEqual(VIEW_ORDER.slice(-RESEARCH_VIEWS.length), RESEARCH_VIEWS);
+});
+
+test("only the first ten tabs have a number key; the eleventh has none rather than a second 1", () => {
+  const window = setupDom();
+  const root = window.document.createElement("div") as unknown as HTMLElement;
+  new ViewTabs(root, { onChange: () => undefined });
+  const key = (id: ViewId): string | null => root.querySelector(`#view-tab-${id} .view-tab-key`)?.getAttribute("data-key") ?? null;
+  assert.equal(key("table"), "1");
+  assert.equal(key("clusters"), "0");
+  assert.equal(key("relationships"), "");
 });
 
 test("every tab is always on the bar; the research ones sit in the green lane and say so on hover", () => {

@@ -12,6 +12,7 @@ import { applyCombineDate, type CombineDateOp } from "./date-combine.js";
 import { computeAnomalies } from "./anomalies.js";
 import { formatNumber } from "./format.js";
 import { knnImputeDetailed } from "./knn.js";
+import { assignRaw, CLUSTER_METHOD_LABELS, type ClusterModel } from "./cluster.js";
 
 /** Cells the last KNN step wrote, by column, so the worker can highlight them. */
 let lastKnnFilled: Map<number, Uint8Array> | null = null;
@@ -101,6 +102,7 @@ export type TransformOp =
       at: number;
       formula: string;
     }
+  | ClusterOp
   | {
       /** Clamps numeric values at the given symmetric percentile (1 = p1/p99). */
       kind: "winsorize";
@@ -119,6 +121,54 @@ export type TransformOp =
       max: number | null;
       outside: "limit" | "blank";
     };
+
+/**
+ * Appends each row's cluster from a model fitted on the Clusters page. The model is stored, not
+ * re-fitted, so the column is exactly what the page showed and a script can rebuild it.
+ */
+export interface ClusterOp {
+  kind: "cluster";
+  /** The analysed number columns, in the model's order. */
+  columns: number[];
+  model: ClusterModel;
+  name: string;
+  values: "name" | "number";
+  /** Cluster names, by cluster number. */
+  names: string[];
+  /** Also add the distance to the cluster's centre under this name. */
+  distanceName?: string;
+  /** Mixture only: also add the probability of the assigned cluster. */
+  confidenceName?: string;
+}
+
+/** The names the cluster step's new columns get, after the names already taken. */
+export function clusterOutputNames(op: ClusterOp, taken: readonly string[]): { label: string; distance?: string; confidence?: string } {
+  const used = [...taken];
+  const take = (base: string): string => {
+    const name = freeColumnName(base, used);
+    used.push(name);
+    return name;
+  };
+  const label = take(op.name.trim() || "cluster");
+  const distance = op.distanceName !== undefined && op.distanceName.trim() !== "" ? take(op.distanceName) : undefined;
+  const confidence = op.confidenceName !== undefined && op.confidenceName.trim() !== "" && op.model.method === "gmm" ? take(op.confidenceName) : undefined;
+  return { label, distance, confidence };
+}
+
+function clusterColumns(columns: readonly ColumnData[], op: ClusterOp): ColumnData[] {
+  const raw = op.columns.map((index) => columns[index]?.numbers());
+  if (raw.length === 0 || raw.some((values) => values === undefined)) return columns.slice();
+  const rowCount = columns[0]?.raw.length ?? 0;
+  const result = assignRaw(op.model, raw as Float64Array[], rowCount);
+  const names = clusterOutputNames(op, columns.map((column) => column.name));
+  const label = (cluster: number): string =>
+    cluster < 0 ? "" : op.values === "number" ? String(cluster + 1) : (op.names[cluster] ?? `Cluster ${cluster + 1}`);
+  const number = (value: number): string => (Number.isFinite(value) ? value.toFixed(3) : "");
+  const out = [...columns, ColumnData.create(names.label, Array.from(result.labels, label))];
+  if (names.distance !== undefined) out.push(ColumnData.create(names.distance, Array.from(result.distance, number)));
+  if (names.confidence !== undefined && result.confidence !== null) out.push(ColumnData.create(names.confidence, Array.from(result.confidence, number)));
+  return out;
+}
 
 export interface ColumnSchema {
   name: string;
@@ -212,6 +262,9 @@ export function applyTransformOps(
         break;
       case "derive":
         current = deriveColumn(current, op);
+        break;
+      case "cluster":
+        current = clusterColumns(current, op);
         break;
       case "winsorize":
         current = winsorizeColumn(current, op);
@@ -1045,6 +1098,8 @@ export function describeTransformOp(op: TransformOp, headers: readonly string[])
       return `Flag unusual cells in ${quoted(nameAt(op.column))} (Yes/No column)`;
     case "derive":
       return `Added ${quoted(op.name)} = ${op.formula}`;
+    case "cluster":
+      return `Added ${quoted(op.name)}: ${CLUSTER_METHOD_LABELS[op.model.method]}, ${op.model.k} cluster${op.model.k === 1 ? "" : "s"} from ${op.columns.map((index) => quoted(nameAt(index))).join(", ")}`;
     case "winsorize":
       return `Winsorise ${quoted(nameAt(op.column))} at the ${op.percent}% / ${
         100 - op.percent
@@ -1120,6 +1175,8 @@ export function describeTransformOpDetail(op: TransformOp, headers: readonly str
       return `flagAnomalies(column=${nameAt(op.column)})`;
     case "derive":
       return `derive(name=${JSON.stringify(op.name)}, at=${op.at}, formula=${JSON.stringify(op.formula)})`;
+    case "cluster":
+      return `cluster(columns=[${op.columns.map(nameAt).join(", ")}], method=${op.model.method}, k=${op.model.k}${op.model.eps === undefined ? "" : `, eps=${op.model.eps.toFixed(3)}`}, values=${op.values})`;
     case "winsorize":
       return `winsorize(column=${nameAt(op.column)}, percent=${op.percent})`;
     case "clip":
@@ -1225,6 +1282,15 @@ export function schemaAfter(schema: readonly ColumnSchema[], op: TransformOp): C
         type,
       });
       return next;
+    }
+    case "cluster": {
+      const names = clusterOutputNames(op, schema.map((entry) => entry.name));
+      return [
+        ...schema,
+        { name: names.label, numeric: op.values === "number" },
+        ...(names.distance === undefined ? [] : [{ name: names.distance, numeric: true }]),
+        ...(names.confidence === undefined ? [] : [{ name: names.confidence, numeric: true }]),
+      ];
     }
     case "winsorize":
     case "clip":

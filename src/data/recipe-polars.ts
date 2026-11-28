@@ -9,9 +9,11 @@ import {
 import {
   schemaAfter,
   freeColumnName,
+  clusterOutputNames,
   describeTransformOp,
   type TransformOp,
 } from "./transform-ops.js";
+import { clusterScriptLines } from "./recipe-cluster.js";
 import {
   joinScript,
   missingTokenSetup,
@@ -1084,6 +1086,10 @@ function polarsTransformLines(
         entries.push({ label: `derive: ${name}`, status: "supported" });
         break;
       }
+      case "cluster":
+        lines.push(...clusterScriptLines(op, names, clusterOutputNames(op, names), "polars"));
+        entries.push({ label: `cluster: ${op.name}`, status: "supported" });
+        break;
       case "flagAnomalies":
         lines.push(
           `# outlier flags for ${names[op.column]} depend on fences computed from the data (robust median/MAD or quantiles); recompute before exporting`,

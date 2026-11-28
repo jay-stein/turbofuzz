@@ -19,6 +19,7 @@ import { coMissingness } from "../data/comissingness.js";
 import { computeDependencies } from "../data/dependencies.js";
 import { computeGroupAnomalies } from "../data/group-anomalies.js";
 import { computeOutlierAnalysis } from "../data/outliers.js";
+import { computeClusterAnalysis } from "../data/cluster.js";
 import { computeRelationships } from "../data/relationships.js";
 import { computeColumnNetwork } from "../data/column-network.js";
 import { embeddedShapes, textProfile } from "../data/text-profile.js";
@@ -110,7 +111,7 @@ import {
   type IngestProgress,
   type IngestResult,
 } from "./ingest.js";
-import type { CleanColumnsRequest, ClearExcludedRowsRequest, ColumnDetail, ColumnMeta, FileImportMeta, DropRowsRequest, FinalizeStatsRequest, CompareLoadRequest, CompareRunRequest, CompareRowsRequest, CompareDiffsRequest, CompareFindRequest, CompareSetupRequest, CompareSideInfo, GetRowsRequest, GetRowIdsRequest, FindRowRequest, CountOutsideRequest, LimitBinsRequest, GetOrderRequest, PreviewFormulaRequest, RowLimit, GetStatsRequest, GetChartBinsRequest, GetRelLineRequest, GetGroupedBinsRequest, GetMissingnessRequest, GetChartSeriesRequest, GetBoxStatsRequest, GetSliceBreakdownRequest, GetCrosstabRequest, GetCorrelationRequest, GetAggregateRequest, GetPivotRequest, GetCoMissingnessRequest, GetGroupAnomaliesRequest, GetOutlierAnalysisRequest, GetDependenciesRequest, GetRelationshipsRequest, GetTimeSeriesRequest, GetColumnNetworkRequest, GetTextProfileRequest, GetColumnSampleRequest, GetDateAuditRequest, GetValueSuggestionsRequest, ScanSensitiveRequest, GetRowsAffectedRequest, GetExceptionsRequest, QualityReportXlsxRequest, GetDistributionChangesRequest, GetSimilarClustersRequest, GetGridCountsRequest, GetAnimationRequest, GetErrorBarsRequest, GetRegionValuesRequest, SuggestRegionJoinRequest, LoadRequest, PreviewCleanRequest, KnnEvaluateRequest, KnnPlanRequest, PreviewSample, PreviewTransformRequest, RenameHeadersRequest, ResolveNullsAllRequest, SetFilterRequest, SetFiltersRequest, SetNullPolicyRequest, SetNumberLocaleRequest, SetTypeRequest, CheckKeyDuplicatesRequest, CheckPairRequest, EvaluateRulesRequest, SortRequest, SpecialKind, TransformRequest, TransformPreviewNote, WorkerRequest, WorkerResponse } from "./protocol.js";
+import type { CleanColumnsRequest, ClearExcludedRowsRequest, ColumnDetail, ColumnMeta, FileImportMeta, DropRowsRequest, FinalizeStatsRequest, CompareLoadRequest, CompareRunRequest, CompareRowsRequest, CompareDiffsRequest, CompareFindRequest, CompareSetupRequest, CompareSideInfo, GetRowsRequest, GetRowIdsRequest, FindRowRequest, CountOutsideRequest, LimitBinsRequest, GetOrderRequest, PreviewFormulaRequest, RowLimit, GetStatsRequest, GetChartBinsRequest, GetRelLineRequest, GetGroupedBinsRequest, GetMissingnessRequest, GetChartSeriesRequest, GetBoxStatsRequest, GetSliceBreakdownRequest, GetCrosstabRequest, GetCorrelationRequest, GetAggregateRequest, GetPivotRequest, GetCoMissingnessRequest, GetGroupAnomaliesRequest, GetOutlierAnalysisRequest, GetClusterAnalysisRequest, GetDependenciesRequest, GetRelationshipsRequest, GetTimeSeriesRequest, GetColumnNetworkRequest, GetTextProfileRequest, GetColumnSampleRequest, GetDateAuditRequest, GetValueSuggestionsRequest, ScanSensitiveRequest, GetRowsAffectedRequest, GetExceptionsRequest, QualityReportXlsxRequest, GetDistributionChangesRequest, GetSimilarClustersRequest, GetGridCountsRequest, GetAnimationRequest, GetErrorBarsRequest, GetRegionValuesRequest, SuggestRegionJoinRequest, LoadRequest, PreviewCleanRequest, KnnEvaluateRequest, KnnPlanRequest, PreviewSample, PreviewTransformRequest, RenameHeadersRequest, ResolveNullsAllRequest, SetFilterRequest, SetFiltersRequest, SetNullPolicyRequest, SetNumberLocaleRequest, SetTypeRequest, CheckKeyDuplicatesRequest, CheckPairRequest, EvaluateRulesRequest, SortRequest, SpecialKind, TransformRequest, TransformPreviewNote, WorkerRequest, WorkerResponse } from "./protocol.js";
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
@@ -516,6 +517,9 @@ async function handle(message: WorkerRequest): Promise<void> {
       break;
     case "getOutlierAnalysis":
       handleGetOutlierAnalysis(message);
+      break;
+    case "getClusterAnalysis":
+      handleGetClusterAnalysis(message);
       break;
     case "getDependencies":
       handleGetDependencies(message);
@@ -2340,6 +2344,43 @@ function handleGetOutlierAnalysis(message: GetOutlierAnalysisRequest): void {
       result.visualY.buffer,
       result.visualFlagged.buffer,
     ],
+  );
+}
+
+/** Clusters page: the model is fitted on the current rows and every row of the table is assigned. */
+function handleGetClusterAnalysis(message: GetClusterAnalysisRequest): void {
+  const { dataset } = state();
+  const started = performance.now();
+  let ids = sortedIds;
+  if (message.respectFilters === false) {
+    const all = new BitSet(dataset.rowCount);
+    all.setAll();
+    ids = withoutExcluded(all).toIndices();
+  }
+  const read = (column: number): Float64Array => dataset.columns[column]?.numbers() ?? new Float64Array(dataset.rowCount).fill(NaN);
+  const result = computeClusterAnalysis(message.columns.map(read), message.profileColumns.map(read), ids, dataset.rowCount, {
+    method: message.method,
+    k: message.k,
+    eps: message.eps ?? 1,
+    minPts: message.minPts,
+    seed: message.seed,
+    scaling: message.scaling,
+    autoLog: message.autoLog,
+    epsOverride: message.eps,
+    withKCurve: message.withKCurve,
+    withCompare: message.withCompare,
+  });
+  post(
+    {
+      ...result,
+      type: "clusterAnalysis",
+      requestId: message.requestId,
+      columns: message.columns,
+      profileColumns: message.profileColumns,
+      totalRows: dataset.rowCount,
+      ms: performance.now() - started,
+    },
+    [result.visualRows.buffer, result.visualX.buffer, result.visualY.buffer, result.visualLabels.buffer, result.visualDistance.buffer, result.visualValues.buffer, ...(result.visualConfidence === null ? [] : [result.visualConfidence.buffer])],
   );
 }
 

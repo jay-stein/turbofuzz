@@ -5,6 +5,7 @@ import type { SeriesShape } from "../data/timeseries/shape.js";
 import type { LengthFence, ValueFence } from "../data/anomalies.js";
 import type { ChartExclusion } from "../data/chart-exclusions.js";
 import type { ForestCheck } from "../data/outliers.js";
+import type { ClusterAnalysis, ClusterMethod, ClusterScaling } from "../data/cluster.js";
 import type { ViewDef } from "../data/aggregate.js";
 import type { PivotDef, PivotResult } from "../data/pivot.js";
 import type { PairOperator } from "../data/pair-checks.js";
@@ -906,6 +907,38 @@ export interface OutlierAnalysisMessage {
   ms: number;
 }
 
+/** Clusters page: fit, assign every row, and describe the clusters. */
+export type GetClusterAnalysisRequest = {
+  type: "getClusterAnalysis";
+  requestId: number;
+  /** Number columns to group on; two or more. */
+  columns: number[];
+  /** Columns profiled on the cards and the heatmap (the grouped ones first). */
+  profileColumns: number[];
+  method: ClusterMethod;
+  k: number;
+  /** DBSCAN neighbourhood; null starts from the suggested one. */
+  eps: number | null;
+  minPts: number;
+  seed: number;
+  scaling: ClusterScaling;
+  autoLog: boolean;
+  /** Also score k = 2..8 and compare the three methods (slower; the page asks once per column set). */
+  withKCurve: boolean;
+  withCompare: boolean;
+  /** Fit on the current filtered rows (default true); every row of the table is still assigned. */
+  respectFilters?: boolean;
+};
+
+export interface ClusterAnalysisMessage extends ClusterAnalysis {
+  type: "clusterAnalysis";
+  requestId: number;
+  columns: number[];
+  profileColumns: number[];
+  totalRows: number;
+  ms: number;
+}
+
 export type GetDependenciesRequest = {
   type: "getDependencies";
   requestId: number;
@@ -1746,6 +1779,7 @@ export type WorkerRequest =
   | GetCoMissingnessRequest
   | GetGroupAnomaliesRequest
   | GetOutlierAnalysisRequest
+  | GetClusterAnalysisRequest
   | GetDependenciesRequest
   | GetRelationshipsRequest
   | GetTimeSeriesRequest
@@ -2045,6 +2079,7 @@ export type WorkerResponse =
   | CoMissingnessMessage
   | GroupAnomaliesMessage
   | OutlierAnalysisMessage
+  | ClusterAnalysisMessage
   | DependenciesMessage
   | RelationshipsMessage
   | TimeSeriesMessage

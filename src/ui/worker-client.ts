@@ -63,6 +63,8 @@ import type {
   ChartGroupsMessage,
   GroupAnomaliesMessage,
   OutlierAnalysisMessage,
+  ClusterAnalysisMessage,
+  GetClusterAnalysisRequest,
   OutlierMethod,
   OutlierMode,
   GroupedBinsMessage,
@@ -504,6 +506,10 @@ export class SearchWorkerClient {
     return this.request<OutlierAnalysisMessage>({ type: "getOutlierAnalysis", ...input }).finally(() =>
       this.streams.delete(requestId),
     );
+  }
+
+  getClusterAnalysis(input: Omit<GetClusterAnalysisRequest, "type" | "requestId">): Promise<ClusterAnalysisMessage> {
+    return this.request<ClusterAnalysisMessage>({ type: "getClusterAnalysis", ...input });
   }
 
   getDependencies(respectFilters = true): Promise<DependenciesMessage> {

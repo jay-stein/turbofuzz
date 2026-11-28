@@ -8,6 +8,7 @@ export type ViewId =
   | "views"
   | "outliers"
   | "relationships"
+  | "clusters"
   | "chart"
   | "timeseries"
   | "map";
@@ -16,7 +17,7 @@ export type ViewId =
 const EVERYDAY_VIEWS: readonly ViewId[] = ["table", "overview", "clean", "quality", "views", "chart"];
 
 /** The deeper research tools, always on the tab bar, set apart after a thin green divider. */
-export const RESEARCH_VIEWS: readonly ViewId[] = ["timeseries", "map", "outliers", "relationships"];
+export const RESEARCH_VIEWS: readonly ViewId[] = ["timeseries", "map", "outliers", "clusters", "relationships"];
 
 export const VIEW_ORDER: readonly ViewId[] = [...EVERYDAY_VIEWS, ...RESEARCH_VIEWS];
 
@@ -56,6 +57,10 @@ const LABELS: Record<ViewId, { label: string; title: string }> = {
     label: "Outliers",
     title: "Anomaly landscape, method agreement and the rows that stand out",
   },
+  clusters: {
+    label: "Clusters",
+    title: "Group rows that look alike, see what sets each group apart, and add the group to the table",
+  },
   relationships: {
     label: "Relationships",
     title: "How columns — including text — move together: correlations, associations and dependencies",
@@ -71,6 +76,7 @@ const ICONS: Record<ViewId, string> = {
   views: '<path d="M4 7h13l-3-3"/><path d="M20 17H7l3 3"/>',
   outliers: '<circle cx="6" cy="16" r="1.4"/><circle cx="10" cy="13.5" r="1.4"/><circle cx="13" cy="17.5" r="1.4"/><circle cx="8.5" cy="18.5" r="1.4"/><circle cx="18" cy="6" r="2.2"/>',
   relationships: '<circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.3 8.6l2.5 7M15.7 8.6l-2.5 7M8.5 7h7"/>',
+  clusters: '<circle cx="7" cy="8" r="1.6"/><circle cx="10" cy="5.5" r="1.6"/><circle cx="5.5" cy="12" r="1.6"/><circle cx="16" cy="15" r="1.6"/><circle cx="19" cy="18.5" r="1.6"/><circle cx="14.5" cy="19" r="1.6"/><circle cx="18" cy="6" r="1.6"/>',
   chart: '<path d="M5 20v-7M12 20V5M19 20V10"/>',
   timeseries: '<path d="M3 16l5-6 4 3 5-8 4 4"/><path d="M3 21h18"/>',
   map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
@@ -112,7 +118,8 @@ export class ViewTabs {
           // The four deeper tools say so on hover, alongside the lane's own "Research tools" label.
           title: RESEARCH_VIEWS.includes(id) ? `Research · ${LABELS[id].title}` : LABELS[id].title,
         },
-        [el("span", { class: "view-tab-key", "data-key": String((VIEW_ORDER.indexOf(id) + 1) % 10) }), svgIcon(ICONS[id], "view-tab-icon"), el("span", { class: "view-tab-label" }, [LABELS[id].label])],
+        // Keys 1–9 then 0 reach the first ten tabs; any after them have no key.
+        [el("span", { class: "view-tab-key", "data-key": VIEW_ORDER.indexOf(id) < 10 ? String((VIEW_ORDER.indexOf(id) + 1) % 10) : "" }), svgIcon(ICONS[id], "view-tab-icon"), el("span", { class: "view-tab-label" }, [LABELS[id].label])],
       ) as HTMLButtonElement;
       button.addEventListener("click", () => this.select(id));
       this.buttons.set(id, button);
