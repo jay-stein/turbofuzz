@@ -13,6 +13,7 @@ import { barKindFor, COMMON_KINDS, fitChartKind, kindIcon, MORE_GROUPS, previewF
 import { profile, recommend, type RecRole } from "./chart-recommender.js";
 import { CHART_KIND_LABELS, sourceOption, suggestCharts, toRecColumn, type ChartCardKind } from "./chart-utils.js";
 import { el } from "./dom.js";
+import { fieldSketch } from "./chart-field-sketch.js";
 import { fuzzyRank } from "../search/fuzzy-match.js";
 
 export interface ChartAddSource {
@@ -320,6 +321,8 @@ export class ChartAddPanel {
             el("span", { class: "chart-add-field-meta" }, [ROLE_WORD[entry.p.role]]),
           ],
         );
+        const sketch = fieldSketch(entry.meta, entry.p.role);
+        if (sketch !== null) button.append(sketch);
         button.addEventListener("click", () => this.toggleField(entry.index));
         list.append(button);
       }

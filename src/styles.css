@@ -12999,6 +12999,39 @@ body:has(.th-filter-popover) .hint-callout {
   color: var(--text-dim);
 }
 
+/* A field's own shape, from its profile: histogram, timeline or its biggest values. */
+.chart-add-sketch {
+  flex: none;
+  color: var(--text-dim);
+  opacity: 0.75;
+}
+.chart-add-field:hover .chart-add-sketch,
+.chart-add-field[aria-pressed="true"] .chart-add-sketch {
+  color: var(--accent);
+  opacity: 1;
+}
+.chart-add-sketch .sketch-bar,
+.chart-add-sketch .sketch-fill { fill: currentColor; }
+.chart-add-sketch .sketch-fill { opacity: 0.3; }
+.chart-add-sketch .sketch-line { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
+.chart-add-sketch .sketch-bar { transform-box: fill-box; transform-origin: 50% 100%; }
+
+/* On hover the bars do one small wave, left to right. */
+@keyframes chart-add-sketch-hop {
+  0%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(1.28); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chart-add-field:hover .sketch-bar { animation: chart-add-sketch-hop 360ms ease-out 1; }
+  .chart-add-field:hover .sketch-bar:nth-child(2) { animation-delay: 35ms; }
+  .chart-add-field:hover .sketch-bar:nth-child(3) { animation-delay: 70ms; }
+  .chart-add-field:hover .sketch-bar:nth-child(4) { animation-delay: 105ms; }
+  .chart-add-field:hover .sketch-bar:nth-child(5) { animation-delay: 140ms; }
+  .chart-add-field:hover .sketch-bar:nth-child(6) { animation-delay: 175ms; }
+  .chart-add-field:hover .sketch-bar:nth-child(7) { animation-delay: 210ms; }
+  .chart-add-field:hover .sketch-bar:nth-child(8) { animation-delay: 245ms; }
+}
+
 .chart-add-role {
   display: inline-grid;
   place-items: center;
