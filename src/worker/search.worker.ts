@@ -4050,6 +4050,25 @@ function transformPreviewNotes(
         });
         break;
       }
+      case "flagOutliers": {
+        // The flag is the first column the step adds.
+        const flag = after.columns[running.columnCount];
+        if (flag === undefined) {
+          notes.push({ op: index, text: "Could not score the rows: pick at least two number columns with data" });
+          break;
+        }
+        let flagged = 0;
+        let empty = 0;
+        for (const value of flag.raw) {
+          if (value === "") empty++;
+          else if (value === "true" || value === "1") flagged++;
+        }
+        notes.push({
+          op: index,
+          text: `Flags ${flagged.toLocaleString()} of ${after.rowCount.toLocaleString()} rows${empty > 0 ? `; ${empty.toLocaleString()} left empty (a missing value, or past the method's row limit)` : ""}`,
+        });
+        break;
+      }
       case "melt": {
         const added = after.rowCount - running.rowCount;
         notes.push({

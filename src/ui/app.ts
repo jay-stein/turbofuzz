@@ -5090,6 +5090,11 @@ export class App {
       onFlagAnomalies: (column) => this.flagAnomaliesColumn(column, false),
       onOpenClean: (column) => this.openClean(column, "values"),
       onRemoveRows: (rows) => this.removeRowsById(rows),
+      previewStep: (op) => this.client.previewTransform([...this.transformOps, op], 8),
+      addStep: (op) => {
+        this.pendingFlashName = op.name;
+        void this.applyTransform([...this.transformOps, op], `Added outlier column “${op.name}” (in the Recipe)`);
+      },
     };
   }
 

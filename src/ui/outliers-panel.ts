@@ -20,12 +20,10 @@ import type {
   SimilarClustersMessage,
 } from "../worker/protocol.js";
 import { fetchRowPeek, renderRowPeek, type RowPeek, type RowPeekSource } from "./outliers-row-peek.js";
-import {
-  formatChartNumber,
-  formatCount,
-  isIdLikeColumn,
-  isNumericType,
-} from "./chart-utils.js";
+import { isIdLikeColumn, isNumericType } from "./chart-utils.js";
+import { openOutlierAddDialog } from "./outliers-add.js";
+import type { FlagOutliersOp } from "../data/transform-ops.js";
+import type { TransformPreviewMessage } from "../worker/protocol.js";
 import {
   createForceLayout,
   reheat,
@@ -81,6 +79,10 @@ export interface OutliersPanelOptions {
   onRemoveRows?(rows: number[]): Promise<boolean>;
   /** Reads a flagged row with its neighbours as the Table orders them. */
   rowPeek?: RowPeekSource;
+  /** The table after an "Add outlier info" step, a few rows of it. */
+  previewStep?(op: FlagOutliersOp): Promise<TransformPreviewMessage>;
+  /** Adds the step to the Recipe. */
+  addStep?(op: FlagOutliersOp): void;
 }
 
 type ReviewState = "kept" | "removed" | "fixed";
@@ -367,7 +369,35 @@ export class OutliersPanel {
       page === "outliers"
         ? pageHead("Outliers", "Rows that look unlike the rest. Check each one before you change anything.")
         : pageHead("Relationships", "How the columns move together: which ones repeat, predict or depend on another.");
-    this.root.append(head, this.contentEl);
+    if (page === "outliers" && options.addStep !== undefined) {
+      this.addButton.addEventListener("click", () => this.openAdd());
+      this.root.append(el("div", { class: "outliers-head" }, [head, this.addButton]), this.contentEl);
+    } else this.root.append(head, this.contentEl);
+  }
+
+  private readonly addButton = el("button", { class: "primary outliers-add", type: "button" }, ["＋ Add outlier info to table"]) as HTMLButtonElement;
+
+  /** The big header button: on for a multivariate method with two or more columns. */
+  private syncAddButton(): void {
+    const ready = (this.method === "isolationForest" || this.method === "pca" || this.method === "lof") && this.selectedFeatures.size >= 2;
+    this.addButton.disabled = !ready;
+    this.addButton.title = ready ? "Add whether each row is an outlier as a new column" : "Pick a map method (Isolation Forest, PCA or LOF) and at least two number columns";
+  }
+
+  private openAdd(): void {
+    const method = this.method;
+    const { previewStep, addStep } = this.options;
+    if ((method !== "isolationForest" && method !== "pca" && method !== "lof") || previewStep === undefined || addStep === undefined) return;
+    openOutlierAddDialog({
+      method,
+      columns: [...this.selectedFeatures].sort((a, b) => a - b),
+      contamination: this.contamination,
+      trees: this.forestTrees,
+      rowCount: this.rowCount,
+      filtered: this.respectFilters && this.visibleRowCount < this.rowCount,
+      preview: (op) => previewStep(op),
+      add: (op) => addStep(op),
+    });
   }
 
   setData(
@@ -766,6 +796,7 @@ export class OutliersPanel {
   }
 
   private render(): void {
+    this.syncAddButton();
     clear(this.contentEl);
     if (this.stats === null) {
       this.contentEl.append(

@@ -13,6 +13,7 @@ import { computeAnomalies } from "./anomalies.js";
 import { formatNumber } from "./format.js";
 import { knnImputeDetailed } from "./knn.js";
 import { assignRaw, CLUSTER_METHOD_LABELS, type ClusterModel } from "./cluster.js";
+import { computeOutlierAnalysis, type OutlierMethod } from "./outliers.js";
 
 /** Cells the last KNN step wrote, by column, so the worker can highlight them. */
 let lastKnnFilled: Map<number, Uint8Array> | null = null;
@@ -103,6 +104,7 @@ export type TransformOp =
       formula: string;
     }
   | ClusterOp
+  | FlagOutliersOp
   | {
       /** Clamps numeric values at the given symmetric percentile (1 = p1/p99). */
       kind: "winsorize";
@@ -167,6 +169,121 @@ function clusterColumns(columns: readonly ColumnData[], op: ClusterOp): ColumnDa
   const out = [...columns, ColumnData.create(names.label, Array.from(result.labels, label))];
   if (names.distance !== undefined) out.push(ColumnData.create(names.distance, Array.from(result.distance, number)));
   if (names.confidence !== undefined && result.confidence !== null) out.push(ColumnData.create(names.confidence, Array.from(result.confidence, number)));
+  return out;
+}
+
+export const OUTLIER_METHOD_NAMES: Record<OutlierMethod, string> = { isolationForest: "Isolation Forest", pca: "PCA reconstruction", lof: "LOF" };
+
+/**
+ * Appends whether each row is a multivariate outlier, scored by the Outliers page's method over
+ * every row of the table (seeded, so the same table gives the same flags). Rows with a missing
+ * value, or past the method's row cap on a very large table, get an empty cell.
+ */
+export interface FlagOutliersOp {
+  kind: "flagOutliers";
+  method: OutlierMethod;
+  columns: number[];
+  /** Share of scored rows flagged (0.01 = the top 1%). */
+  contamination: number;
+  trees?: number;
+  seed: number;
+  name: string;
+  values: "bool" | "number";
+  scoreName?: string;
+  /** How many of the three methods flag the row, as "2 of 3". */
+  methodsName?: string;
+  /** The analysed column furthest from typical, for flagged rows. */
+  reasonName?: string;
+}
+
+/** The names the outlier step's new columns get, after the names already taken. */
+export function outlierOutputNames(op: FlagOutliersOp, taken: readonly string[]): { label: string; score?: string; methods?: string; reason?: string } {
+  const used = [...taken];
+  const take = (base: string | undefined): string | undefined => {
+    if (base === undefined || base.trim() === "") return undefined;
+    const name = freeColumnName(base, used);
+    used.push(name);
+    return name;
+  };
+  return { label: take(op.name.trim() || "is_outlier") ?? "is_outlier", score: take(op.scoreName), methods: take(op.methodsName), reason: take(op.reasonName) };
+}
+
+/** Flags per row (1 flagged, 0 not, -1 not scored) and scores, for one method over every row. */
+function outlierFlags(columns: readonly ColumnData[], op: FlagOutliersOp, method: OutlierMethod): { flags: Int8Array; scores: Float64Array } | null {
+  const rowCount = columns[0]?.raw.length ?? 0;
+  const flags = new Int8Array(rowCount).fill(-1);
+  const scores = new Float64Array(rowCount).fill(NaN);
+  try {
+    const result = computeOutlierAnalysis(columns, Uint32Array.from({ length: rowCount }, (_, i) => i), {
+      method,
+      columns: op.columns,
+      contamination: op.contamination,
+      mode: "quick",
+      seed: op.seed,
+      ...(method === "isolationForest" && op.trees !== undefined ? { trees: op.trees } : {}),
+    });
+    for (let i = 0; i < result.rowIndices.length; i++) {
+      const row = result.rowIndices[i];
+      scores[row] = result.scores[i];
+      flags[row] = result.scores[i] >= result.threshold ? 1 : 0;
+    }
+  } catch {
+    return null;
+  }
+  return { flags, scores };
+}
+
+function flagOutliersColumns(columns: readonly ColumnData[], op: FlagOutliersOp): ColumnData[] {
+  const main = outlierFlags(columns, op, op.method);
+  if (main === null) return columns.slice();
+  const names = outlierOutputNames(op, columns.map((column) => column.name));
+  const yes = op.values === "number" ? "1" : "true";
+  const no = op.values === "number" ? "0" : "false";
+  const out = [...columns, ColumnData.create(names.label, Array.from(main.flags, (flag) => (flag < 0 ? "" : flag === 1 ? yes : no)))];
+  if (names.score !== undefined) out.push(ColumnData.create(names.score, Array.from(main.scores, (score) => (Number.isFinite(score) ? score.toFixed(4) : ""))));
+  if (names.methods !== undefined) {
+    const runs = (["isolationForest", "pca", "lof"] as const).map((method) => (method === op.method ? main : outlierFlags(columns, op, method)));
+    out.push(
+      ColumnData.create(
+        names.methods,
+        Array.from(main.flags, (_, row) => {
+          let scored = 0;
+          let flagged = 0;
+          for (const run of runs) {
+            if (run === null || run.flags[row] < 0) continue;
+            scored++;
+            if (run.flags[row] === 1) flagged++;
+          }
+          return scored === 0 ? "" : `${flagged} of ${scored}`;
+        }),
+      ),
+    );
+  }
+  if (names.reason !== undefined) {
+    // Robust z (median and MAD) of each analysed column; a flagged row's reason is its most extreme one.
+    const robust = op.columns.map((index) => {
+      const values = columns[index]?.numbers() ?? new Float64Array(0);
+      const finite = Array.from(values).filter(Number.isFinite).sort((a, b) => a - b);
+      const median = finite[Math.floor(finite.length / 2)] ?? 0;
+      const deviations = finite.map((v) => Math.abs(v - median)).sort((a, b) => a - b);
+      const mad = (deviations[Math.floor(deviations.length / 2)] ?? 0) * 1.4826 || 1;
+      return { name: columns[index]?.name ?? "", values, median, mad };
+    });
+    out.push(
+      ColumnData.create(
+        names.reason,
+        Array.from(main.flags, (flag, row) => {
+          if (flag !== 1) return "";
+          let best: { name: string; z: number } | null = null;
+          for (const column of robust) {
+            const z = (column.values[row] - column.median) / column.mad;
+            if (Number.isFinite(z) && (best === null || Math.abs(z) > Math.abs(best.z))) best = { name: column.name, z };
+          }
+          return best === null ? "" : `${best.name} ${best.z >= 0 ? "high" : "low"} (${best.z >= 0 ? "+" : ""}${best.z.toFixed(1)} robust z)`;
+        }),
+      ),
+    );
+  }
   return out;
 }
 
@@ -265,6 +382,9 @@ export function applyTransformOps(
         break;
       case "cluster":
         current = clusterColumns(current, op);
+        break;
+      case "flagOutliers":
+        current = flagOutliersColumns(current, op);
         break;
       case "winsorize":
         current = winsorizeColumn(current, op);
@@ -1100,6 +1220,8 @@ export function describeTransformOp(op: TransformOp, headers: readonly string[])
       return `Added ${quoted(op.name)} = ${op.formula}`;
     case "cluster":
       return `Added ${quoted(op.name)}: ${CLUSTER_METHOD_LABELS[op.model.method]}, ${op.model.k} cluster${op.model.k === 1 ? "" : "s"} from ${op.columns.map((index) => quoted(nameAt(index))).join(", ")}`;
+    case "flagOutliers":
+      return `Added ${quoted(op.name)}: ${OUTLIER_METHOD_NAMES[op.method]} flags the top ${+(op.contamination * 100).toFixed(2)}% of rows on ${op.columns.map((index) => quoted(nameAt(index))).join(", ")}`;
     case "winsorize":
       return `Winsorise ${quoted(nameAt(op.column))} at the ${op.percent}% / ${
         100 - op.percent
@@ -1177,6 +1299,8 @@ export function describeTransformOpDetail(op: TransformOp, headers: readonly str
       return `derive(name=${JSON.stringify(op.name)}, at=${op.at}, formula=${JSON.stringify(op.formula)})`;
     case "cluster":
       return `cluster(columns=[${op.columns.map(nameAt).join(", ")}], method=${op.model.method}, k=${op.model.k}${op.model.eps === undefined ? "" : `, eps=${op.model.eps.toFixed(3)}`}, values=${op.values})`;
+    case "flagOutliers":
+      return `flagOutliers(method=${op.method}, columns=[${op.columns.map(nameAt).join(", ")}], contamination=${op.contamination}${op.trees === undefined ? "" : `, trees=${op.trees}`}, seed=${op.seed}, values=${op.values})`;
     case "winsorize":
       return `winsorize(column=${nameAt(op.column)}, percent=${op.percent})`;
     case "clip":
@@ -1290,6 +1414,16 @@ export function schemaAfter(schema: readonly ColumnSchema[], op: TransformOp): C
         { name: names.label, numeric: op.values === "number" },
         ...(names.distance === undefined ? [] : [{ name: names.distance, numeric: true }]),
         ...(names.confidence === undefined ? [] : [{ name: names.confidence, numeric: true }]),
+      ];
+    }
+    case "flagOutliers": {
+      const names = outlierOutputNames(op, schema.map((entry) => entry.name));
+      return [
+        ...schema,
+        { name: names.label, numeric: op.values === "number" },
+        ...(names.score === undefined ? [] : [{ name: names.score, numeric: true }]),
+        ...(names.methods === undefined ? [] : [{ name: names.methods, numeric: false }]),
+        ...(names.reason === undefined ? [] : [{ name: names.reason, numeric: false }]),
       ];
     }
     case "winsorize":

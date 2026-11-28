@@ -1023,6 +1023,10 @@ function transformLines(
         lines.push(...clusterScriptLines(op, names, clusterOutputNames(op, names), "pandas"));
         entries.push({ label: `cluster: ${op.name}`, status: "supported" });
         break;
+      case "flagOutliers":
+        lines.push(`# outlier flags (${op.method}, top ${op.contamination * 100}%) on ${op.columns.map((index) => names[index]).join(", ")} come from the app's own seeded model; re-run the Outliers step, or use scikit-learn for similar (not identical) flags`);
+        entries.push({ label: `flagOutliers: ${op.name}`, status: "manual_step_required", note: "the scores come from the app's model; scikit-learn's IsolationForest / LocalOutlierFactor give similar, not identical, flags" });
+        break;
       case "flagAnomalies":
         lines.push(
           `# outlier flags for ${names[op.column]} depend on fences computed from the data (robust median/MAD or quantiles); recompute before exporting`,

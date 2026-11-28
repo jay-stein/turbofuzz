@@ -318,6 +318,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         "Below the column network are the Pearson heatmap, ranked Pearson/Spearman/Cramér's V/η² associations, functional-dependency links and an explain-a-column narrative. Click a matrix cell, text link, association or dependency edge for detail.",
         "The column network uses at most 6 text, 6 category and 8 numeric columns, and samples up to 20,000 rows for the analysis. Sampling and analysed-row counts are stated above the matrix.",
         "Show flagged rows turns the last analysis into a normal table filter; Clear outlier filter removes it. Missing values are excluded from the matrix and counted explicitly, never imputed silently.",
+        "Add outlier info to table (the big button by the heading) adds is_outlier, true/false or 1/0, scored with the map's method, columns and flag level over the whole table, and, if ticked, the score, how many of the three methods agree, and the column furthest from typical. It is a seeded Recipe step, so the same flags come back on reload; rows with a missing value get an empty cell.",
       ),
       note(
         "No network request is made: the analysis runs in the worker from the loaded data. Results are deterministic for the same rows, features, threshold and seed.",

@@ -86,7 +86,8 @@ function remapTransform(
     case "derive":
       return { ...op };
     // The stored model applies to the same columns on another file.
-    case "cluster": {
+    case "cluster":
+    case "flagOutliers": {
       const columns = op.columns.map(map);
       if (columns.includes(null)) return null;
       return { ...op, columns: columns as number[] };

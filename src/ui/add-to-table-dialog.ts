@@ -155,7 +155,7 @@ export function openAddToTableDialog(config: AddToTableConfig): void {
     table.append(body);
     tableWrap.replaceChildren(table);
     summary.replaceChildren(
-      el("span", { class: "addt-label addt-summary-title" }, ["Values that will be written"]),
+      ...(result.summary.length === 0 ? [] : [el("span", { class: "addt-label addt-summary-title" }, ["Values that will be written"])]),
       ...result.summary.map((item) => {
         const chip = el("span", { class: "addt-chip" }, [
           ...(item.swatch === undefined ? [] : [el("i", { class: "addt-swatch", style: `background:${item.swatch}` })]),
