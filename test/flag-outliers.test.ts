@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ColumnData } from "../src/data/column.js";
-import { applyTransformOps, describeTransformOp, schemaAfter, type FlagOutliersOp } from "../src/data/transform-ops.js";
+import { analysisOutputNames, applyTransformOps, describeTransformOp, schemaAfter, type FlagOutliersOp } from "../src/data/transform-ops.js";
 
 /** 300 ordinary rows and three that are far out on "amount"; row 10 has no amount. */
 function table(): ColumnData[] {
@@ -74,4 +74,10 @@ test("with fewer than two usable columns the step leaves the table as it was", (
   const columns = table();
   const out = applyTransformOps("t", columns, [op({ columns: [1] })]);
   assert.equal(out.columns.length, columns.length);
+});
+
+test("the columns Cluster and Outlier steps add are named, so the Clusters page can leave them out", () => {
+  const base = [{ name: "id", numeric: false }, { name: "amount", numeric: true }, { name: "qty", numeric: true }];
+  const names = analysisOutputNames(base, [op({ values: "both", scoreName: "outlier_score" }), { kind: "drop", column: 0 }]);
+  assert.deepEqual(names, ["is_outlier", "is_outlier_flag", "outlier_score"]);
 });

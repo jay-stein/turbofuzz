@@ -1149,6 +1149,21 @@ function quoted(name: string): string {
   return `“${name}”`;
 }
 
+/**
+ * Names of the columns that Cluster and Outlier steps appended. Clustering on them would be circular
+ * (a cluster column separates its own groups perfectly), so the Clusters page leaves them out.
+ */
+export function analysisOutputNames(base: readonly ColumnSchema[], ops: readonly TransformOp[]): string[] {
+  const out: string[] = [];
+  let schema = base.slice();
+  for (const op of ops) {
+    const next = schemaAfter(schema, op);
+    if (op.kind === "cluster" || op.kind === "flagOutliers") out.push(...next.slice(schema.length).map((column) => column.name));
+    schema = next;
+  }
+  return out;
+}
+
 export function describeTransformOp(op: TransformOp, headers: readonly string[]): string {
   const nameAt = (index: number): string => headers[index] ?? `#${index + 1}`;
   switch (op.kind) {

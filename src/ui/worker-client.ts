@@ -4,7 +4,7 @@ import { waitedMs } from "./wait-time.js";
 import type { GeoWorkerReply, GeoWorkerRequest } from "../worker/geo.worker.js";
 import type { IntervalKind } from "../data/error-bars.js";
 import type { QualityWorkbookInput } from "./quality-xlsx.js";
-import type { CountOutsideMessage, CountOutsideRequest, LimitBinsMessage, ErrorBarsMessage, ErrorBarsProgressMessage, OutlierProgressMessage, JoinSuggestionsMessage, RegionsLoadedMessage, RegionValuesMessage, RegionValuesRequestInput } from "../worker/protocol.js";
+import type { CountOutsideMessage, CountOutsideRequest, LimitBinsMessage, ErrorBarsMessage, ErrorBarsProgressMessage, OutlierProgressMessage, ClusterProgressMessage, JoinSuggestionsMessage, RegionsLoadedMessage, RegionValuesMessage, RegionValuesRequestInput } from "../worker/protocol.js";
 import type { TsConfig, TsMode } from "../data/timeseries/aggregate.js";
 import type { ModelKey } from "../data/timeseries/models.js";
 import type { HeaderLayout } from "../parse/header-detect.js";
@@ -508,8 +508,10 @@ export class SearchWorkerClient {
     );
   }
 
-  getClusterAnalysis(input: Omit<GetClusterAnalysisRequest, "type" | "requestId">): Promise<ClusterAnalysisMessage> {
-    return this.request<ClusterAnalysisMessage>({ type: "getClusterAnalysis", ...input });
+  getClusterAnalysis(input: Omit<GetClusterAnalysisRequest, "type" | "requestId">, onProgress?: (message: ClusterProgressMessage) => void): Promise<ClusterAnalysisMessage> {
+    const requestId = this.nextId;
+    if (onProgress !== undefined) this.streams.set(requestId, (message) => onProgress(message as ClusterProgressMessage));
+    return this.request<ClusterAnalysisMessage>({ type: "getClusterAnalysis", ...input }).finally(() => this.streams.delete(requestId));
   }
 
   getDependencies(respectFilters = true): Promise<DependenciesMessage> {
@@ -832,7 +834,7 @@ export class SearchWorkerClient {
   private streams = new Map<number, (message: WorkerResponse) => void>();
 
   private handle(message: WorkerResponse): void {
-    if (message.type === "sensitiveColumn" || message.type === "errorBarsProgress" || message.type === "outlierProgress") {
+    if (message.type === "sensitiveColumn" || message.type === "errorBarsProgress" || message.type === "outlierProgress" || message.type === "clusterProgress") {
       this.streams.get(message.requestId)?.(message);
       return;
     }

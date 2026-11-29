@@ -1,4 +1,5 @@
 import { assignRaw, computeClusterAnalysis, mulberry32, type ClusterMethod } from "../src/data/cluster.js";
+import { runClusterAnalysis } from "../src/data/cluster-run.js";
 import { count, measure, ms } from "./bench-utils.js";
 
 /**
@@ -62,6 +63,41 @@ for (const entry of CASES) {
   console.log(
     `${over ? "OVER" : "ok  "} clusters ${entry.method}${entry.first ? " first open" : ""} ${count(entry.rows)}×${entry.features} (${clusters} clusters)  p50 ${ms(timing.p50)} ms  p95 ${ms(timing.p95)} ms  budget ${count(entry.budget)} ms`,
   );
+}
+
+// First open with nothing chosen: the page picks the columns from 30 candidates (screen, near-copies,
+// sparse k-means weights, stability guard), picks k, then fits. The owner allows this page up to 10 s.
+{
+  const rows = 500_000;
+  const rng = mulberry32(11);
+  const gauss = (): number => Math.sqrt(-2 * Math.log(rng() || 1e-9)) * Math.cos(2 * Math.PI * rng());
+  const real = buildColumns(rows, 6);
+  const raw: Float64Array[] = [...real];
+  for (let j = 0; j < 6; j++) raw.push(real[j].map((v) => v * 1.1 + 2 + gauss() * 0.05));
+  for (let j = 0; j < 12; j++) raw.push(Float64Array.from({ length: rows }, () => gauss() * 3));
+  for (let j = 0; j < 2; j++) raw.push(Float64Array.from({ length: rows }, () => (rng() < 0.3 ? 1 : 0)));
+  for (let j = 0; j < 2; j++) raw.push(Float64Array.from({ length: rows }, () => (rng() < 0.97 ? 5 : gauss())));
+  for (let j = 0; j < 2; j++) raw.push(Float64Array.from({ length: rows }, () => (rng() < 0.6 ? NaN : gauss())));
+  const ids = Uint32Array.from({ length: rows }, (_, i) => i);
+  const columns = raw.map((_, j) => j);
+  let picked = "";
+  const budget = 10_000;
+  const timing = measure(
+    () => {
+      const result = runClusterAnalysis(
+        { columns, profileColumns: columns, method: "kmeans", k: 4, eps: null, minPts: 10, seed: 42, scaling: "z", autoLog: true, withKCurve: false, withCompare: false, auto: { columns: true, k: true, profileLimit: 12 } },
+        (j) => raw[j],
+        (j) => `c${j}`,
+        ids,
+        rows,
+      );
+      picked = `${result.columns.length} columns, k = ${result.autoK}`;
+    },
+    { iterations: 2, warmup: 1 },
+  );
+  const over = timing.p95 > budget;
+  if (over) failed = true;
+  console.log(`${over ? "OVER" : "ok  "} clusters auto first open ${count(rows)}×30 (${picked})  p50 ${ms(timing.p50)} ms  p95 ${ms(timing.p95)} ms  budget ${count(budget)} ms`);
 }
 
 // The Recipe step assigns every row of a large table from the stored model.

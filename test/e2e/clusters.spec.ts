@@ -5,10 +5,11 @@ function customers(): string {
   const lines = ["customer_id,spend,visits,days_since_order,region"];
   for (let i = 0; i < 900; i++) {
     const group = i % 3;
-    const wobble = ((i * 7919) % 101) / 100 - 0.5;
-    const spend = [6000, 1500, 400][group] * (1 + wobble * 0.3);
-    const visits = [40, 25, 4][group] + Math.round(wobble * 6);
-    const days = [10, 20, 220][group] + Math.round(wobble * 30);
+    // Each column wobbles on its own, as real columns do.
+    const wobble = (seed: number): number => ((i * seed) % 101) / 100 - 0.5;
+    const spend = [6000, 1500, 400][group] * (1 + wobble(7919) * 0.3);
+    const visits = [40, 25, 4][group] + Math.round(wobble(4253) * 6);
+    const days = [10, 20, 220][group] + Math.round(wobble(2671) * 30);
     lines.push(`C-${10000 + i},${spend.toFixed(2)},${visits},${days},${["North", "South", "East"][i % 3]}`);
   }
   return lines.join("\n");
@@ -26,11 +27,17 @@ test("Clusters: fit, pick k, read the profiles, pin a row, export, add the clust
   await expect(host.locator(".clu-feat")).toHaveCount(3);
   await expect(host.locator(".clu-feat", { hasText: "customer_id" })).toHaveCount(0);
 
-  // The separation bars score k = 2..8 and the best one is 3.
-  await expect(host.locator(".clu-kb-bar em")).toHaveCount(1, { timeout: 20_000 });
-  await host.locator(".clu-kbar", { hasText: "3" }).click();
-  await expect(host.locator(".clu-knum")).toHaveText("3");
+  // The page picks the columns and k = 3 (the best of 2..8) by itself, and says so.
+  await expect(host.locator(".clu-knum")).toHaveText("3", { timeout: 20_000 });
+  await expect(host.locator(".clu-band")).toContainText("Picked for you");
   await expect(host.locator(".clu-band")).toContainText("k = 3 separates the groups best");
+  await expect(host.locator(".clu-rail")).toContainText("Picked for you");
+  // Overriding k sticks until the analyst asks for the pick again.
+  await host.locator(".clu-kbar", { hasText: "5" }).click();
+  await expect(host.locator(".clu-knum")).toHaveText("5");
+  await expect(host.locator(".clu-band")).toContainText("Your pick: k = 5");
+  await host.locator(".clu-band").getByRole("button", { name: /pick for me/ }).click();
+  await expect(host.locator(".clu-knum")).toHaveText("3");
   await expect(host.locator(".clu-lg")).toHaveCount(3);
   await expect(host.locator(".clu-ccard")).toHaveCount(3);
   await expect(host.locator(".clu-heat tbody tr")).toHaveCount(3);

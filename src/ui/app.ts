@@ -82,6 +82,7 @@ import {
 } from "../data/recipe-file.js";
 import { suggestionLabel, type ColumnSuggestion } from "../data/suggestions.js";
 import {
+  analysisOutputNames,
   describeTransformOp,
   describeTransformOpDetail,
   schemaAfter,
@@ -5134,7 +5135,8 @@ export class App {
   /** Clusters page; its "Add cluster info" step replaces the cluster step it added last, or is appended. */
   private ensureClusters(): void {
     this.clusters ??= new ClustersPage(this.clustersHost, {
-      request: (input) => this.client.getClusterAnalysis(input),
+      request: (input, onProgress) => this.client.getClusterAnalysis(input, onProgress),
+      derivedColumns: () => analysisOutputNames(this.transformBaseSchema, this.transformOps),
       preview: (op, replace) => this.client.previewTransform([...(replace ? this.transformOps.slice(0, -1) : this.transformOps), op], 8),
       apply: (op, replace) => {
         const keep = replace && this.transformOps.at(-1)?.kind === "cluster" ? this.transformOps.slice(0, -1) : this.transformOps;

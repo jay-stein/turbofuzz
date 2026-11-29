@@ -81,7 +81,7 @@ function quantileSorted(sorted: ArrayLike<number>, q: number): number {
 }
 
 /** `count` distinct positions out of `n`, in increasing order (all of them when n <= count). */
-function samplePositions(n: number, count: number, rng: () => number): Int32Array {
+export function samplePositions(n: number, count: number, rng: () => number): Int32Array {
   if (n <= count) return Int32Array.from({ length: n }, (_, i) => i);
   const picked = new Int32Array(n);
   for (let i = 0; i < n; i++) picked[i] = i;
@@ -173,7 +173,7 @@ export function planScaling(raw: readonly Float64Array[], rows: Uint32Array, sca
 }
 
 /** Rows × columns of scaled values for the given rows (all of which must be complete). */
-function buildMatrix(raw: readonly Float64Array[], rows: Uint32Array, plan: { log: boolean[]; center: number[]; scale: number[] }): Float64Array {
+export function buildMatrix(raw: readonly Float64Array[], rows: Uint32Array, plan: { log: boolean[]; center: number[]; scale: number[] }): Float64Array {
   const d = raw.length;
   const X = new Float64Array(rows.length * d);
   for (let j = 0; j < d; j++) {
@@ -203,7 +203,7 @@ export function completeRows(raw: readonly Float64Array[], ids: ArrayLike<number
 
 // ---------- k-means ----------
 
-function kmeansOn(X: Float64Array, d: number, k: number, rng: () => number, rows: Int32Array, maxIter = 80): Float64Array {
+export function kmeansOn(X: Float64Array, d: number, k: number, rng: () => number, rows: Int32Array, maxIter = 80): Float64Array {
   const m = rows.length;
   const C = new Float64Array(k * d);
   if (m === 0) return C;
@@ -1002,6 +1002,31 @@ function labelsOn(model: ClusterModel, X: Float64Array, d: number, positions: In
   return assignScaled(model, sub, positions.length, d).labels;
 }
 
+/** The k-means silhouette at k = 2..8, on a sample of up to 8,000 rows scored on 800 of them. */
+export function kCurveOn(X: Float64Array, n: number, d: number, plan: { log: boolean[]; center: number[]; scale: number[] }, seed: number): { k: number; silhouette: number }[] {
+  const pool = Int32Array.from(samplePositions(n, 8_000, mulberry32(seed + 11)));
+  const probe = Int32Array.from(samplePositions(pool.length, SILHOUETTE_SAMPLE, mulberry32(seed + 13)), (p) => pool[p]);
+  const curve: { k: number; silhouette: number }[] = [];
+  for (let k = 2; k <= 8; k++) {
+    const C = kmeansOn(X, d, k, mulberry32(100 + k + seed), pool);
+    const m: ClusterModel = { method: "kmeans", log: plan.log, center: plan.center, scale: plan.scale, points: Array.from({ length: k }, (_, c) => Array.from(C.subarray(c * d, c * d + d))), pointLabels: Array.from({ length: k }, (_, c) => c), k };
+    const probeLabels = labelsOn(m, X, d, probe);
+    curve.push({ k, silhouette: silhouette(X, d, scatter(probeLabels, probe, n), probe) });
+  }
+  return curve;
+}
+
+/** A silhouette this close to the best counts as a tie: the silhouette leans to k = 2, and more groups say more. */
+export const K_TIE = 0.02;
+
+/** The k to use from a k-curve: the largest k within K_TIE of the best silhouette; null when none scored. */
+export function pickK(curve: readonly { k: number; silhouette: number }[]): number | null {
+  const scored = curve.filter((point) => Number.isFinite(point.silhouette));
+  if (scored.length === 0) return null;
+  const best = Math.max(...scored.map((point) => point.silhouette));
+  return Math.max(...scored.filter((point) => point.silhouette >= best - K_TIE).map((point) => point.k));
+}
+
 /** ARI of the main labels against fits on `rounds` resamples of 80% of `pool`. */
 function stabilityOf(X: Float64Array, n: number, d: number, plan: ScalingPlan, options: FitOptions, main: ArrayLike<number>, pool: Int32Array, rounds: number): number {
   let total = 0;
@@ -1073,18 +1098,7 @@ export function computeClusterAnalysis(
   const stabilityPool = options.method === "dbscan" ? dbscanPool : Int32Array.from(samplePositions(n, 10_000, mulberry32(options.seed + 9)));
   const stability = n >= 20 && model.k > 0 ? stabilityOf(X, n, d, plan, fit, labels, stabilityPool, 3) : NaN;
 
-  let kCurve: ClusterAnalysis["kCurve"] = null;
-  if (options.withKCurve && n >= 20) {
-    const pool = Int32Array.from(samplePositions(n, 8_000, mulberry32(options.seed + 11)));
-    const probe = Int32Array.from(samplePositions(pool.length, SILHOUETTE_SAMPLE, mulberry32(options.seed + 13)), (p) => pool[p]);
-    kCurve = [];
-    for (let k = 2; k <= 8; k++) {
-      const C = kmeansOn(X, d, k, mulberry32(100 + k + options.seed), pool);
-      const m: ClusterModel = { method: "kmeans", ...plan, points: Array.from({ length: k }, (_, c) => Array.from(C.subarray(c * d, c * d + d))), pointLabels: Array.from({ length: k }, (_, c) => c), k };
-      const probeLabels = labelsOn(m, X, d, probe);
-      kCurve.push({ k, silhouette: silhouette(X, d, scatter(probeLabels, probe, n), probe) });
-    }
-  }
+  const kCurve = options.withKCurve && n >= 20 ? kCurveOn(X, n, d, plan, options.seed) : null;
 
   let compare: MethodComparison[] | null = null;
   if (options.withCompare && n >= 20) {

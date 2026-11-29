@@ -13,10 +13,15 @@ import { openAddToTableDialog, type AddToTablePreview } from "./add-to-table-dia
 import { exportClusterHtml, exportClusterPng } from "./clusters-export.js";
 import { CLUSTER_METHOD_LABELS, type ClusterMethod, type ClusterScaling, type MethodComparison } from "../data/cluster.js";
 import type { ClusterOp } from "../data/transform-ops.js";
-import type { ClusterAnalysisMessage, ColumnMeta, GetClusterAnalysisRequest, TransformPreviewMessage } from "../worker/protocol.js";
+import type { ClusterAnalysisMessage, ClusterProgressMessage, ColumnMeta, GetClusterAnalysisRequest, TransformPreviewMessage } from "../worker/protocol.js";
+import type { ColumnSelection } from "../data/cluster-select.js";
+import { pickK } from "../data/cluster.js";
+import { ClusterClouds } from "./clusters-wait.js";
 
 export interface ClustersPageOptions {
-  request: (input: Omit<GetClusterAnalysisRequest, "type" | "requestId">) => Promise<ClusterAnalysisMessage>;
+  request: (input: Omit<GetClusterAnalysisRequest, "type" | "requestId">, onProgress?: (message: ClusterProgressMessage) => void) => Promise<ClusterAnalysisMessage>;
+  /** Columns that Cluster and Outlier steps added: never offered to group on (that would be circular). */
+  derivedColumns?: () => readonly string[];
   /** The table after the step, a few rows of it; `replace` when it replaces the cluster step added last. */
   preview: (op: ClusterOp, replace: boolean) => Promise<TransformPreviewMessage>;
   apply: (op: ClusterOp, replace: boolean) => void;
@@ -90,6 +95,12 @@ export class ClustersPage {
   private autoLog = true;
   private method: ClusterMethod = "kmeans";
   private k = 4;
+  /** Until the analyst ticks a column or picks k, the page picks them (and says so). */
+  private autoColumns = true;
+  private autoK = true;
+  /** The last column pick, for the candidates it was made on. */
+  private selection: { key: string; info: ColumnSelection } | null = null;
+  private readonly clouds = new ClusterClouds();
   private eps: number | null = null;
   private seed = 42;
   private result: ClusterAnalysisMessage | null = null;
@@ -139,7 +150,7 @@ export class ClustersPage {
       this.headActions,
     ]);
     this.headActions.append(reseed, this.addButton);
-    const stage = el("main", { class: "clu-card clu-stage" }, [this.band, this.toolbar, this.status, this.plot.element, this.legend, this.caption]);
+    const stage = el("main", { class: "clu-card clu-stage" }, [this.band, this.toolbar, this.status, this.plot.element, this.clouds.element, this.legend, this.caption]);
     this.layout.append(this.rail, stage, this.profiles);
     // An inner block, not the host: the host is a flex item, and a size container there would collapse.
     root.append(el("div", { class: "clu-page" }, [head, this.empty, this.strip, this.layout]));
@@ -153,14 +164,28 @@ export class ClustersPage {
     this.visible = visible;
     const candidates = this.candidates().map((c) => c.meta.name);
     this.selected = this.selected.filter((name) => candidates.includes(name));
-    if (this.selected.length < 2) this.selected = candidates.slice(0, 6);
-    if (shown && this.dataKey() !== this.lastKey) void this.run();
+    if (this.selected.length < 2) this.selected = candidates.slice(0, MAX_PROFILE);
+    // Before the row count arrives the table is not ready: fitting now would only be redone a moment later.
+    if (shown && rowCount > 0 && (this.dataKey() !== this.lastKey || this.needsPick())) void this.run();
     else this.render();
   }
 
-  /** Number columns that can be grouped on: not identifiers, not provenance. */
+  /** Number columns that can be grouped on: not identifiers, not provenance, not a column a Cluster or Outlier step added. */
   private candidates(): { index: number; meta: ColumnMeta }[] {
-    return groupableNumberColumns(this.metas, this.rowCount);
+    const derived = new Set(this.options.derivedColumns?.() ?? []);
+    return groupableNumberColumns(this.metas, this.rowCount).filter((c) => !derived.has(c.meta.name));
+  }
+
+  /** What the column pick depends on: the candidates and their summary numbers (not the filters). */
+  private candidateKey(): string {
+    return `${this.rowCount}|${this.candidates()
+      .map(({ meta: m }) => [m.name, m.stats.nulls, m.stats.distinct, m.stats.min, m.stats.max, m.stats.mean].join(","))
+      .join("|")}`;
+  }
+
+  /** The page should pick the columns: the analyst has not, and the last pick was for other candidates. */
+  private needsPick(): boolean {
+    return this.autoColumns && this.candidates().length >= 2 && this.selection?.key !== this.candidateKey();
   }
 
   private columnIndices(): number[] {
@@ -195,7 +220,16 @@ export class ClustersPage {
   }
 
   private async run(): Promise<void> {
-    const columns = this.columnIndices();
+    const pickColumns = this.needsPick();
+    // k from the k-curve already scored for these columns, or have the worker score it before the fit.
+    let scoreK = false;
+    if (this.autoK && this.method !== "dbscan") {
+      const cached = !pickColumns && this.kCurve?.key === this.spaceKey() ? pickK(this.kCurve.rows) : null;
+      if (cached !== null) this.k = cached;
+      else scoreK = true;
+    }
+    const candidates = this.candidates().map((c) => c.index);
+    const columns = pickColumns ? candidates : this.columnIndices();
     this.lastKey = this.dataKey();
     if (columns.length < 2) {
       this.result = null;
@@ -205,10 +239,13 @@ export class ClustersPage {
     const mine = ++this.ticket;
     this.running = true;
     this.error = "";
-    this.renderStatus();
+    // The whole page, not just the status: on the first fit it still shows the empty state from before the data came.
+    this.render();
+    this.clouds.start(pickColumns ? candidates.length : this.columnIndices().length);
     const input = {
       columns,
-      profileColumns: this.profileIndices(),
+      profileColumns: pickColumns ? candidates : this.profileIndices(),
+      ...(pickColumns || scoreK ? { auto: { columns: pickColumns, k: scoreK, profileLimit: MAX_PROFILE } } : {}),
       method: this.method,
       k: this.k,
       eps: this.method === "dbscan" ? this.eps : null,
@@ -221,8 +258,18 @@ export class ClustersPage {
       respectFilters: true,
     };
     try {
-      const result = await this.options.request(input);
+      const result = await this.options.request(input, (progress) => {
+        if (mine === this.ticket) this.clouds.progress(progress);
+      });
       if (mine !== this.ticket) return;
+      this.clouds.stop();
+      if (result.selection !== null) {
+        this.selection = { key: this.candidateKey(), info: result.selection };
+        this.selected = result.columns.map((index) => this.metas[index]?.name ?? "");
+      }
+      if (result.autoK !== null) this.k = result.autoK;
+      if (result.autoK !== null && result.kCurve !== null) this.kCurve = { key: this.spaceKey(), rows: result.kCurve };
+      this.lastKey = this.dataKey();
       this.result = result;
       this.names = suggestClusterNames(result, this.profileNames(result));
       this.focus = null;
@@ -234,7 +281,7 @@ export class ClustersPage {
       const needCurve = this.kCurve?.key !== spaceKey;
       const needCompare = this.compare?.key !== compareKey;
       if (!needCurve && !needCompare) return;
-      const extra = await this.options.request({ ...input, eps: this.method === "dbscan" ? this.eps : result.epsSuggested, withKCurve: needCurve, withCompare: needCompare });
+      const extra = await this.options.request({ ...input, auto: undefined, columns: result.columns, profileColumns: result.profileColumns, k: this.k, eps: this.method === "dbscan" ? this.eps : result.epsSuggested, withKCurve: needCurve, withCompare: needCompare });
       if (mine !== this.ticket) return;
       if (needCurve && extra.kCurve !== null) this.kCurve = { key: spaceKey, rows: extra.kCurve };
       if (needCompare && extra.compare !== null) this.compare = { key: compareKey, rows: extra.compare };
@@ -242,6 +289,7 @@ export class ClustersPage {
       this.renderBand();
     } catch (error) {
       if (mine !== this.ticket) return;
+      this.clouds.stop();
       this.running = false;
       this.error = error instanceof Error ? error.message : String(error);
       this.render();
@@ -302,7 +350,8 @@ export class ClustersPage {
       parts.push(el("span", {}, [result.fitNote.charAt(0).toUpperCase() + result.fitNote.slice(1)]));
       if (result.excluded > 0) parts.push(el("span", {}, [`${result.excluded.toLocaleString()} rows left out for a missing value`]));
       parts.push(el("span", {}, ["Plot draws ", el("b", {}, [result.visualRows.length.toLocaleString()]), result.analysed > result.visualRows.length ? " sampled rows; clusters under 1% are topped up so they stay visible" : " rows"]));
-      parts.push(el("span", {}, [`${CLUSTER_METHOD_LABELS[result.model.method]} fitted in `, el("b", {}, [`${Math.round(result.ms).toLocaleString()} ms`])]));
+      const picked = result.selection !== null ? "Columns picked, " : result.autoK !== null ? "k picked, " : "";
+      parts.push(el("span", {}, [`${picked}${picked === "" ? CLUSTER_METHOD_LABELS[result.model.method] : CLUSTER_METHOD_LABELS[result.model.method].toLowerCase()} fitted in `, el("b", {}, [`${Math.round(result.ms).toLocaleString()} ms`])]));
     }
     this.strip.replaceChildren(...parts.flatMap((part, i) => (i === 0 ? [part] : [el("i", { class: "clu-dot", "aria-hidden": "true" }), part])));
   }
@@ -319,24 +368,7 @@ export class ClustersPage {
   private renderRail(): void {
     const result = this.result;
     const sections: HTMLElement[] = [];
-    const feats = el("div", { class: "clu-feats" });
-    const candidates = this.candidates();
-    for (const { index, meta } of candidates) {
-      const on = this.selected.includes(meta.name);
-      const box = el("input", { type: "checkbox", "data-column": String(index) }) as HTMLInputElement;
-      box.checked = on;
-      box.disabled = on && this.selected.length <= 2;
-      box.addEventListener("change", () => {
-        this.selected = box.checked ? [...this.selected, meta.name] : this.selected.filter((name) => name !== meta.name);
-        this.eps = null;
-        void this.run();
-      });
-      const position = result?.columns.indexOf(index) ?? -1;
-      const logged = position >= 0 && result?.log[position] === true;
-      feats.append(el("label", { class: "clu-feat", title: meta.name }, [box, el("span", { class: "clu-feat-name" }, [meta.name]), ...(logged ? [el("span", { class: "clu-chip", title: `Skew ${result?.skew[position]?.toFixed(1)}: logged before scaling` }, ["log"])] : [])]));
-    }
-    if (candidates.length < 2) feats.append(el("p", { class: "clu-note" }, ["Clusters need at least two number columns."]));
-    sections.push(this.section("Columns to group on", feats, el("p", { class: "clu-note" }, ["Number columns only. Others are profiled on the cards but do not count towards distance."])));
+    sections.push(this.columnsSection(result));
 
     const scaling = el("div", { class: "clu-seg clu-seg-2", role: "radiogroup", "aria-label": "Scaling" });
     for (const option of SCALINGS) {
@@ -392,6 +424,68 @@ export class ClustersPage {
     }
     if (result !== null) sections.push(this.section("How good are these clusters?", this.quality(result)));
     this.rail.replaceChildren(...sections);
+  }
+
+  /**
+   * The columns to group on. After an automatic pick, each column shows how strongly it pulls the groups
+   * apart (its sparse k-means weight), and each left-out column says why; any can be ticked back.
+   */
+  private columnsSection(result: ClusterAnalysisMessage | null): HTMLElement {
+    const feats = el("div", { class: "clu-feats" });
+    const candidates = this.candidates();
+    const pick = this.selection?.key === this.candidateKey() ? this.selection.info : null;
+    const choiceOf = (index: number) => pick?.choices.find((choice) => choice.column === index);
+    // Chosen first, strongest first; then the rest in table order.
+    const order = [...candidates].sort((a, b) => {
+      const on = (c: typeof a): number => (this.selected.includes(c.meta.name) ? 0 : 1);
+      return on(a) - on(b) || (choiceOf(b.index)?.weight ?? 0) - (choiceOf(a.index)?.weight ?? 0) || a.index - b.index;
+    });
+    for (const { index, meta } of order) {
+      const on = this.selected.includes(meta.name);
+      const choice = choiceOf(index);
+      const box = el("input", { type: "checkbox", "data-column": String(index) }) as HTMLInputElement;
+      box.checked = on;
+      box.disabled = on && this.selected.length <= 2;
+      box.addEventListener("change", () => {
+        this.selected = box.checked ? [...this.selected, meta.name] : this.selected.filter((name) => name !== meta.name);
+        this.autoColumns = false;
+        this.eps = null;
+        void this.run();
+      });
+      const position = result?.columns.indexOf(index) ?? -1;
+      const logged = position >= 0 && result?.log[position] === true;
+      const weight = choice?.weight ?? null;
+      const row = el("label", { class: `clu-feat${on ? "" : " off"}`, title: choice === undefined ? meta.name : `${meta.name}: ${choice.detail}` }, [
+        box,
+        el("span", { class: "clu-feat-name" }, [meta.name]),
+        ...(logged ? [el("span", { class: "clu-chip", title: `Skew ${result?.skew[position]?.toFixed(1)}: logged before scaling` }, ["log"])] : []),
+        ...(weight !== null && on ? [el("span", { class: "clu-weight", title: `Pull: ${Math.round(weight * 100)}% of the strongest column` }, [el("i", { style: `width:${Math.max(4, weight * 100).toFixed(0)}%` })])] : []),
+      ]);
+      feats.append(row);
+      if (!on && choice !== undefined && choice.verdict !== "chosen") feats.append(el("p", { class: "clu-feat-why" }, [choice.detail]));
+    }
+    if (candidates.length < 2) feats.append(el("p", { class: "clu-note" }, ["Clusters need at least two number columns."]));
+    const notes: HTMLElement[] = [];
+    if (this.autoColumns && pick !== null) {
+      const stable = Number.isFinite(pick.gap) && !pick.guardKept ? ` The groups pull apart ${Math.round((Math.exp(pick.gap) - 1) * 100)}% more than in shuffled copies of the data, so they are not chance.` : "";
+      notes.push(
+        el("p", { class: "clu-note" }, [
+          el("span", { class: "clu-state good" }, ["Picked for you"]),
+          ` ${this.selected.length} of ${candidates.length}: columns that barely vary, are mostly empty or copy another are left out, then each column is weighed by how much it pulls the groups apart (sparse k-means).${pick.guardKept ? " No column separates groups clearly better than shuffled data, so none was dropped for it: these rows may not form real groups." : stable} Bars show each column's pull.`,
+        ]),
+      );
+    } else if (!this.autoColumns) {
+      const back = el("button", { type: "button", class: "clu-link" }, ["Pick for me again"]);
+      back.addEventListener("click", () => {
+        this.autoColumns = true;
+        this.selection = null;
+        this.eps = null;
+        void this.run();
+      });
+      notes.push(el("p", { class: "clu-note" }, ["Your own pick. ", back]));
+    }
+    notes.push(el("p", { class: "clu-note" }, ["Number columns only. Others are profiled on the cards but do not count towards distance."]));
+    return this.section("Columns to group on", feats, ...notes);
   }
 
   private section(label: string, ...children: HTMLElement[]): HTMLElement {
@@ -497,13 +591,24 @@ export class ClustersPage {
         button.addEventListener("click", () => this.setK(k));
         bars.append(button);
       }
+      const picked = curve === null ? null : pickK(curve);
       if (curve === null || best === null) hint.textContent = "Scoring k = 2 to 8…";
-      else if (best.k === this.k) hint.textContent = `k = ${this.k} separates the groups best of 2 to 8 (silhouette ${best.silhouette.toFixed(2)}). The bars compare the k-means silhouette at each k, lowest to highest.`;
-      else {
-        const use = el("button", { type: "button", class: "clu-link" }, [`Use ${best.k}`]);
-        use.addEventListener("click", () => this.setK(best.k));
+      else if (this.autoK && picked === this.k) {
+        hint.append(
+          el("span", { class: "clu-state good" }, ["Picked for you"]),
+          picked === best.k
+            ? ` k = ${this.k} separates the groups best of 2 to 8 (silhouette ${best.silhouette.toFixed(2)}).`
+            : ` k = ${this.k} ties the best separation (silhouette ${(curve.find((r) => r.k === this.k)?.silhouette ?? NaN).toFixed(2)} vs ${best.silhouette.toFixed(2)} at k = ${best.k}); a tie goes to more groups, which say more.`,
+          " The bars compare the k-means silhouette at each k.",
+        );
+      } else {
+        const auto = el("button", { type: "button", class: "clu-link" }, [picked === null ? "Pick for me" : `Use ${picked} (pick for me)`]);
+        auto.addEventListener("click", () => {
+          this.autoK = true;
+          void this.run();
+        });
         const current = curve.find((r) => r.k === this.k)?.silhouette ?? NaN;
-        hint.append(`Separation is best at k = ${best.k} (silhouette ${best.silhouette.toFixed(2)} vs ${current.toFixed(2)} now). `, use);
+        hint.append(`Your pick: k = ${this.k} (silhouette ${current.toFixed(2)}; best ${best.silhouette.toFixed(2)} at k = ${best.k}). `, auto);
       }
       side.append(bars, hint);
     }
@@ -512,7 +617,11 @@ export class ClustersPage {
 
   private setK(k: number): void {
     const next = Math.min(8, Math.max(2, k));
-    if (next === this.k) return;
+    this.autoK = false;
+    if (next === this.k) {
+      this.renderBand();
+      return;
+    }
     this.k = next;
     void this.run();
   }

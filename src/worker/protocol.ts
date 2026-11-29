@@ -6,6 +6,7 @@ import type { LengthFence, ValueFence } from "../data/anomalies.js";
 import type { ChartExclusion } from "../data/chart-exclusions.js";
 import type { ForestCheck } from "../data/outliers.js";
 import type { ClusterAnalysis, ClusterMethod, ClusterScaling } from "../data/cluster.js";
+import type { ColumnSelection, SelectStage } from "../data/cluster-select.js";
 import type { ViewDef } from "../data/aggregate.js";
 import type { PivotDef, PivotResult } from "../data/pivot.js";
 import type { PairOperator } from "../data/pair-checks.js";
@@ -928,6 +929,12 @@ export type GetClusterAnalysisRequest = {
   withCompare: boolean;
   /** Fit on the current filtered rows (default true); every row of the table is still assigned. */
   respectFilters?: boolean;
+  /**
+   * columns: `columns` are the candidates, and the worker picks which to group on (screen, near-copies,
+   * sparse k-means weights, stability guard); the cards profile the picked ones first, up to `profileLimit`.
+   * k: score k = 2..8 on the grouped columns first and fit at the best (ties go to the larger k).
+   */
+  auto?: { columns: boolean; k: boolean; profileLimit: number };
 };
 
 export interface ClusterAnalysisMessage extends ClusterAnalysis {
@@ -937,6 +944,19 @@ export interface ClusterAnalysisMessage extends ClusterAnalysis {
   profileColumns: number[];
   totalRows: number;
   ms: number;
+  /** When asked to pick the columns: each candidate's verdict, with table column indexes. */
+  selection: ColumnSelection | null;
+  /** When asked to pick k: the k fitted. */
+  autoK: number | null;
+}
+
+/** The Clusters page's real progress while it picks columns and k, then fits. */
+export interface ClusterProgressMessage {
+  type: "clusterProgress";
+  requestId: number;
+  stage: SelectStage | "k" | "fit";
+  done: number;
+  total: number;
 }
 
 export type GetDependenciesRequest = {
@@ -2103,6 +2123,7 @@ export type WorkerResponse =
   | AnimationMessage
   | ErrorBarsProgressMessage
   | OutlierProgressMessage
+  | ClusterProgressMessage
   | ErrorBarsMessage
   | JoinSuggestionsMessage
   | RegionValuesMessage
