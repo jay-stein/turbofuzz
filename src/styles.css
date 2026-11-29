@@ -7754,6 +7754,22 @@ details.outliers-landscape-explain > summary { cursor: pointer; color: var(--acc
   white-space: nowrap;
 }
 
+/* Double-click to rename: a text cursor and a faint underline on hover say the name can be edited. */
+.inspector-name.renamable {
+  cursor: text;
+  border-radius: 4px;
+}
+.inspector-name.renamable:hover {
+  background: var(--panel-2, rgb(0 0 0 / 4%));
+  box-shadow: 0 0 0 3px var(--panel-2, rgb(0 0 0 / 4%));
+}
+.inspector-rename {
+  width: 100%;
+  font-weight: 700;
+  font-size: var(--fs-lg);
+  padding: 2px 6px;
+}
+
 .inspector-type {
   flex: none;
   font-size: var(--fs-xs);

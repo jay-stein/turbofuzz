@@ -7913,6 +7913,7 @@ export class App {
     openColumnInspector(anchor, meta, column, {
       hover,
       onContextMenu: (x, y) => this.openColumnMenu(column, x, y, anchor),
+      onRename: (name) => this.renameColumnTo(column, name),
       rowCount: this.rowCount,
       displayFormat: this.displayFormats.get(column) ?? null,
       displayGrouping: this.groupedNow(column),

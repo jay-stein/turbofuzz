@@ -24,6 +24,8 @@ export interface ColumnInspectorInfo {
   hover?: boolean;
   /** A right-click on the panel opens the column's menu there, as on the header it covers. */
   onContextMenu?: (x: number, y: number) => void;
+  /** Renames the column; when given, double-clicking the panel's name edits it in place. */
+  onRename?: (name: string) => void;
 }
 
 /** The open inspector, if any: so a new one closes it properly, and a click can pin a hover one. */
@@ -167,10 +169,23 @@ export function openColumnInspector(
 
   // Head: type chip, name, type and position.
   const head = el("div", { class: "inspector-head" });
+  const nameEl = el("div", { class: "inspector-name", title: meta.name }, [meta.name]);
+  const onRename = info.onRename;
+  if (onRename !== undefined) {
+    // Double-click the name to rename the column here, as on the header.
+    nameEl.classList.add("renamable");
+    nameEl.title = `${meta.name}\nDouble-click to rename`;
+    nameEl.addEventListener("dblclick", (event) => {
+      event.preventDefault();
+      // Typing must not lose the panel when the pointer drifts off it.
+      entry.pin();
+      renameInPanel(nameEl, meta.name, onRename, close);
+    });
+  }
   head.append(
     el("span", { class: "inspector-glyph", "data-fam": TYPE_FAMILY[meta.type] }, [TYPE_GLYPHS[meta.type]]),
     el("div", { class: "inspector-titles" }, [
-      el("div", { class: "inspector-name", title: meta.name }, [meta.name]),
+      nameEl,
       el("div", { class: "inspector-type" }, [`${TYPE_LABELS[meta.type]} · column ${column + 1}`]),
     ]),
   );
@@ -346,7 +361,7 @@ export function openColumnInspector(
   panel.append(
     el("div", { class: "inspector-foot" }, [
       ...(info.onContextMenu === undefined ? [] : [menuButton]),
-      el("span", { class: "inspector-foot-hint" }, ["or right-click the header or this panel"]),
+      el("span", { class: "inspector-foot-hint" }, [info.onRename === undefined ? "or right-click the header or this panel" : "or right-click the header or this panel · double-click the name to rename"]),
       el("kbd", {}, ["Shift F10"]),
     ]),
   );
@@ -382,7 +397,53 @@ export function openColumnInspector(
   anchor.classList.add("inspecting");
   // Below the whole header cell, not just its name: the type line and filter under the name stay
   // in view and can still be right-clicked or used.
-  const rect = (anchor.closest(".th") ?? anchor).getBoundingClientRect();
-  panel.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8))}px`;
-  panel.style.top = `${Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - panel.offsetHeight - 8))}px`;
+  // On a short screen it gets shorter and scrolls inside, rather than sliding up over the name it is about:
+  // the name has to stay clear to be clicked, double-clicked to rename, or right-clicked for the menu.
+  placeBelow(panel, (anchor.closest(".th") ?? anchor).getBoundingClientRect());
+}
+
+/** Room the panel keeps at the least below its header; with less, it opens above instead. */
+const MIN_BELOW = 180;
+
+/** Below the rectangle, never over it: as tall as the room under it allows (or above it, when there is hardly any room below). */
+export function placeBelow(panel: HTMLElement, rect: DOMRect): void {
+  const gap = 4;
+  const margin = 8;
+  panel.style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - panel.offsetWidth - margin))}px`;
+  const below = window.innerHeight - rect.bottom - gap - margin;
+  const above = rect.top - gap - margin;
+  if (below >= Math.min(MIN_BELOW, panel.offsetHeight) || below >= above) {
+    panel.style.top = `${rect.bottom + gap}px`;
+    if (panel.offsetHeight > below) panel.style.maxHeight = `${Math.max(0, below)}px`;
+  } else {
+    if (panel.offsetHeight > above) panel.style.maxHeight = `${Math.max(0, above)}px`;
+    panel.style.top = `${rect.top - gap - panel.offsetHeight}px`;
+  }
+}
+
+/** The panel's name turns into a text box: Enter or leaving it renames, Escape keeps the name. */
+function renameInPanel(name: HTMLElement, current: string, onRename: (next: string) => void, close: () => void): void {
+  const input = el("input", { class: "text-input inspector-rename", type: "text", "aria-label": "Column name", spellcheck: "false" }) as HTMLInputElement;
+  input.value = current;
+  let done = false;
+  const finish = (keep: boolean): void => {
+    if (done) return;
+    done = true;
+    const next = input.value.trim();
+    if (input.isConnected) input.replaceWith(name);
+    if (keep && next !== "" && next !== current) {
+      close();
+      onRename(next);
+    }
+  };
+  input.addEventListener("keydown", (event) => {
+    // Escape here leaves the box; it must not close the panel as well.
+    event.stopPropagation();
+    if (event.key === "Enter") finish(true);
+    else if (event.key === "Escape") finish(false);
+  });
+  input.addEventListener("blur", () => finish(true));
+  name.replaceWith(input);
+  input.focus();
+  input.select();
 }

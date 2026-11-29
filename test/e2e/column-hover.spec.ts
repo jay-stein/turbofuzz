@@ -115,3 +115,53 @@ test("every column name to snake_case from the header menu, and Undo puts them b
   await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
   await expect(page.locator(".th-label", { hasText: /^Order ID$/ })).toBeVisible();
 });
+
+test("on a short screen the panel stays below the header, so the name can still be double-clicked; the panel's own name renames too", async ({ page }) => {
+  // A text column with junk, near-duplicates and a pattern: a tall panel, taller than the room under the header.
+  const lines = ["id,region,amount"];
+  for (let i = 0; i < 60; i++) lines.push(`${i},${["North", "north", "N/A", "South", "SOUTH", "-", "East"][i % 7]},${i * 3}`);
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({ name: "orders.csv", mimeType: "text/csv", buffer: Buffer.from(lines.join("\n")) });
+  await page.locator(".nav-row").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Table" }).click();
+  const label = page.locator(".th-label", { hasText: /^region$/ });
+  const panel = page.locator(".column-inspector");
+
+  await label.hover();
+  await expect(panel).toBeVisible();
+  const header = await label.evaluate((node) => node.closest(".th")!.getBoundingClientRect().bottom);
+  const box = (await panel.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(header);
+  expect(box.y + box.height).toBeLessThanOrEqual(520);
+  // What does not fit scrolls inside the panel.
+  expect(await panel.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+
+  // Hovered, then a double-click on the header's name: it renames, as it does with no panel.
+  await label.dblclick();
+  await page.locator(".th-rename").fill("area");
+  await page.locator(".th-rename").press("Enter");
+  await expect(page.locator(".th-label", { hasText: /^area$/ })).toBeVisible();
+
+  // Or double-click the name at the top of the panel.
+  const area = page.locator(".th-label", { hasText: /^area$/ });
+  await area.click();
+  await expect(panel).toBeVisible();
+  await panel.locator(".inspector-name").dblclick();
+  const box2 = panel.locator(".inspector-rename");
+  await expect(box2).toBeFocused();
+  await expect(box2).toHaveValue("area");
+  await box2.fill("zone");
+  await box2.press("Enter");
+  await expect(page.locator(".th-label", { hasText: /^zone$/ })).toBeVisible();
+  await expect(panel).toBeHidden();
+
+  // Escape in the panel's box keeps the name and the panel.
+  await page.locator(".th-label", { hasText: /^zone$/ }).click();
+  await panel.locator(".inspector-name").dblclick();
+  await panel.locator(".inspector-rename").fill("nope");
+  await panel.locator(".inspector-rename").press("Escape");
+  await expect(panel.locator(".inspector-name")).toHaveText("zone");
+  await expect(panel).toBeVisible();
+});
