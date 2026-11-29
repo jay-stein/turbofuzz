@@ -20,6 +20,32 @@ export function formatScore(value: number): string {
   return value >= 100 ? formatCount(value) : value.toFixed(value >= 10 ? 1 : 3);
 }
 
+/**
+ * Text with every mention of a column name in bold red, so the column behind an outlier stands
+ * out at a glance. A name matches only as a whole word, and the longest name wins an overlap.
+ */
+export function markColumns(text: string, labels: readonly string[]): (string | HTMLElement)[] {
+  const names = [...new Set(labels.filter((label) => label.trim() !== ""))].sort((a, b) => b.length - a.length);
+  const word = (ch: string | undefined): boolean => ch !== undefined && /[\p{L}\p{N}_]/u.test(ch);
+  const parts: (string | HTMLElement)[] = [];
+  let plain = "";
+  let i = 0;
+  while (i < text.length) {
+    const name = word(text[i - 1]) ? undefined : names.find((candidate) => text.startsWith(candidate, i) && !word(text[i + candidate.length]));
+    if (name === undefined) {
+      plain += text[i];
+      i++;
+      continue;
+    }
+    if (plain !== "") parts.push(plain);
+    plain = "";
+    parts.push(el("strong", { class: "outliers-col" }, [name]));
+    i += name.length;
+  }
+  if (plain !== "") parts.push(plain);
+  return parts;
+}
+
 /** Plain-language reason: value versus the column's typical value. */
 export function contributionReason(entry: Contribution): string {
   const value = Number.isFinite(entry.value) ? formatChartNumber(entry.value) : "—";
@@ -71,7 +97,7 @@ export function fillPointTip(
   tooltip.replaceChildren(
     el("strong", { class: "outliers-tip-title" }, [`${rowName} · flagged by ${methodLabel}`]),
     el("span", { class: "outliers-tip-dim" }, [`Score ${formatScore(detail.score)} · flagged above ${formatScore(result.threshold)}`]),
-    ...(top === undefined ? [] : [el("span", {}, [`Why: ${contributionReason(top)}`])]),
+    ...(top === undefined ? [] : [el("span", {}, markColumns(`Why: ${contributionReason(top)}`, result.labels))]),
     el("span", { class: "outliers-tip-values" }, [values.join(" · ")]),
     el("span", { class: "outliers-tip-cta" }, ["Click to open its analysis and act on it →"]),
   );

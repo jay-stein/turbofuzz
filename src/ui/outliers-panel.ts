@@ -36,7 +36,7 @@ import { votesForRow, type RowVotes } from "../data/outlier-votes.js";
 import type { OutlierProgress } from "../data/outliers.js";
 import { paintComputeDonut, renderComputeDonut } from "./outliers-compute-donut.js";
 import { buildChartControls, buildForestAdvice, describeChange, drawChangeMarks, FLAG_LEVELS, flaggedRows } from "./outliers-chart-controls.js";
-import { clearPointTip, contributionReason, fillPointTip, findDetail, formatScore } from "./outliers-point-tip.js";
+import { clearPointTip, contributionReason, fillPointTip, findDetail, formatScore, markColumns } from "./outliers-point-tip.js";
 import { clear, el } from "./dom.js";
 import { pageHead } from "./page-head.js";
 import { describeScope } from "./scope.js";
@@ -972,7 +972,7 @@ export class OutliersPanel {
   }
 
   /** How many methods flag one row, and why each does or does not. */
-  private buildConfidence(row: number): HTMLElement {
+  private buildConfidence(row: number, labels: readonly string[]): HTMLElement {
     const votes = this.votesFor(row);
     const section = el("section", {
       class: `outliers-confidence level-${votes.confidence}`,
@@ -1017,7 +1017,7 @@ export class OutliersPanel {
           el("span", { class: "outliers-voter-copy" }, [
             el("strong", {}, [voter.label]),
             el("span", { class: "outliers-voter-score" }, [score]),
-            el("span", { class: "outliers-voter-why" }, [voter.why]),
+            el("span", { class: "outliers-voter-why" }, markColumns(voter.why, labels)),
           ]),
         ]),
       );
@@ -1580,11 +1580,11 @@ export class OutliersPanel {
           el("span", { class: "outliers-row-values" }, [values]),
           top === undefined
             ? el("span", { class: "outliers-row-reason" }, ["No feature reason available."])
-            : el("span", { class: "outliers-row-reason" }, [
-                `Likely: ${contributionReason(top)} · ${formatPercent(
-                  top.contribution,
-                )} of the explanation`,
-              ]),
+            : el(
+                "span",
+                { class: "outliers-row-reason" },
+                markColumns(`Likely: ${contributionReason(top)} · ${formatPercent(top.contribution)} of the explanation`, result.labels),
+              ),
           this.buildFingerprint(detail.contributions),
         ]),
         el("span", { class: "outliers-row-badges" }, [
@@ -1694,9 +1694,7 @@ export class OutliersPanel {
     const topContribution = row.contributions[0];
     if (topContribution !== undefined) {
       aside.append(
-        el("p", { class: "outliers-detail-likely" }, [
-          `Likely: ${contributionReason(topContribution)}.`,
-        ]),
+        el("p", { class: "outliers-detail-likely" }, markColumns(`Likely: ${contributionReason(topContribution)}.`, result.labels)),
       );
     }
     const values = el("div", { class: "outliers-detail-values" });
@@ -1723,12 +1721,12 @@ export class OutliersPanel {
         })(),
         el("span", { class: "outliers-reason-share" }, [formatPercent(entry.contribution)]),
       );
-      wrapper.append(reason, el("span", { class: "outliers-reason-detail" }, [contributionReason(entry)]));
+      wrapper.append(reason, el("span", { class: "outliers-reason-detail" }, markColumns(contributionReason(entry), result.labels)));
       reasons.append(wrapper);
     }
     aside.append(
       head,
-      this.buildConfidence(row.row),
+      this.buildConfidence(row.row, result.labels),
       values,
       el("h4", {}, ["The row in the table"]),
       this.buildRowPeek(row.row, topContribution?.column ?? -1),

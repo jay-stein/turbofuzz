@@ -7143,6 +7143,12 @@ details.outliers-landscape-explain > summary { cursor: pointer; color: var(--acc
   white-space: nowrap;
 }
 
+/* A column named in an outlier's reason: bold red, so the cause reads at a glance. */
+.outliers-col {
+  font-weight: 700;
+  color: var(--danger);
+}
+
 .outliers-row-reason {
   font-size: var(--fs-sm);
   color: var(--text);
