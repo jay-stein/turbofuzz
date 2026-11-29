@@ -8624,6 +8624,20 @@ details.outliers-landscape-explain > summary { cursor: pointer; color: var(--acc
 .chart-legend-colour { padding: 0; border: 1px solid transparent; cursor: pointer; }
 .chart-legend-colour:hover, .chart-legend-colour:focus-visible { border-color: var(--text); }
 
+/* A map's key: per column, each value's colour and shape. The swatch picks the colour, the name shows or hides the value. */
+.chart-legend.map-key { flex-direction: column; align-items: stretch; gap: 4px; padding: 2px 0 6px; }
+.map-key-group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.map-key-title { font-weight: 600; color: var(--text); margin-right: 4px; }
+.map-key-entry { display: inline-flex; align-items: center; gap: 1px; }
+.map-key-swatch { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: none; }
+button.map-key-swatch { cursor: pointer; }
+button.map-key-swatch:hover, button.map-key-swatch:focus-visible { border-color: var(--border); background: var(--panel-2); }
+.map-key-glyph { width: 15px; height: 15px; }
+.map-key-name { padding: 2px 5px; border: 1px solid transparent; border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.map-key-name:hover { border-color: var(--border); }
+.map-key-entry.off { opacity: 0.45; }
+.map-key-entry.off .map-key-name { text-decoration: line-through; }
+
 .chart-settings {
   display: flex;
   flex-wrap: wrap;

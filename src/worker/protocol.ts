@@ -491,6 +491,13 @@ export type GetChartSeriesRequest = {
   yColumn: number;
   /** -1 (or omitted) draws every point in the chart colour. */
   colorColumn?: number;
+  /**
+   * Maps: a text colour column keeps its this-many most common values, the rest become "Other" (foldCategories), and any
+   * text column can colour, not only a category. Unset keeps every category code, as the scatter has.
+   */
+  colorTop?: number;
+  /** Maps: a text column drawn as marker shapes, folded to the shapes there are (MAP_SHAPES). -1 or omitted: one shape. */
+  shapeColumn?: number;
   sizeColumn?: number;
   /** A category column to split the points into panels (small multiples); -1 or omitted for one plot. */
   facetColumn?: number;
@@ -516,6 +523,8 @@ export interface ChartSeriesMessage {
   colorColumn: number;
   sizeColumn: number;
   colorLabels: string[] | null;
+  /** The values `result.shapeCodes` index (the last is "Other" when the column had more values than shapes). */
+  shapeLabels?: string[];
   /** One dot per place: what each is called, from the label column asked for. */
   placeLabels?: string[];
   /** The panel names when the points are split by a column; `result.facetCodes` indexes them. */

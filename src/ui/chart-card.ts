@@ -127,6 +127,10 @@ export class ChartCard {
   /** Top-terms payload: token frequencies plus shape detection. */
   textResult: TextProfileMessage | null = null;
   seriesLabels: string[] | null = null;
+  /** A map's shape values, as `seriesResult.shapeCodes` index them. */
+  shapeLabels: string[] | null = null;
+  /** A map's shape values switched off in its key (its colour values use hiddenSplit). */
+  readonly hiddenShapes = new Set<string>();
   /** Panel names when a scatter is split into small multiples. */
   facetLabels: string[] | null = null;
   /** A Line of numbers or categories (chart-rel-line.ts): its points, bands and groups. */
@@ -1772,7 +1776,8 @@ export class ChartCard {
     this.drawBrushOverlay(ctx);
     this.drawSelection(ctx);
     if (this.selectionSlot !== null) {
-      const selectable = this.hitRegions.some((region) => region.mark !== undefined || region.actions.length > 0);
+      // Shown for marks to pick, and while a bar is open from elsewhere (a map key's colour swatch).
+      const selectable = this.hitRegions.some((region) => region.mark !== undefined || region.actions.length > 0) || (this.selectionBar !== null && !this.selectionBar.classList.contains("hidden"));
       if (this.selectionSlot.classList.contains("hidden") === selectable) {
         this.selectionSlot.classList.toggle("hidden", !selectable);
         // The strip changed the room the plot has: size it again.
@@ -2126,6 +2131,7 @@ export class ChartCard {
       dim: cssVar("--text-dim", "#59636e"),
       border: cssVar("--border", "#d8dee4"),
       tickW,
+      exporting: forExport,
       labelPad,
     };
   }

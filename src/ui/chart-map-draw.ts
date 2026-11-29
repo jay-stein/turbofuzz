@@ -6,7 +6,8 @@
  */
 import { cssVar } from "./chart-card-parts.js";
 import { basemapCaches, DETAIL_LON_SPAN, loadBasemap } from "./chart-basemap.js";
-import type { SeriesPoints } from "../data/chart-series.js";
+import { NO_CODE, type SeriesPoints } from "../data/chart-series.js";
+import { addMapShapePath, drawMapKey, drawSplitDot, isMixed, isTextType, MAP_SHAPES, mapKeyGroups, mixLine, OTHER_GREY, shapeOf, shapePathData, syncShapeChoices, visibleOf } from "./map-categories.js";
 import { num, summarise } from "../data/chart-extract.js";
 import { dataRange, robustRange, dotRadii } from "../data/dot-size.js";
 import { DEFAULT_PALETTE, isRampPalette } from "../data/palettes.js";
@@ -18,7 +19,7 @@ import { fitViewToPlot } from "../data/regions.js";
 import { buildMapHtml, downloadHtml, roundRing, type MapHtmlLegend, type MapHtmlPayload } from "./map-html-export.js";
 import type { ChartCard } from "./chart-card.js";
 import type { MapViewport, MapBrushSelection, Frame, RegionRequests } from "./chart-card-types.js";
-import { fitMapView, BORDER_DARKER, BORDER_ALPHA, addMarkerPath, MAP_COLOR_AGG_NAMES } from "./chart-card-types.js";
+import { fitMapView, BORDER_DARKER, BORDER_ALPHA, MAP_COLOR_AGG_NAMES } from "./chart-card-types.js";
 
 export function mapExtract(card: ChartCard, facts: [string, string][], table: (name: string, rows: string[][]) => void): void {
   const colorMeta = card.meta(card.config.colorColumn);
@@ -148,9 +149,6 @@ export function setMapMode(card: ChartCard, mode: "points" | "heat" | "places" |
   card.config.mapMode = mode;
   if (mode === "places" || mode === "points") card.mapModeSelect.value = card.mapModeChoice();
   card.gridField.classList.toggle("hidden", mode !== "heat");
-  // A place holds many rows: a number can be averaged across them, a category cannot.
-  const colorMeta = card.meta(card.config.colorColumn);
-  if (card.config.mapMode === "places" && colorMeta !== undefined && !isNumericType(colorMeta.type)) card.config.colorColumn = -1;
   card.generation++;
   card.refreshSeries();
   card.refreshMapGrid();
@@ -476,25 +474,47 @@ export function mapHtmlPayload(card: ChartCard): MapHtmlPayload | null {
     if (result === null || result.mode !== "points") return;
     const sizes = card.mapRadii(result, 1);
     const buckets = card.colorBuckets(result);
-    const out = { x: [] as number[], y: [] as number[], r: [] as number[], c: [] as number[], tips: [] as string[][] };
-    for (let i = 0; i < result.shown; i++) {
-      const lon = result.x[i]!;
-      const lat = result.y[i]!;
-      if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
-      const colour = buckets === null ? card.primaryColor() : (buckets.colors[buckets.buckets[i]!] ?? card.primaryColor());
+    const shapeAt = shapeOf(card, result);
+    const visible = visibleOf(card, result);
+    const shaped = result.shapeCodes != null || (card.config.markerShape ?? "circle") !== "circle";
+    const out: NonNullable<MapHtmlPayload["dots"]>["frames"][number] = { x: [], y: [], r: [], c: [], tips: [], ...(shaped ? { s: [] } : {}), ...(result.colorMix != null ? { m: [] } : {}) };
+    const colourIndex = (colour: string): number => {
       let at = indexOf.get(colour);
       if (at === undefined) {
         at = colours.length;
         colours.push(colour);
         indexOf.set(colour, at);
       }
+      return at;
+    };
+    for (let i = 0; i < result.shown; i++) {
+      const lon = result.x[i]!;
+      const lat = result.y[i]!;
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+      // What is switched off in the key is left out of the page too.
+      if (visible !== null && !visible(i)) continue;
+      const colour = buckets === null ? card.primaryColor() : (buckets.colors[buckets.buckets[i]!] ?? card.primaryColor());
       out.x.push(Math.round(lon * 1e5) / 1e5);
       out.y.push(Math.round(lat * 1e5) / 1e5);
       out.r.push(Math.round((sizes === null ? (card.config.dotMinRadius ?? 2.2) : sizes[i]!) * 10) / 10);
-      out.c.push(at);
+      out.c.push(colourIndex(colour));
       out.tips.push(card.mapDotLines(result, i, lon, lat));
+      out.s?.push(MAP_SHAPES.indexOf(shapeAt(i)));
+      if (out.m !== undefined) {
+        const mix = result.colorMix!;
+        const slices: number[] = [];
+        if (buckets !== null && isMixed(card, result, i)) {
+          for (let k = mix.offsets[i]!; k < mix.offsets[i + 1]!; k++) {
+            const code = mix.codes[k]!;
+            if (card.hiddenSplit.has(card.seriesLabels?.[code] ?? "")) continue;
+            slices.push(colourIndex(buckets.colors[code] ?? card.primaryColor()), mix.counts[k]!);
+          }
+        }
+        out.m.push(slices.length > 0 ? slices : 0);
+      }
     }
     frames.push(out);
+    if (legend === null) legend = mapKeyLegend(card, result);
     if (legend === null && buckets?.domain !== undefined && colorMeta !== undefined) {
       const agg = result.places === true ? `${MAP_COLOR_AGG_NAMES[card.config.mapColorAgg ?? "mean"]} ` : "";
       legend = { title: `Colour: ${agg}${colorMeta.name}`, ramp: { stops: buckets.colors.slice(0, 16), low: formatCompact(buckets.domain.min), high: formatCompact(buckets.domain.max) } };
@@ -511,7 +531,21 @@ export function mapHtmlPayload(card: ChartCard): MapHtmlPayload | null {
     (legend as MapHtmlLegend).sizes = { title: card.meta(card.config.sizeColumn)?.name ?? "rows", low: formatCompact(span.min), high: formatCompact(span.max) };
   }
   const lead = card.summaryEl.textContent?.trim() ?? "";
-  return { ...shared, subtitle: colorMeta === undefined ? lead : `Coloured by ${colorMeta.name}`, frames: labels, dots: { frames, colours, opacity: card.config.dotOpacity ?? 0.6 }, legend };
+  const shapes = frames.some((frame) => frame.s !== undefined) ? { shapes: MAP_SHAPES.map(shapePathData) } : {};
+  return { ...shared, subtitle: colorMeta === undefined ? lead : `Coloured by ${colorMeta.name}`, frames: labels, dots: { frames, colours, opacity: card.config.dotOpacity ?? 0.6, ...shapes }, legend };
+}
+
+/** The exported page's key for values coloured or shaped by a text column: what the map shows above it. */
+function mapKeyLegend(card: ChartCard, result: SeriesPoints): MapHtmlLegend | null {
+  const key = mapKeyGroups(card, result);
+  const neutral = key.length > 1 ? OTHER_GREY : card.primaryColor();
+  const groups = key.map((group) => ({
+    title: group.title,
+    classes: group.entries.filter((entry) => !entry.hidden).map((entry) => ({ colour: entry.colour ?? neutral, label: entry.label, shape: shapePathData(entry.shape) })),
+  }));
+  const [first, second] = groups;
+  if (first === undefined) return null;
+  return { title: first.title, classes: first.classes, ...(second === undefined ? {} : { shapes: second }) };
 }
 
 /** What the map shows: the view asked for, in the shape of the plot, so places keep their proportions. */
@@ -1004,8 +1038,12 @@ export function drawMapBody(card: ChartCard, ctx: CanvasRenderingContext2D, fram
   const buckets = card.colorBuckets(result);
   const baseRadius = (card.config.dotMinRadius ?? 2.2) * ui;
   const dotAlpha = card.config.dotOpacity ?? 0.6;
-  const markerShape = card.config.markerShape ?? "circle";
+  // Shapes by a column, values switched off in the key, and places split between several values.
+  const shapeAt = shapeOf(card, result);
+  const visible = visibleOf(card, result);
+  const split: number[] = [];
   const drawAt = (index: number): void => {
+    if (visible !== null && !visible(index)) return;
     const lon = result.x[index] ?? Number.NaN;
     const lat = result.y[index] ?? Number.NaN;
     if (
@@ -1022,14 +1060,21 @@ export function drawMapBody(card: ChartCard, ctx: CanvasRenderingContext2D, fram
     if (result.shown <= 5000) {
       const reach = Math.max(r, 5 * ui);
       card.hitRegions.push({ x: px(lon) - reach, y: py(lat) - reach, w: reach * 2, h: reach * 2, lines: card.mapDotLines(result, index, lon, lat), actions: [] });
+    }
+    // Drawn after the rest, in slices: a place holding rows of several values.
+    if (isMixed(card, result, index)) {
+      split.push(index);
+      return;
+    }
+    if (result.shown <= 5000) {
       ctx.beginPath();
-      addMarkerPath(ctx, markerShape, px(lon), py(lat), Math.max(0.5, r));
+      addMapShapePath(ctx, shapeAt(index), px(lon), py(lat), Math.max(0.5, r));
       ctx.globalAlpha = dotAlpha;
       ctx.fill();
       ctx.globalAlpha = BORDER_ALPHA;
       ctx.stroke();
     } else {
-      addMarkerPath(ctx, markerShape, px(lon), py(lat), Math.max(0.5, r));
+      addMapShapePath(ctx, shapeAt(index), px(lon), py(lat), Math.max(0.5, r));
     }
   };
   card.mapClusters = [];
@@ -1067,6 +1112,13 @@ export function drawMapBody(card: ChartCard, ctx: CanvasRenderingContext2D, fram
     }
   }
   }
+  if (split.length > 0 && buckets !== null) {
+    ctx.lineWidth = Math.max(0.75, 0.8 * ui);
+    for (const index of split) {
+      const r = Math.max(0.5, sizes === null ? baseRadius : (sizes[index] ?? baseRadius));
+      drawSplitDot(card, ctx, result, index, shapeAt(index), px(result.x[index]!), py(result.y[index]!), r, buckets.colors, dotAlpha);
+    }
+  }
   ctx.globalAlpha = 1;
 
   // Live brush rectangle.
@@ -1088,6 +1140,8 @@ export function drawMapBody(card: ChartCard, ctx: CanvasRenderingContext2D, fram
   card.mapLegend = () => {
     const legendHeight = card.drawMapSizeLegend(ctx, frame, result);
     if (buckets?.domain !== undefined) card.drawColorBar(ctx, frame, buckets.colors, buckets.domain, legendHeight + 6 * ui);
+    // On screen the key sits above the map (syncMapKey); a picture carries it on the map.
+    if (frame.exporting === true) drawMapKey(card, ctx, frame, result);
   };
 
   const sampled = result.sampled ? " (sampled)" : "";
@@ -1187,16 +1241,13 @@ export function syncDotControls(card: ChartCard, mapKind: boolean, scatterKind =
   const opacity = Math.round((card.config.dotOpacity ?? 0.6) * 100);
   card.dotOpacityInput.value = String(opacity);
   card.dotOpacityOut.textContent = `${opacity}%`;
-  // A place holds many rows: a number combines into one colour, a category does not.
+  // A place holds many rows: a number combines into one colour; a text column's values split the dot by their share.
   const places = (card.config.mapMode ?? DEFAULT_MAP_MODE) === "places";
-  for (const option of card.colorSelect.options) {
-    const meta = card.meta(Number(option.value));
-    option.disabled = places && meta !== undefined && !isNumericType(meta.type);
-  }
-  card.colorWrap.title = places ? "A number combines into one colour for each place; a category needs One dot per row" : "";
+  const numericColour = !isTextType(card.meta(card.config.colorColumn)?.type ?? "string");
+  card.colorWrap.title = places ? "A number combines into one colour for each place; a text column colours each value, and a place with several is split between them" : "";
   card.mapColorAggSelect.value = card.config.mapColorAgg ?? "mean";
-  card.mapColorAggWrap.classList.toggle("hidden", !places || card.config.colorColumn < 0);
-  const numericColour = isNumericType(card.meta(card.config.colorColumn)?.type ?? "string");
+  card.mapColorAggWrap.classList.toggle("hidden", !places || card.config.colorColumn < 0 || !numericColour);
+  syncShapeChoices(card);
   card.mapColorScaleWrap.classList.toggle("hidden", !numericColour);
   card.mapColorScaleSelect.value = card.config.mapColorScale ?? "linear";
   card.mapLabelWrap.classList.toggle("hidden", !places);
@@ -1246,8 +1297,15 @@ export function mapDotLines(card: ChartCard, result: SeriesPoints, index: number
     const colorValue = result.colorValues?.[index];
     const code = result.colorCodes?.[index];
     const agg = result.places === true ? `${MAP_COLOR_AGG_NAMES[card.config.mapColorAgg ?? "mean"]} ` : "";
+    const mix = mixLine(card, result, index);
     if (colorValue !== undefined) lines.push(`${agg}${colorMeta.name}: ${formatChartNumber(colorValue)}`);
-    else if (code !== undefined) lines.push(`${colorMeta.name}: ${card.seriesLabels?.[code] ?? ""}`);
+    else if (mix !== null) lines.push(`${colorMeta.name}: ${mix}`);
+    else if (code !== undefined && code !== NO_CODE) lines.push(`${colorMeta.name}: ${card.seriesLabels?.[code] ?? ""}`);
+  }
+  const shapeMeta = card.meta(card.config.shapeColumn ?? -1);
+  const shapeCode = result.shapeCodes?.[index];
+  if (shapeMeta !== undefined && card.config.shapeColumn !== card.config.colorColumn && shapeCode !== undefined && shapeCode !== NO_CODE) {
+    lines.push(`${shapeMeta.name}: ${card.shapeLabels?.[shapeCode] ?? ""}${result.places === true ? " (most rows)" : ""}`);
   }
   return lines;
 }

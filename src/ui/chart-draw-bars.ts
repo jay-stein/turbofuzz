@@ -7,7 +7,7 @@
 import type { ChartBinOptions } from "../data/chart-bins.js";
 import { cssVar } from "./chart-card-parts.js";
 import { barHitRegions, boxHitRegions } from "./chart-hit-regions.js";
-import type { SeriesMode } from "../data/chart-series.js";
+import { MAP_COLOR_TOP, type SeriesMode } from "../data/chart-series.js";
 import { squarifyLayout } from "../data/treemap.js";
 import type { Aggregate, MeasureSpec, ViewDef } from "../data/aggregate.js";
 import { isNumericLikeType } from "../types.js";
@@ -82,6 +82,8 @@ export function refreshSeries(card: ChartCard): void {
       xColumn: card.config.x,
       yColumn: card.config.y,
       colorColumn: card.config.colorColumn,
+      // A map colours any text column by its most common values, and can draw one as shapes.
+      ...(map ? { colorTop: MAP_COLOR_TOP, shapeColumn: card.config.shapeColumn ?? -1 } : {}),
       sizeColumn: card.config.sizeColumn,
       ...(card.config.kind === "scatter" && (card.config.facetColumn ?? -1) >= 0 ? { facetColumn: card.config.facetColumn } : {}),
       mode,
@@ -93,6 +95,7 @@ export function refreshSeries(card: ChartCard): void {
       if (generation !== card.generation || card.disposed) return;
       card.seriesResult = message.result;
       card.seriesLabels = message.colorLabels;
+      card.shapeLabels = message.shapeLabels ?? null;
       card.facetLabels = message.facetLabels ?? null;
       card.placeLabels = message.placeLabels ?? null;
       card.seriesMs = message.ms;

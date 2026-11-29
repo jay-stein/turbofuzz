@@ -15,6 +15,58 @@ export interface SeriesOptions {
   clip?: boolean;
   /** Each row's panel (category code) when the points are split into small multiples. */
   facetCodes?: Uint16Array | null;
+  /** Each row's shape (a folded code, see foldCategories) when a map draws a column as shapes. */
+  shapeCodes?: Uint16Array | null;
+}
+
+/** No value for a row: drawn in neither a colour group nor a shape group. */
+export const NO_CODE = 0xffff;
+
+/** A map colours its ten most common values of a text column; the rest share one grey "Other". */
+export const MAP_COLOR_TOP = 10;
+
+/** Marker shapes a map can tell apart at a glance (MAP_SHAPES in the UI); the last stands for Other when a column has more values. */
+export const MAP_SHAPE_COUNT = 8;
+
+/**
+ * A text column's values, cut to the `max` most common over the whole column plus "Other" for the rest. Ranked on
+ * the whole column, not the filtered rows, so a value keeps its colour or shape while filters change.
+ * `codes[row]` is the value's place in `labels` (Other is last), or NO_CODE when there is no row.
+ */
+export function foldCategories(raw: readonly string[], isNull: (value: string) => boolean, max: number, summary?: { labels: readonly string[]; counts: readonly number[] }): { codes: Uint16Array; labels: string[]; counts: number[]; other: boolean } {
+  const keyOf = (value: string): string => (isNull(value) ? "(empty)" : value.trim());
+  let tally: { labels: readonly string[]; counts: readonly number[] };
+  if (summary !== undefined) tally = summary;
+  else {
+    const counts = new Map<string, number>();
+    for (const value of raw) {
+      const key = keyOf(value);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    tally = { labels: [...counts.keys()], counts: [...counts.values()] };
+  }
+  // Most rows first; ties alphabetical, so the order never depends on how the file happened to be sorted.
+  const order = tally.labels.map((_, index) => index).sort((a, b) => (tally.counts[b] ?? 0) - (tally.counts[a] ?? 0) || (tally.labels[a]! < tally.labels[b]! ? -1 : 1));
+  const other = order.length > max;
+  const kept = other ? order.slice(0, max) : order;
+  const slot = new Map<string, number>();
+  kept.forEach((index, at) => slot.set(tally.labels[index]!, at));
+  const labels = kept.map((index) => tally.labels[index]!);
+  const counts = kept.map((index) => tally.counts[index] ?? 0);
+  if (other) {
+    labels.push("Other");
+    counts.push(order.slice(max).reduce((sum, index) => sum + (tally.counts[index] ?? 0), 0));
+  }
+  const codes = new Uint16Array(raw.length);
+  for (let row = 0; row < raw.length; row++) codes[row] = slot.get(keyOf(raw[row]!)) ?? (other ? max : NO_CODE);
+  return { codes, labels, counts, other };
+}
+
+/** One dot per place, coloured by a category: how many rows of each value each place holds (place j's are offsets[j] to offsets[j + 1]). */
+export interface PlaceMix {
+  offsets: Uint32Array;
+  codes: Uint16Array;
+  counts: Uint32Array;
 }
 
 export interface SeriesPoints {
@@ -39,6 +91,10 @@ export interface SeriesPoints {
   counts?: Float64Array | null;
   /** One dot per place: a row at each place, to name it from. */
   firstRows?: Uint32Array;
+  /** Each point's shape group (NO_CODE: none); for a place, the shape most of its rows have. */
+  shapeCodes?: Uint16Array | null;
+  /** One dot per place coloured by a category: the values at each place, most common first (colorCodes holds that first one). */
+  colorMix?: PlaceMix | null;
 }
 
 export interface SeriesGrid {
@@ -104,7 +160,11 @@ export function groupPlaces(
   agg: PlaceAgg,
   limit: number,
   color?: { values: Float64Array; agg: PlaceMeasureAgg },
+  categories?: { color?: Uint16Array | null; shape?: Uint16Array | null },
 ): SeriesPoints {
+  // Rows of each value at each place, keyed place * 65536 + code: one map for every place, not one per place.
+  const colorTally = categories?.color != null ? new Map<number, number>() : null;
+  const shapeTally = categories?.shape != null ? new Map<number, number>() : null;
   const index = new Map<number, number>();
   const px: number[] = [], py: number[] = [], rows: number[] = [], sum: number[] = [], seen: number[] = [], lo: number[] = [], hi: number[] = [];
   const colorSum: number[] = [], colorSeen: number[] = [], colorLo: number[] = [], colorHi: number[] = [], first: number[] = [];
@@ -133,6 +193,14 @@ export function groupPlaces(
       const cv = color.values[id]!;
       if (Number.isFinite(cv)) { colorSum[at]! += cv; colorSeen[at]!++; if (cv < colorLo[at]!) colorLo[at] = cv; if (cv > colorHi[at]!) colorHi[at] = cv; }
     }
+    if (colorTally !== null) {
+      const code = categories!.color![id]!;
+      if (code !== NO_CODE) colorTally.set(at * 65536 + code, (colorTally.get(at * 65536 + code) ?? 0) + 1);
+    }
+    if (shapeTally !== null) {
+      const code = categories!.shape![id]!;
+      if (code !== NO_CODE) shapeTally.set(at * 65536 + code, (shapeTally.get(at * 65536 + code) ?? 0) + 1);
+    }
   }
   let order = px.map((_, k) => k);
   const sampled = order.length > limit;
@@ -159,7 +227,40 @@ export function groupPlaces(
   if (n === 0) { xMin = 0; xMax = 1; yMin = 0; yMax = 1; }
   [xMin, xMax] = padded(xMin, xMax);
   [yMin, yMax] = padded(yMin, yMax);
-  return { mode: "points", x: ox, y: oy, colorValues: ocolor, colorCodes: null, size: osize, counts: ocount, firstRows: Uint32Array.from(order, (k) => first[k]!), places: true, shown: n, total, outside, xMin, xMax, yMin, yMax, sampled };
+  const colorMix = colorTally === null ? null : placeMix(colorTally, order);
+  const shapeMix = shapeTally === null ? null : placeMix(shapeTally, order);
+  return {
+    mode: "points", x: ox, y: oy, colorValues: ocolor, colorCodes: colorMix === null ? null : leading(colorMix), size: osize, counts: ocount,
+    firstRows: Uint32Array.from(order, (k) => first[k]!), places: true, shown: n, total, outside, xMin, xMax, yMin, yMax, sampled,
+    ...(colorMix === null ? {} : { colorMix }),
+    ...(shapeMix === null ? {} : { shapeCodes: leading(shapeMix) }),
+  };
+}
+
+/** The tally for the places kept, in their order, each place's values most common first. */
+function placeMix(tally: Map<number, number>, order: readonly number[]): PlaceMix {
+  const byPlace = new Map<number, [number, number][]>();
+  for (const [key, count] of tally) {
+    const place = Math.floor(key / 65536);
+    let list = byPlace.get(place);
+    if (list === undefined) byPlace.set(place, (list = []));
+    list.push([key % 65536, count]);
+  }
+  const offsets = new Uint32Array(order.length + 1);
+  const codes: number[] = [], counts: number[] = [];
+  order.forEach((place, j) => {
+    const list = (byPlace.get(place) ?? []).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    for (const [code, count] of list) { codes.push(code); counts.push(count); }
+    offsets[j + 1] = codes.length;
+  });
+  return { offsets, codes: Uint16Array.from(codes), counts: Uint32Array.from(counts) };
+}
+
+/** Each place's most common value (NO_CODE when it has none). */
+function leading(mix: PlaceMix): Uint16Array {
+  const out = new Uint16Array(mix.offsets.length - 1).fill(NO_CODE);
+  for (let j = 0; j < out.length; j++) if (mix.offsets[j + 1]! > mix.offsets[j]!) out[j] = mix.codes[mix.offsets[j]!]!;
+  return out;
 }
 
 /**
@@ -289,6 +390,8 @@ export function computeSeries(
   const pSize = size !== null ? new Float64Array(cap) : null;
   const facetCodes = options.facetCodes ?? null;
   const pFacet = facetCodes !== null ? new Uint16Array(cap) : null;
+  const shapeCodes = options.shapeCodes ?? null;
+  const pShape = shapeCodes !== null ? new Uint16Array(cap) : null;
   let shown = 0;
   let outside = 0;
   let seen = 0;
@@ -310,6 +413,7 @@ export function computeSeries(
     if (pCodes !== null) pCodes[shown] = colorCodes?.[id] ?? 0xffff;
     if (pSize !== null) pSize[shown] = size?.[id] ?? Number.NaN;
     if (pFacet !== null) pFacet[shown] = facetCodes?.[id] ?? 0xffff;
+    if (pShape !== null) pShape[shown] = shapeCodes?.[id] ?? NO_CODE;
     shown++;
   }
 
@@ -321,6 +425,7 @@ export function computeSeries(
     colorCodes: pCodes === null ? null : pCodes.subarray(0, shown),
     size: pSize === null ? null : pSize.subarray(0, shown),
     ...(pFacet === null ? {} : { facetCodes: pFacet.subarray(0, shown) }),
+    ...(pShape === null ? {} : { shapeCodes: pShape.subarray(0, shown) }),
     shown,
     total,
     outside,

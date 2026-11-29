@@ -5,8 +5,10 @@
 
 export interface MapHtmlLegend {
   title: string;
-  /** One row per class. */
-  classes?: { colour: string; label: string }[];
+  /** One row per class; `shape` is an SVG path about the origin, radius 5, drawn instead of a square swatch. */
+  classes?: { colour: string; label: string; shape?: string }[];
+  /** A second list under the first: the shapes of another column's values. */
+  shapes?: { title: string; classes: { colour: string; label: string; shape?: string }[] };
   /** Or a smooth ramp from low to high. */
   ramp?: { stops: string[]; low: string; high: string };
   /** What two sizes of dot stand for. */
@@ -34,9 +36,14 @@ export interface MapHtmlPayload {
     labels?: { spots: number[][]; order: number[]; texts: string[][]; size: number; colour: string; buffer: number; bufferColour: string };
   };
   dots?: {
-    /** Per frame: x, y, radius in pixels, colour index, and the hover text. */
-    frames: { x: number[]; y: number[]; r: number[]; c: number[]; tips: string[][] }[];
+    /**
+     * Per frame: x, y, radius in pixels, colour index, and the hover text. `s` is each dot's index into `shapes` (all
+     * circles when absent); `m`, a place split between values: [colour index, rows, colour index, rows, ...] or 0.
+     */
+    frames: { x: number[]; y: number[]; r: number[]; c: number[]; tips: string[][]; s?: number[]; m?: (number[] | 0)[] }[];
     colours: string[];
+    /** SVG paths of the marker shapes, radius 5 about the origin. */
+    shapes?: string[];
     opacity: number;
   };
   /** The person's own markers. */
@@ -79,6 +86,8 @@ canvas.dragging { cursor: grabbing; }
 .legend b { display: block; margin-bottom: 4px; font-weight: 600; }
 .legend .row { display: flex; align-items: center; gap: 6px; }
 .legend i { flex: none; width: 14px; height: 11px; border-radius: 2px; }
+.legend svg.shape { flex: none; width: 14px; height: 14px; }
+.legend b.sub { margin-top: 8px; }
 .legend .ramp { width: 170px; height: 9px; border-radius: 2px; }
 .legend .ends { display: flex; justify-content: space-between; color: var(--dim); }
 .legend .sizes { margin-top: 6px; color: var(--dim); }
@@ -187,16 +196,49 @@ const SCRIPT = `
     }
     var d = data.dots && data.dots.frames[frame];
     if (d) {
+      var shapes = (data.dots.shapes || []).map(function (path) { return new Path2D(path); });
       for (i = 0; i < d.x.length; i++) {
+        var dx = px(d.x[i]), dy = py(d.y[i]), dr = Math.max(0.5, d.r[i]);
+        var shape = d.s ? shapes[d.s[i]] : null;
+        // Shapes are drawn at radius 5 and scaled; a circle is drawn as itself.
+        ctx.save();
+        ctx.translate(dx, dy);
+        if (shape) ctx.scale(dr / 5, dr / 5);
         ctx.beginPath();
-        ctx.arc(px(d.x[i]), py(d.y[i]), d.r[i], 0, Math.PI * 2);
-        ctx.fillStyle = data.dots.colours[d.c[i]];
+        if (!shape) ctx.arc(0, 0, dr, 0, Math.PI * 2);
+        var outline = shape || null;
+        var mix = d.m ? d.m[i] : 0;
         ctx.globalAlpha = data.dots.opacity;
-        ctx.fill();
+        if (mix) {
+          // A place holding several values: slices as wide as each value's share of its rows.
+          if (outline) ctx.clip(outline); else ctx.clip();
+          var total = 0, k, angle = -Math.PI / 2, reach = (shape ? 5 : dr) * 1.6;
+          for (k = 1; k < mix.length; k += 2) total += mix[k];
+          for (k = 0; k < mix.length; k += 2) {
+            var sweep = mix[k + 1] / total * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, reach, angle, angle + sweep);
+            ctx.closePath();
+            ctx.fillStyle = data.dots.colours[mix[k]];
+            ctx.fill();
+            angle += sweep;
+          }
+          ctx.restore();
+          ctx.save();
+          ctx.translate(dx, dy);
+          if (shape) ctx.scale(dr / 5, dr / 5);
+          ctx.beginPath();
+          if (!shape) ctx.arc(0, 0, dr, 0, Math.PI * 2);
+        } else {
+          ctx.fillStyle = data.dots.colours[d.c[i]];
+          if (outline) ctx.fill(outline); else ctx.fill();
+        }
         ctx.globalAlpha = Math.min(1, data.dots.opacity + 0.3);
         ctx.strokeStyle = "rgba(0,0,0,.55)";
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
+        ctx.lineWidth = shape ? 0.8 * 5 / dr : 0.8;
+        if (outline) ctx.stroke(outline); else ctx.stroke();
+        ctx.restore();
       }
       ctx.globalAlpha = 1;
     }
@@ -333,8 +375,14 @@ const SCRIPT = `
 function legendHtml(legend: MapHtmlLegend | null, missing: boolean): string {
   if (legend === null) return "";
   const parts = [`<b>${escapeHtml(legend.title)}</b>`];
-  for (const item of legend.classes ?? []) {
-    parts.push(`<div class="row"><i style="background:${escapeHtml(item.colour)}"></i>${escapeHtml(item.label)}</div>`);
+  const row = (item: { colour: string; label: string; shape?: string }): string =>
+    item.shape === undefined
+      ? `<div class="row"><i style="background:${escapeHtml(item.colour)}"></i>${escapeHtml(item.label)}</div>`
+      : `<div class="row"><svg class="shape" viewBox="-8 -8 16 16" aria-hidden="true"><path d="${escapeHtml(item.shape)}" fill="${escapeHtml(item.colour)}" stroke="rgba(0,0,0,.55)"/></svg>${escapeHtml(item.label)}</div>`;
+  for (const item of legend.classes ?? []) parts.push(row(item));
+  if (legend.shapes !== undefined) {
+    parts.push(`<b class="sub">${escapeHtml(legend.shapes.title)}</b>`);
+    for (const item of legend.shapes.classes) parts.push(row(item));
   }
   if (legend.ramp !== undefined) {
     parts.push(`<div class="ramp" style="background:linear-gradient(90deg,${legend.ramp.stops.map(escapeHtml).join(",")})"></div><div class="ends"><span>${escapeHtml(legend.ramp.low)}</span><span>${escapeHtml(legend.ramp.high)}</span></div>`);

@@ -99,9 +99,9 @@ test("one dot per place can be coloured by the average of a number, blue to red,
   const card = page.locator(".map-card");
   const notes = card.locator(".chart-note");
   await expect(notes).toContainText("places from");
-  // A category cannot combine into one colour for a place; a number can.
+  // A number combines into one colour for a place; a category splits the place by its values (map-categories.spec.ts).
   const colour = card.getByRole("combobox", { name: "Colour column" });
-  await expect(colour.locator("option", { hasText: "usertype" })).toHaveAttribute("disabled");
+  await expect(colour.locator("option", { hasText: "usertype" })).toBeEnabled();
   await colour.selectOption((await colour.locator("option", { hasText: "tripduration" }).getAttribute("value"))!);
   await expect(notes).toContainText("colour = average tripduration");
   await expect(card.getByRole("combobox", { name: "Colour map" })).toHaveValue("Blue to red");

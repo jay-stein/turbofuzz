@@ -10,6 +10,7 @@ import { CHART_COLORS, parseChartNumber } from "./chart-utils.js";
 import { el } from "./dom.js";
 import { MapRegions } from "./map-regions.js";import type { ChartCard } from "./chart-card.js";
 import type { MarkerShape } from "./chart-card-types.js";
+import { applyShapeChoice } from "./map-categories.js";
 import { MARKER_SHAPES, MORE_PALETTES, HEX } from "./chart-card-types.js";
 
 export function buildPart4(card: ChartCard, head: HTMLElement, more: HTMLButtonElement) {
@@ -403,6 +404,10 @@ export function buildPart5(card: ChartCard, field: (label: string, input: HTMLEl
       el("label", { class: "chart-check", title: "The line as an equation in the column names, such as Total = 2.1 × Speed + 230. Shown only with the line." }, [card.fitEquationInput, " Equation"]),
     ]);
     card.dotShapeSelect.addEventListener("change", () => {
+      if (card.config.kind === "map") {
+        applyShapeChoice(card, card.dotShapeSelect.value);
+        return;
+      }
       card.config.markerShape = card.dotShapeSelect.value as MarkerShape;
       card.render();
     });

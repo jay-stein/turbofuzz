@@ -580,6 +580,8 @@ export interface ChartCardConfig {
   markLabels?: string[];
   /** The shape of the dots on a scatter or map (circle unless chosen). */
   markerShape?: MarkerShape;
+  /** Maps: a text column whose values get their own marker shapes (-1 or unset: every dot markerShape). */
+  shapeColumn?: number;
   /** Map markers: nearby ones are drawn as one numbered circle, and a click on it zooms in. */
   mapCluster?: boolean;
   /** A scatter's dashed line of best fit, and the R² beside it (both on unless switched off). */
@@ -668,6 +670,8 @@ export interface Frame {
   tickW: number;
   /** Left band reserved for a rotated Y title (0 when the axis has none). */
   labelPad: number;
+  /** Drawn for a PNG or other export: what sits beside the canvas on screen (a map's key) is drawn on it instead. */
+  exporting?: boolean;
 }
 
 export const DEFAULT_BIN_COUNT = 32;

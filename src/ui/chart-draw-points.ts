@@ -7,7 +7,8 @@
 import { drawFrameWatermark } from "./chart-draw-animated.js";
 import { cssVar } from "./chart-card-parts.js";
 import { correlationHitRegions, heatmapHitRegions } from "./chart-hit-regions.js";
-import type { SeriesGrid, SeriesPoints } from "../data/chart-series.js";
+import { NO_CODE, type SeriesGrid, type SeriesPoints } from "../data/chart-series.js";
+import { categoricalColour, categoryColours, NO_VALUE_GREY } from "./map-categories.js";
 import { contourLevels, marchingSquares, smoothGrid } from "../data/kde.js";
 import { robustRange } from "../data/dot-size.js";
 import { DEFAULT_PALETTE, isRampPalette } from "../data/palettes.js";
@@ -487,6 +488,18 @@ export function colorBuckets(card: ChartCard, result: SeriesPoints): {
     domain?: ReturnType<typeof resolveColorDomain>;
   } | null {
   const n = result.shown;
+  if (result.colorCodes !== null && categoricalColour(card, result)) {
+    // A map's values: each its own colour (or the one picked for it), "Other" grey, and no value in the muted colour.
+    const labels = card.seriesLabels ?? [];
+    const colors = categoryColours(card, labels);
+    colors.push(NO_VALUE_GREY);
+    const buckets = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const code = result.colorCodes[i]!;
+      buckets[i] = code === NO_CODE || code >= labels.length ? labels.length : code;
+    }
+    return { buckets, colors };
+  }
   if (result.colorCodes !== null) {
     const colors = card.paletteColors(12);
     const buckets = new Uint8Array(n);

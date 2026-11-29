@@ -11,6 +11,7 @@ import { TYPE_LABELS } from "../types.js";
 import type { AggregateMessage } from "../worker/protocol.js";
 import { axisKindFor, type AxisFormat, formatChartNumber, formatCompact, fillTimeAxis, formatCount, formatTick, isGroupable, isNumericType, niceTicks, plainMeasureName } from "./chart-utils.js";
 import { el } from "./dom.js";
+import { syncMapKey } from "./map-categories.js";
 import type { ChartCard } from "./chart-card.js";
 import type { Frame } from "./chart-card-types.js";
 import { refAxisTop, setRefAxis, setRefX } from "./chart-ref-lines.js";
@@ -1728,6 +1729,13 @@ export function drawGroupedLines(card: ChartCard, ctx: CanvasRenderingContext2D,
 
 /** Clickable legend under grouped time series; entries toggle line visibility. */
 export function syncLegend(card: ChartCard): void {
+  if (card.config.kind === "map") {
+    // A map's key: its colour and shape values, each one shown or hidden and recoloured from here.
+    const points = card.placeFrame() ?? card.seriesResult;
+    syncMapKey(card, points?.mode === "points" ? points : null);
+    return;
+  }
+  card.legendEl.classList.remove("map-key");
   const result = card.groupResult;
   const bubbleGroups =
     card.config.kind === "bubble"

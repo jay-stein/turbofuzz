@@ -50,7 +50,7 @@ import { timeDimension, viewSeriesInput } from "../data/timeseries/view-source.j
 import { compileFormula, evaluateFormula } from "../data/column-formula.js";
 import { formulasFromExamples } from "../data/formula-examples.js";
 import { missingnessGrid } from "../data/missingness.js";
-import { categoryCodes, computeSeries, groupPlaces } from "../data/chart-series.js";
+import { categoryCodes, computeSeries, foldCategories, groupPlaces, MAP_SHAPE_COUNT } from "../data/chart-series.js";
 import { computeRelLine, ROW_ORDER, ROW_ORDER_BINS, ROW_ORDER_EXACT } from "../data/rel-line.js";
 import { auditDates } from "../data/date-audit.js";
 import {
@@ -1966,15 +1966,33 @@ function handleGetChartSeries(message: GetChartSeriesRequest): void {
   let colorCodes: Uint16Array | null = null;
   let colorLabels: string[] | null = null;
   const colorIndex = message.colorColumn ?? -1;
+  // A map folds a text column to its most common values plus Other (any text column, however many values it has).
+  const textual = (type: string): boolean => type === "category" || type === "boolean" || type === "string";
   if (colorIndex >= 0 && colorIndex < dataset.columnCount) {
     const column = dataset.columns[colorIndex];
-    if (column.type === "category" || column.type === "boolean") {
+    if (message.colorTop !== undefined && textual(column.type)) {
+      const folded = foldCategories(column.raw, (value) => column.isNull(value), message.colorTop, column.categorySummary());
+      colorCodes = folded.codes;
+      colorLabels = folded.labels;
+    } else if (column.type === "category" || column.type === "boolean") {
       const categories = column.categories();
       colorCodes = categoryCodes(categories.bits, dataset.rowCount);
       colorLabels = categories.labels;
     } else {
       colorValues = column.numbers();
     }
+  }
+
+  let shapeCodes: Uint16Array | null = null;
+  let shapeLabels: string[] | undefined;
+  const shapeColumn = message.shapeColumn === undefined || message.shapeColumn < 0 ? undefined : dataset.columns[message.shapeColumn];
+  if (shapeColumn !== undefined && textual(shapeColumn.type)) {
+    // Every value its own shape when there are few enough; otherwise one fewer, and the last shape for Other.
+    const summary = shapeColumn.categorySummary();
+    const keep = summary.labels.length <= MAP_SHAPE_COUNT ? MAP_SHAPE_COUNT : MAP_SHAPE_COUNT - 1;
+    const folded = foldCategories(shapeColumn.raw, (value) => shapeColumn.isNull(value), keep, summary);
+    shapeCodes = folded.codes;
+    shapeLabels = folded.labels;
   }
 
   let size: Float64Array | null = null;
@@ -2006,6 +2024,7 @@ function handleGetChartSeries(message: GetChartSeriesRequest): void {
       message.places.agg,
       message.limit ?? 20_000,
       colorValues === null ? undefined : { values: colorValues, agg: message.places.colorAgg ?? "mean" },
+      { color: colorCodes, shape: shapeCodes },
     )
     : computeSeries(
       xNumbers,
@@ -2021,6 +2040,7 @@ function handleGetChartSeries(message: GetChartSeriesRequest): void {
         gridRows: 72,
         clip: message.clip,
         facetCodes,
+        shapeCodes,
       },
     );
   const correlation = computeCorrelation([xNumbers, yNumbers], ids).values[1] ?? Number.NaN;
@@ -2033,6 +2053,8 @@ function handleGetChartSeries(message: GetChartSeriesRequest): void {
     if (result.colorValues !== null) transfer.push(result.colorValues.buffer);
     if (result.colorCodes !== null) transfer.push(result.colorCodes.buffer);
     if (result.facetCodes) transfer.push(result.facetCodes.buffer);
+    if (result.shapeCodes) transfer.push(result.shapeCodes.buffer);
+    if (result.colorMix) transfer.push(result.colorMix.offsets.buffer, result.colorMix.codes.buffer, result.colorMix.counts.buffer);
     if (result.size !== null) transfer.push(result.size.buffer);
     if (result.counts) transfer.push(result.counts.buffer);
   }
@@ -2047,6 +2069,7 @@ function handleGetChartSeries(message: GetChartSeriesRequest): void {
       colorColumn: colorIndex,
       sizeColumn: sizeIndex,
       colorLabels,
+      ...(shapeLabels === undefined ? {} : { shapeLabels }),
       ...(facetLabels === undefined || result.mode !== "points" || result.facetCodes === undefined ? {} : { facetLabels }),
       ms: performance.now() - started,
       correlation,
