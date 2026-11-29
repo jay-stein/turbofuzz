@@ -140,6 +140,7 @@ export function applyShapeChoice(card: ChartCard, value: string): void {
     card.hiddenShapes.clear();
     card.generation++;
     card.refreshSeries();
+    card.refreshAnimation();
     return;
   }
   const hadColumn = (card.config.shapeColumn ?? -1) >= 0;
@@ -149,6 +150,7 @@ export function applyShapeChoice(card: ChartCard, value: string): void {
   if (hadColumn) {
     card.generation++;
     card.refreshSeries();
+    card.refreshAnimation();
   }
   card.render();
 }

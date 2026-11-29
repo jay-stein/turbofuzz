@@ -39,6 +39,7 @@ export function frameKey(step: FrameStep): { bucket(value: number): number; labe
 }
 import type { GridMeasure } from "./chart-stats.js";
 import { robustRange } from "./dot-size.js";
+import { leading, NO_CODE, placeMix, type PlaceMix } from "./chart-series.js";
 
 export interface AnimationFrame {
   time: number;
@@ -93,6 +94,10 @@ export interface PlaceAnimation {
   /** The size and colour values, same layout; size is the row count when no column sizes the dots. */
   size: Float64Array;
   color: Float64Array | null;
+  /** Coloured by a text column: the values at each place in each frame (same frames × places cells), most common first. */
+  colorMix?: PlaceMix;
+  /** Shaped by a text column: the shape most of a place's rows have in each frame (NO_CODE: none). */
+  shapeCodes?: Uint16Array;
   /** One scale across every frame, so a colour or a size means the same thing all the way through. */
   sizeRange: { min: number; max: number } | null;
   colorRange: { min: number; max: number } | null;
@@ -163,6 +168,7 @@ export function computePlaceFrames(
   limit: number,
   size?: GridMeasure,
   color?: { values: Float64Array; agg: FrameAgg },
+  categories?: { color?: Uint16Array | null; shape?: Uint16Array | null },
 ): AnimationResult {
   const { frames, index, missing } = frameTimes(times, ids, grain);
   const key = frameKey(grain);
@@ -208,6 +214,11 @@ export function computePlaceFrames(
   const counts = new Uint32Array(cells);
   const sizeMeasure = size === undefined ? null : new PlaceMeasure(size.values, size.agg, cells);
   const colorMeasure = color === undefined ? null : new PlaceMeasure(color.values, color.agg, cells);
+  // Rows of each value in each cell, keyed cell * 65536 + code (cells stay under MAX_PLACE_CELLS, so the key is exact).
+  const colorCodes = categories?.color ?? null;
+  const shapeCodes = categories?.shape ?? null;
+  const colorTally = colorCodes === null ? null : new Map<number, number>();
+  const shapeTally = shapeCodes === null ? null : new Map<number, number>();
   for (let position = 0; position < ids.length; position++) {
     const place = placeOf[position]!;
     if (place < 0) continue;
@@ -218,6 +229,14 @@ export function computePlaceFrames(
     counts[cell]!++;
     sizeMeasure?.add(cell, row);
     colorMeasure?.add(cell, row);
+    if (colorTally !== null) {
+      const code = colorCodes![row]!;
+      if (code !== NO_CODE) colorTally.set(cell * 65536 + code, (colorTally.get(cell * 65536 + code) ?? 0) + 1);
+    }
+    if (shapeTally !== null) {
+      const code = shapeCodes![row]!;
+      if (code !== NO_CODE) shapeTally.set(cell * 65536 + code, (shapeTally.get(cell * 65536 + code) ?? 0) + 1);
+    }
   }
   const sizes = sizeMeasure?.finish() ?? Float64Array.from(counts, (count) => (count === 0 ? Number.NaN : count));
   const colors = colorMeasure?.finish() ?? null;
@@ -244,6 +263,8 @@ export function computePlaceFrames(
       counts,
       size: sizes,
       color: colors,
+      ...(colorTally === null ? {} : { colorMix: placeMix(colorTally, cells) }),
+      ...(shapeTally === null ? {} : { shapeCodes: leading(placeMix(shapeTally, cells)) }),
       sizeRange: lo === Number.POSITIVE_INFINITY ? null : { min: lo, max: hi },
       colorRange: colors === null ? null : robustRange(colors, colors.length),
     },

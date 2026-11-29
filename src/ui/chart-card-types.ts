@@ -362,6 +362,8 @@ export interface ChartCardOptions {
     measure?: { column: number; agg: "sum" | "mean" | "min" | "max" };
     groupColumn?: number;
     colorMeasure?: { column: number; agg: "sum" | "mean" | "min" | "max" };
+    colorCategory?: { column: number; top: number };
+    shapeColumn?: number;
     labelColumn?: number;
     chartFilter?: { column: number; code: number };
     chartExclude?: ChartExclusion[];

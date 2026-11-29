@@ -1956,6 +1956,27 @@ function chartScopedIds(
  * encodings. Numeric arrays are computed fresh inside `computeSeries`, so the
  * column caches are never transferred (which would detach them).
  */
+/** A map folds a text column to its most common values plus Other (any text column, however many values it has). */
+function textualType(type: string): boolean {
+  return type === "category" || type === "boolean" || type === "string";
+}
+
+/** A map's colour by a text column: each row's code among the `top` most common values plus Other; null for other columns. */
+function mapColorCodes(index: number, top: number): { codes: Uint16Array; labels: string[] } | null {
+  const column = state().dataset.columns[index];
+  if (column === undefined || !textualType(column.type)) return null;
+  return foldCategories(column.raw, (value) => column.isNull(value), top, column.categorySummary());
+}
+
+/** A map's shape by a text column: every value its own shape when there are few enough; otherwise one fewer, and the last shape for Other. */
+function mapShapeCodes(index: number | undefined): { codes: Uint16Array; labels: string[] } | null {
+  const column = index === undefined || index < 0 ? undefined : state().dataset.columns[index];
+  if (column === undefined || !textualType(column.type)) return null;
+  const summary = column.categorySummary();
+  const keep = summary.labels.length <= MAP_SHAPE_COUNT ? MAP_SHAPE_COUNT : MAP_SHAPE_COUNT - 1;
+  return foldCategories(column.raw, (value) => column.isNull(value), keep, summary);
+}
+
 function handleGetChartSeries(message: GetChartSeriesRequest): void {
   const { dataset } = state();
   const xColumn = dataset.columns[message.xColumn];
@@ -1966,12 +1987,10 @@ function handleGetChartSeries(message: GetChartSeriesRequest): void {
   let colorCodes: Uint16Array | null = null;
   let colorLabels: string[] | null = null;
   const colorIndex = message.colorColumn ?? -1;
-  // A map folds a text column to its most common values plus Other (any text column, however many values it has).
-  const textual = (type: string): boolean => type === "category" || type === "boolean" || type === "string";
   if (colorIndex >= 0 && colorIndex < dataset.columnCount) {
     const column = dataset.columns[colorIndex];
-    if (message.colorTop !== undefined && textual(column.type)) {
-      const folded = foldCategories(column.raw, (value) => column.isNull(value), message.colorTop, column.categorySummary());
+    const folded = message.colorTop === undefined ? null : mapColorCodes(colorIndex, message.colorTop);
+    if (folded !== null) {
       colorCodes = folded.codes;
       colorLabels = folded.labels;
     } else if (column.type === "category" || column.type === "boolean") {
@@ -1983,17 +2002,9 @@ function handleGetChartSeries(message: GetChartSeriesRequest): void {
     }
   }
 
-  let shapeCodes: Uint16Array | null = null;
-  let shapeLabels: string[] | undefined;
-  const shapeColumn = message.shapeColumn === undefined || message.shapeColumn < 0 ? undefined : dataset.columns[message.shapeColumn];
-  if (shapeColumn !== undefined && textual(shapeColumn.type)) {
-    // Every value its own shape when there are few enough; otherwise one fewer, and the last shape for Other.
-    const summary = shapeColumn.categorySummary();
-    const keep = summary.labels.length <= MAP_SHAPE_COUNT ? MAP_SHAPE_COUNT : MAP_SHAPE_COUNT - 1;
-    const folded = foldCategories(shapeColumn.raw, (value) => shapeColumn.isNull(value), keep, summary);
-    shapeCodes = folded.codes;
-    shapeLabels = folded.labels;
-  }
+  const shapes = mapShapeCodes(message.shapeColumn);
+  const shapeCodes = shapes?.codes ?? null;
+  const shapeLabels = shapes?.labels;
 
   let size: Float64Array | null = null;
   const sizeIndex = message.sizeColumn ?? -1;
@@ -3193,12 +3204,18 @@ function handleGetAnimation(message: GetAnimationRequest): void {
       message.bins ?? 20_000,
       gridMeasure(dataset, message.measure),
       colorColumn === undefined || message.colorMeasure === undefined ? undefined : { values: colorColumn.numbers(), agg: message.colorMeasure.agg },
+      {
+        color: message.colorCategory === undefined ? null : (mapColorCodes(message.colorCategory.column, message.colorCategory.top)?.codes ?? null),
+        shape: mapShapeCodes(message.shapeColumn)?.codes ?? null,
+      },
     );
     const places = result.places!;
     const named = namesOf(message.labelColumn, places.firstRows);
     if (named !== undefined) places.labels = named;
     const transfer: Transferable[] = [places.x.buffer, places.y.buffer, places.counts.buffer, places.size.buffer];
     if (places.color !== null) transfer.push(places.color.buffer);
+    if (places.colorMix !== undefined) transfer.push(places.colorMix.offsets.buffer, places.colorMix.codes.buffer, places.colorMix.counts.buffer);
+    if (places.shapeCodes !== undefined) transfer.push(places.shapeCodes.buffer);
     post(
       { type: "animation", requestId: message.requestId, result, ms: performance.now() - started },
       transfer,

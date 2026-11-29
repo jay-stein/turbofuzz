@@ -1349,6 +1349,10 @@ export type GetAnimationRequest = {
   labelColumn?: number;
   /** places: what colours the dots, per place and frame. */
   colorMeasure?: { column: number; agg: "sum" | "mean" | "min" | "max" };
+  /** places: a text column that colours the dots by its most common values plus Other, folded as the still map folds it. */
+  colorCategory?: { column: number; top: number };
+  /** places: a text column that gives each dot a shape, folded as the still map folds it. */
+  shapeColumn?: number;
   chartFilter?: { column: number; code: number };
   /** Chart-scoped exclusions applied after the filter above. */
   chartExclude?: ChartExclusion[];

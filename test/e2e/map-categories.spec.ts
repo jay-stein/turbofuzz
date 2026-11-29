@@ -94,3 +94,45 @@ test("past ten values the rest share a grey Other, and shapes come from a second
   await expect(viewer.locator(".legend")).toContainText("sex");
   expect(errors).toEqual([]);
 });
+
+test("stepping through the days keeps each bird's colour and shape, and a place's colours follow that day's rows", async ({ page }) => {
+  // Each bird on its own track over three days; on day 2 rob and tom share the roost, on day 3 only davo is there.
+  const lines = ["bird_name,sex,date_time,lat,lon"];
+  BIRDS.forEach((bird, b) => {
+    for (let day = 1; day <= 3; day++) {
+      for (let k = 0; k < 4; k++) lines.push(`${bird},${b === 1 ? "f" : "m"},2013-08-0${day} 0${k}:00:00,${(50 + b * 2 + k * 0.1).toFixed(3)},${(-2 + b * 3 + day * 0.2).toFixed(3)}`);
+    }
+  });
+  lines.push("rob,m,2013-08-02 09:00:00,52.000,1.000", "tom,f,2013-08-02 09:00:00,52.000,1.000", "davo,m,2013-08-03 09:00:00,52.000,1.000");
+  await page.setViewportSize({ width: 1400, height: 950 });
+  await page.goto("/");
+  await page.locator('input[type="file"]').first().setInputFiles({ name: "tracks.csv", mimeType: "text/csv", buffer: Buffer.from(lines.join("\n")) });
+  await page.locator(".nav-row").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".view-tabs button", { hasText: "Map" }).click();
+  const card = page.locator(".map-card");
+  await card.locator('select[aria-label="Colour column"]').selectOption({ label: "bird_name (Category)" });
+  await card.locator('select[aria-label="Dot shape"]').selectOption({ label: "sex" });
+  await card.locator(".chart-animate-btn").click();
+  await expect(card.getByRole("combobox", { name: "Frame length" })).toHaveValue("day");
+  await expect(keyNames(page)).toHaveText(["davo", "rob", "tom"]);
+
+  await page.getByRole("button", { name: "Export map" }).click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.locator(".context-menu .context-item", { hasText: "Interactive web page" }).click()]);
+  const html = readFileSync((await download.path())!, "utf8");
+  const data = JSON.parse(/<script type="application\/json" id="map-data">([\s\S]*?)<\/script>/.exec(html)![1]!.replace(/\\u003c/g, "<")) as {
+    dots: { colors: string[]; frames: { c: number[]; s?: number[]; m?: (number[] | 0)[]; tips: string[][] }[] };
+  };
+  const frames = data.dots.frames;
+  expect(frames).toHaveLength(3);
+  // Every frame has three birds' colours, not one colour for all, and two shapes for the two sexes.
+  for (const frame of frames) {
+    expect(new Set(frame.c).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(frame.s).size).toBe(2);
+  }
+  // The roost is split on day 2 only (rob and tom), and is davo's alone on day 3.
+  expect((frames[0]!.m ?? []).filter((entry) => entry !== 0)).toHaveLength(0);
+  expect((frames[1]!.m ?? []).filter((entry) => entry !== 0)).toHaveLength(1);
+  expect((frames[2]!.m ?? []).filter((entry) => entry !== 0)).toHaveLength(0);
+  expect(frames[1]!.tips.some((tip) => tip.some((line) => /^bird_name: .*rob 1.*tom 1/.test(line)))).toBe(true);
+});

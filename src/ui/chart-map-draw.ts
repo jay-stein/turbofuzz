@@ -6,7 +6,7 @@
  */
 import { cssVar } from "./chart-card-parts.js";
 import { basemapCaches, DETAIL_LON_SPAN, loadBasemap } from "./chart-basemap.js";
-import { NO_CODE, type SeriesPoints } from "../data/chart-series.js";
+import { leading, NO_CODE, pickMix, type SeriesPoints } from "../data/chart-series.js";
 import { addMapShapePath, drawMapKey, drawSplitDot, isMixed, isTextType, MAP_SHAPES, mapKeyGroups, mixLine, OTHER_GREY, shapeOf, shapePathData, syncShapeChoices, visibleOf } from "./map-categories.js";
 import { num, summarise } from "../data/chart-extract.js";
 import { dataRange, robustRange, dotRadii } from "../data/dot-size.js";
@@ -243,12 +243,17 @@ export function placeFrame(card: ChartCard): SeriesPoints | null {
   }
   const pick = (values: ArrayLike<number>, base: number): Float64Array => Float64Array.from(keep, (place) => values[base + place]!);
   card.framePlaces = keep;
+  // A text column: this frame's values at each place, so a place's colours change as its rows do.
+  const cells = anim.colorMix === undefined && anim.shapeCodes === undefined ? [] : keep.map((place) => offset + place);
+  const colorMix = anim.colorMix === undefined ? null : pickMix(anim.colorMix, cells);
   return {
     mode: "points",
     x: pick(anim.x, 0),
     y: pick(anim.y, 0),
     colorValues: anim.color === null ? null : pick(anim.color, offset),
-    colorCodes: null,
+    colorCodes: colorMix === null ? null : leading(colorMix),
+    ...(colorMix === null ? {} : { colorMix }),
+    ...(anim.shapeCodes === undefined ? {} : { shapeCodes: Uint16Array.from(cells, (cell) => anim.shapeCodes![cell]!) }),
     size: pick(anim.size, offset),
     counts: pick(anim.counts, offset),
     places: true,

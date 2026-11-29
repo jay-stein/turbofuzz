@@ -10,6 +10,7 @@ import { encodeGif, type GifFrameInput } from "../data/gif.js";
 import { squarifyLayout } from "../data/treemap.js";
 import type { TimeGrain } from "../data/aggregate.js";
 import { MAX_FRAMES } from "../data/chart-frames.js";
+import { MAP_COLOR_TOP } from "../data/chart-series.js";
 import type { ColumnMeta } from "../worker/protocol.js";
 import { axisKindFor, type AxisFormat, CHART_KIND_LABELS, formatCount, formatTick, isGroupable, isNumericType, niceTicks } from "./chart-utils.js";
 import { el } from "./dom.js";
@@ -246,6 +247,9 @@ export function refreshAnimation(card: ChartCard): void {
       chart === "places" && colorMeta !== undefined && isNumericType(colorMeta.type)
         ? { column: card.config.colorColumn, agg: card.config.mapColorAgg ?? "mean" }
         : undefined,
+    // A text column colours each place by its values in the frame, folded as the still map folds it, so the key fits every frame.
+    ...(chart === "places" && colorMeta !== undefined && !isNumericType(colorMeta.type) ? { colorCategory: { column: card.config.colorColumn, top: MAP_COLOR_TOP } } : {}),
+    ...(chart === "places" && (card.config.shapeColumn ?? -1) >= 0 ? { shapeColumn: card.config.shapeColumn } : {}),
     ...(chart === "places" && card.mapLabelColumn() >= 0 ? { labelColumn: card.mapLabelColumn() } : {}),
     ...card.chartScope(),
   })

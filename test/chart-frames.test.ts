@@ -202,6 +202,24 @@ test("place frames hold each place's measures per period, on one scale across pe
   assert.ok(places.colorRange !== null);
 });
 
+test("place frames carry each period's values of a text column at each place, and the shape most of its rows have", () => {
+  const day = 86_400_000;
+  // One roost over two days: day 1 rob, rob, tom; day 2 tom only. A second place has a row with no value on day 1.
+  const times = Float64Array.of(0, 0, 0, day, 0);
+  const x = Float64Array.of(1, 1, 1, 1, 2);
+  const y = Float64Array.of(5, 5, 5, 5, 6);
+  const NONE = 0xffff;
+  const bird = Uint16Array.of(0, 0, 1, 1, NONE); // rob, rob, tom, tom, —
+  const sex = Uint16Array.of(0, 0, 1, 1, 1); // m, m, f, f, f
+  const places = computePlaceFrames(times, x, y, allIds(5), "day", 100, undefined, undefined, { color: bird, shape: sex }).places!;
+  const mix = places.colorMix!;
+  // Cells are frame-major: day 1 roost, day 1 second place, day 2 roost, day 2 second place.
+  assert.deepEqual([...mix.offsets], [0, 2, 2, 3, 3]);
+  assert.deepEqual([...mix.codes], [0, 1, 1], "most rows first: rob before tom on day 1, then tom alone on day 2");
+  assert.deepEqual([...mix.counts], [2, 1, 1]);
+  assert.deepEqual([...places.shapeCodes!], [0, 1, 1, NONE]);
+});
+
 test("place frames keep the busiest places when frames times places would be too many", () => {
   const n = 40;
   const times = Float64Array.from({ length: n }, () => 0);

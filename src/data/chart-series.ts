@@ -237,8 +237,11 @@ export function groupPlaces(
   };
 }
 
-/** The tally for the places kept, in their order, each place's values most common first. */
-function placeMix(tally: Map<number, number>, order: readonly number[]): PlaceMix {
+/**
+ * The tally (keyed place * 65536 + code) for the places kept, in their order, each place's values most common first.
+ * `order` is the places kept, or a count for places 0 to count - 1 (the map's frames × places cells).
+ */
+export function placeMix(tally: Map<number, number>, order: readonly number[] | number): PlaceMix {
   const byPlace = new Map<number, [number, number][]>();
   for (const [key, count] of tally) {
     const place = Math.floor(key / 65536);
@@ -246,18 +249,39 @@ function placeMix(tally: Map<number, number>, order: readonly number[]): PlaceMi
     if (list === undefined) byPlace.set(place, (list = []));
     list.push([key % 65536, count]);
   }
-  const offsets = new Uint32Array(order.length + 1);
+  const n = typeof order === "number" ? order : order.length;
+  const offsets = new Uint32Array(n + 1);
   const codes: number[] = [], counts: number[] = [];
-  order.forEach((place, j) => {
-    const list = (byPlace.get(place) ?? []).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-    for (const [code, count] of list) { codes.push(code); counts.push(count); }
+  for (let j = 0; j < n; j++) {
+    const list = byPlace.get(typeof order === "number" ? j : order[j]!);
+    if (list !== undefined) {
+      list.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+      for (const [code, count] of list) { codes.push(code); counts.push(count); }
+    }
     offsets[j + 1] = codes.length;
-  });
+  }
   return { offsets, codes: Uint16Array.from(codes), counts: Uint32Array.from(counts) };
 }
 
+/** Some places of a mix, in the order given (one frame's places out of every frame's). */
+export function pickMix(mix: PlaceMix, cells: readonly number[]): PlaceMix {
+  const offsets = new Uint32Array(cells.length + 1);
+  let size = 0;
+  cells.forEach((cell, j) => {
+    size += mix.offsets[cell + 1]! - mix.offsets[cell]!;
+    offsets[j + 1] = size;
+  });
+  const codes = new Uint16Array(size), counts = new Uint32Array(size);
+  cells.forEach((cell, j) => {
+    const from = mix.offsets[cell]!, to = mix.offsets[cell + 1]!;
+    codes.set(mix.codes.subarray(from, to), offsets[j]!);
+    counts.set(mix.counts.subarray(from, to), offsets[j]!);
+  });
+  return { offsets, codes, counts };
+}
+
 /** Each place's most common value (NO_CODE when it has none). */
-function leading(mix: PlaceMix): Uint16Array {
+export function leading(mix: PlaceMix): Uint16Array {
   const out = new Uint16Array(mix.offsets.length - 1).fill(NO_CODE);
   for (let j = 0; j < out.length; j++) if (mix.offsets[j + 1]! > mix.offsets[j]!) out[j] = mix.codes[mix.offsets[j]!]!;
   return out;
