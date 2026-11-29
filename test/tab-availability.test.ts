@@ -12,7 +12,12 @@ test("research tabs are greyed only when this table has nothing for them, each w
   assert.match(gaps.timeseries ?? "", /No date column/);
   assert.match(gaps.map ?? "", /No latitude and longitude/);
   assert.equal(gaps.relationships, undefined);
-  assert.equal(gaps.outliers, undefined, "Outliers also checks text, so it is never greyed");
+  assert.equal(gaps.outliers, undefined, "one number column is enough for Outliers");
+  assert.match(gaps.clusters ?? "", /at least two number columns/);
+
+  const text = researchGaps([col("name", "string"), col("city", "category"), col("customer_id", "integer")], 50);
+  assert.match(text.outliers ?? "", /No number columns/, "a text-only table greys Outliers; an ID column does not count");
+  assert.match(text.clusters ?? "", /No number columns/);
 
   const full = [col("day", "date"), col("lat", "number"), col("lon", "number"), col("price", "number")];
   assert.deepEqual(researchGaps(full, 50), {});

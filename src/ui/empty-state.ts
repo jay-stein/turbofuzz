@@ -80,5 +80,7 @@ export function emptyState(spec: EmptyStateSpec): HTMLElement {
 export const EMPTY_ICONS = {
   timeseries: '<path d="M3 16l5-6 4 3 5-8 4 4"/><path d="M3 21h18"/>',
   map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  outliers: '<circle cx="6" cy="16" r="1.4"/><circle cx="10" cy="13.5" r="1.4"/><circle cx="13" cy="17.5" r="1.4"/><circle cx="8.5" cy="18.5" r="1.4"/><circle cx="18" cy="6" r="2.2"/>',
+  clusters: '<circle cx="7" cy="8" r="1.6"/><circle cx="10" cy="5.5" r="1.6"/><circle cx="5.5" cy="12" r="1.6"/><circle cx="16" cy="15" r="1.6"/><circle cx="19" cy="18.5" r="1.6"/><circle cx="14.5" cy="19" r="1.6"/><circle cx="18" cy="6" r="1.6"/>',
   relationships: '<circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.3 8.6l2.5 7M15.7 8.6l-2.5 7M8.5 7h7"/>',
 } as const;

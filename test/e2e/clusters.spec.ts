@@ -88,3 +88,21 @@ test("Clusters: fit, pick k, read the profiles, pin a row, export, add the clust
   await expect(page.locator(".workspace")).toContainText("distance_to_centre", { timeout: 15_000 });
   await expect(page.locator(".workspace")).toContainText("Top spenders");
 });
+
+test("a text-only table greys Outliers and Clusters, and each page says it needs numbers", async ({ page }) => {
+  const lines = ["name,city,colour"];
+  for (let i = 0; i < 120; i++) lines.push(`Person ${i},${["Leeds", "York", "Bath"][i % 3]},${["red", "blue"][i % 2]}`);
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(lines.join("\n")) });
+  await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
+  for (const name of ["Outliers", "Clusters"]) {
+    const tab = page.getByRole("tab", { name });
+    await expect(tab).toHaveClass(/unavailable/);
+    await expect(tab).toHaveAttribute("title", /No number columns/);
+    await tab.click();
+    await expect(page.locator(".page-empty-title:visible")).toHaveText("No numbers in this table");
+  }
+  await page.getByRole("tab", { name: "Outliers" }).click();
+  await expect(page.getByRole("button", { name: /Add outlier info to table/ })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Other checks" })).toBeVisible();
+});

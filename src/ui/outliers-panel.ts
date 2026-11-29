@@ -20,7 +20,8 @@ import type {
   SimilarClustersMessage,
 } from "../worker/protocol.js";
 import { fetchRowPeek, renderRowPeek, type RowPeek, type RowPeekSource } from "./outliers-row-peek.js";
-import { isIdLikeColumn, isNumericType } from "./chart-utils.js";
+import { isNumericType } from "./chart-utils.js";
+import { groupableNumberColumns } from "./tab-availability.js";
 import { openOutlierAddDialog } from "./outliers-add.js";
 import { downloadScatterPng, drawLegendRow, openScatterHtml, type ScatterExport } from "./plot-export.js";
 import type { FlagOutliersOp } from "../data/transform-ops.js";
@@ -384,6 +385,8 @@ export class OutliersPanel {
   private syncAddButton(): void {
     const ready = (this.method === "isolationForest" || this.method === "pca" || this.method === "lof") && this.selectedFeatures.size >= 2;
     this.addButton.disabled = !ready;
+    // A text-only table has no map to add from: hide the button rather than show it greyed.
+    this.addButton.hidden = this.metas.length > 0 && this.numericFeatures().length === 0;
     this.addButton.title = ready ? "Add whether each row is an outlier as a new column" : "Pick a map method (Isolation Forest, PCA or LOF) and at least two number columns";
   }
 
@@ -471,26 +474,13 @@ export class OutliersPanel {
   }
 
   private defaultFeatures(): number[] {
-    const out: number[] = [];
-    this.metas.forEach((meta, index) => {
-      if (out.length >= 8) return;
-      if (meta.role === "provenance") return;
-      if (!isNumericType(meta.type)) return;
-      if (isIdLikeColumn(meta, this.rowCount)) return;
-      out.push(index);
-    });
-    return out;
+    return this.numericFeatures()
+      .slice(0, 8)
+      .map((entry) => entry.index);
   }
 
   private numericFeatures(): { index: number; meta: ColumnMeta }[] {
-    const out: { index: number; meta: ColumnMeta }[] = [];
-    this.metas.forEach((meta, index) => {
-      if (meta.role === "provenance") return;
-      if (!isNumericType(meta.type)) return;
-      if (isIdLikeColumn(meta, this.rowCount)) return;
-      out.push({ index, meta });
-    });
-    return out;
+    return groupableNumberColumns(this.metas, this.rowCount);
   }
 
   private key(method: OutlierMethod, mode: OutlierMode): string {
@@ -930,6 +920,24 @@ export class OutliersPanel {
         const trees = method === "isolationForest" ? ` (${this.forestTrees} trees)` : "";
         this.shown = { key, label: `${METHOD_LABELS[method]}${trees} at ${level}`, rows: flaggedRows(result) };
       }
+    }
+    const numbers = this.numericFeatures();
+    if (numbers.length === 0) {
+      // A text-only table: the map has nothing to measure, so say so; the text checks below still run.
+      wrap.append(
+        emptyState({
+          icon: EMPTY_ICONS.outliers,
+          title: "No numbers in this table",
+          lead: "The outlier map scores rows by how far their measured values sit from the rest, so it needs number columns. Text alone gives little to go on.",
+          needs: [{ ok: false, label: "A number column that measures something", detail: `none among the ${this.metas.length} columns (IDs and codes do not count)` }],
+          foot: "If a column holds numbers stored as text, change its type to Number on the Table page. The checks below still look for odd text values.",
+          layout: "banner",
+        }),
+        this.buildOtherChecks(),
+        this.buildCategoricalSignals(),
+      );
+      this.contentEl.append(wrap);
+      return;
     }
     // Setup on one line, then the chart at the centre, then everything to dig in below it.
     wrap.append(this.buildScopeBar(), this.buildFeaturePicker());

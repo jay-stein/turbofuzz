@@ -6,7 +6,8 @@
  */
 import { el } from "./dom.js";
 import { pageHead } from "./page-head.js";
-import { isIdLikeColumn, isNumericType } from "./chart-utils.js";
+import { groupableNumberColumns } from "./tab-availability.js";
+import { emptyState, EMPTY_ICONS } from "./empty-state.js";
 import { ClustersPlot, clusterColor, clusterColorVar, shortValue } from "./clusters-plot.js";
 import { openAddToTableDialog, type AddToTablePreview } from "./add-to-table-dialog.js";
 import { exportClusterHtml, exportClusterPng } from "./clusters-export.js";
@@ -112,6 +113,10 @@ export class ClustersPage {
   private readonly caption = el("p", { class: "clu-caption" });
   private readonly status = el("div", { class: "clu-status", role: "status" });
   private readonly profiles = el("section", { class: "clu-card clu-profiles", "aria-label": "Cluster profiles" });
+  private readonly headActions = el("div", { class: "clu-head-actions" });
+  private readonly layout = el("div", { class: "clu-layout" });
+  /** What the page needs, shown instead of everything else when the table has fewer than two number columns. */
+  private readonly empty = el("div", { class: "clu-empty" });
 
   constructor(
     private readonly root: HTMLElement,
@@ -131,11 +136,13 @@ export class ClustersPage {
     this.addButton.addEventListener("click", () => this.openAdd());
     const head = el("div", { class: "clu-head" }, [
       pageHead("Clusters", "Group rows that look alike, see what sets each group apart, and add the group to the table."),
-      el("div", { class: "clu-head-actions" }, [reseed, this.addButton]),
+      this.headActions,
     ]);
+    this.headActions.append(reseed, this.addButton);
     const stage = el("main", { class: "clu-card clu-stage" }, [this.band, this.toolbar, this.status, this.plot.element, this.legend, this.caption]);
+    this.layout.append(this.rail, stage, this.profiles);
     // An inner block, not the host: the host is a flex item, and a size container there would collapse.
-    root.append(el("div", { class: "clu-page" }, [head, this.strip, el("div", { class: "clu-layout" }, [this.rail, stage, this.profiles])]));
+    root.append(el("div", { class: "clu-page" }, [head, this.empty, this.strip, this.layout]));
     this.buildToolbar();
     this.render();
   }
@@ -153,12 +160,7 @@ export class ClustersPage {
 
   /** Number columns that can be grouped on: not identifiers, not provenance. */
   private candidates(): { index: number; meta: ColumnMeta }[] {
-    const out: { index: number; meta: ColumnMeta }[] = [];
-    this.metas.forEach((meta, index) => {
-      if (meta.role === "provenance" || !isNumericType(meta.type) || isIdLikeColumn(meta, this.rowCount)) return;
-      out.push({ index, meta });
-    });
-    return out;
+    return groupableNumberColumns(this.metas, this.rowCount);
   }
 
   private columnIndices(): number[] {
@@ -251,6 +253,30 @@ export class ClustersPage {
   }
 
   private render(): void {
+    const numbers = this.candidates().map((c) => c.meta.name);
+    const missing = this.metas.length > 0 && numbers.length < 2;
+    this.empty.hidden = !missing;
+    this.headActions.hidden = missing;
+    this.strip.hidden = missing;
+    this.layout.hidden = missing;
+    if (missing) {
+      this.empty.replaceChildren(
+        emptyState({
+          icon: EMPTY_ICONS.clusters,
+          title: numbers.length === 0 ? "No numbers in this table" : "Only one number column",
+          lead: "Clusters groups rows by how close their measured values are, so it needs at least two number columns to measure distance on.",
+          needs: [
+            {
+              ok: false,
+              label: "Two or more number columns",
+              detail: numbers.length === 0 ? `none among the ${this.metas.length} columns (IDs and codes do not count)` : `only ${numbers[0]}`,
+            },
+          ],
+          foot: "If a column holds numbers stored as text, change its type to Number on the Table page.",
+        }),
+      );
+      return;
+    }
     this.renderAddButton();
     this.renderStrip();
     this.renderRail();
