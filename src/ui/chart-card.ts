@@ -1738,14 +1738,18 @@ export class ChartCard {
     let cssHeight = Math.min(Math.round(roomy ? cssWidth * 0.625 : (cssWidth * 9) / 16), cap);
     if (this.options.docked === true && this.focusOverlay === null && wrap !== null) {
       // The plot takes what the window has left below it, so the whole chart is in view at once.
-      const scroller = this.root.closest(".workspace-body");
+      const scroller = this.root.closest(".workspace-body, .map-host");
       const top = wrap.getBoundingClientRect().top + (scroller?.scrollTop ?? 0);
       this.dockedTop = top;
       // The playback bar sits under the plot when there are frames to step through.
       const playback = (this.animationResult?.frames.length ?? 0) > 1 ? 48 : 0;
       // The selection strip sits above the canvas inside the wrap.
       const strip = this.selectionSlot?.offsetHeight ?? 0;
-      cap = Math.max(300, Math.round(window.innerHeight - top - 74 - playback - strip));
+      // A map keeps at least 60% of the window: on a short screen the page scrolls a little rather than
+      // flatten the map to a strip. Its page leaves less below the plot (just the one-line note).
+      const map = this.config.kind === "map";
+      const floor = map ? Math.max(420, Math.round(window.innerHeight * 0.6)) : 300;
+      cap = Math.max(floor, Math.round(window.innerHeight - top - (map ? 66 : 74) - playback - strip));
       cssHeight = Math.min(cap, Math.round(cssWidth * 0.8));
     }
     const dpr = window.devicePixelRatio || 1;
@@ -1777,7 +1781,7 @@ export class ChartCard {
     }
     // Drawing can add a legend above the plot; then the height above was worked out too low.
     if (this.options.docked === true && this.focusOverlay === null && wrap !== null) {
-      const scroller = this.root.closest(".workspace-body");
+      const scroller = this.root.closest(".workspace-body, .map-host");
       const top = wrap.getBoundingClientRect().top + (scroller?.scrollTop ?? 0);
       if (top !== this.dockedTop) this.scheduleRender(true);
     }
@@ -2102,10 +2106,14 @@ export class ChartCard {
     const tickW = widestTick === "" ? 0 : ctx.measureText(widestTick).width;
     const labelPad = yTitle ? 20 * ui : 0;
     const baseLeft = 56 * ui;
-    const left = Math.max(baseLeft, tickW + 8) + labelPad;
-    const right = 18 * ui;
-    const top = (this.panelUi !== null ? 24 : this.plotHasHeadline ? (this.config.title.trim() !== "" && this.options.titleOutside !== true ? 40 : 28) : 58) * ui;
-    const bottom = (this.panelUi !== null ? 26 : 40 + (xTitle ? 14 : 0)) * ui;
+    // A map on screen has no axes: it runs to a thin edge instead of leaving the room ticks would take.
+    // (Its legends and zoom buttons sit inside the plot; exports keep their framed layout.)
+    const bareMap = this.config.kind === "map" && this.panelUi === null && !forExport;
+    const left = bareMap ? 6 * ui : Math.max(baseLeft, tickW + 8) + labelPad;
+    const right = (bareMap ? 6 : 18) * ui;
+    const drawnTitle = this.config.title.trim() !== "" && this.options.titleOutside !== true;
+    const top = (this.panelUi !== null ? 24 : this.plotHasHeadline ? (drawnTitle ? 40 : bareMap ? 6 : 28) : 58) * ui;
+    const bottom = (this.panelUi !== null ? 26 : bareMap ? 6 : 40 + (xTitle ? 14 : 0)) * ui;
     return {
       ui,
       left,

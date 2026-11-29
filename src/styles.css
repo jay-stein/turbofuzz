@@ -4576,15 +4576,17 @@ mark {
   align-self: center;
 }
 
+/* In the card's header row, before the data source, taking the room the buttons leave. */
 .map-page input.map-title-input {
-  width: 100%;
-  padding: 4px 8px;
-  margin-left: -9px;
+  flex: 1 1 260px;
+  min-width: 160px;
+  padding: 3px 8px;
+  margin-left: -6px;
   font: inherit;
-  font-size: var(--fs-page-title);
+  font-size: var(--fs-lg);
   font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.03em;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   color: var(--text);
   background: transparent;
   border: 1px solid transparent;
@@ -4676,12 +4678,12 @@ mark {
 }
 
 .map-page .chart-card-layout.docked {
-  grid-template-columns: minmax(0, 1fr) 296px;
+  grid-template-columns: minmax(0, 1fr) 272px;
 }
 
-/* The page has a title and tools above the card: the settings must end inside the window, so their scrollbar can be seen and used. */
+/* The page has tools above the card: the settings must end inside the window, so their scrollbar can be seen and used. */
 .map-page .chart-card-layout.docked > .chart-sidebar {
-  max-height: calc(100vh - 320px);
+  max-height: calc(100vh - 276px);
   min-height: 300px;
 }
 
@@ -14865,8 +14867,9 @@ button.qp-tile:hover {
 }
 
 /* ---------------------------------------------------------------- Map page */
-.map-host { flex: 1; min-height: 0; overflow-y: auto; padding: var(--page-pad) var(--page-pad) 40px; }
-.map-page { display: flex; flex-direction: column; gap: 10px; color: var(--text); font-size: var(--fs-sm); }
+/* The map is the page: tight edges so it gets the room. */
+.map-host { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 12px; }
+.map-page { display: flex; flex-direction: column; gap: 8px; color: var(--text); font-size: var(--fs-sm); }
 .map-page .grow { flex: 1; }
 /* The page scrolls; its sections keep their height instead of shrinking under each other. */
 .map-page > * { flex: none; }

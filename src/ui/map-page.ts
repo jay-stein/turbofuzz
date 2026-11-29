@@ -198,9 +198,13 @@ export function createMapPage(host: HTMLElement, options: MapPageOptions): MapPa
     dataLayer.body.replaceChildren(...[...side.children].filter((child) => child !== head && child !== layers));
     if (head !== null) head.after(layers);
     else side.prepend(fitMarkers, layers);
+    // The title sits in the card's own header row, so it costs the map no height of its own.
+    const cardHead = target.root.querySelector(".chart-card-head");
+    if (cardHead !== null) cardHead.prepend(titleInput);
+    else cardHost.before(titleInput);
   }
 
-  host.append(toolbar, titleInput, empty, cardHost);
+  host.append(toolbar, empty, cardHost);
   const syncSize = (): void => {
     sizeSlider.value = String(markersPanel.size());
     sizeOut.textContent = `${markersPanel.size()}px`;
