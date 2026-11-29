@@ -13,6 +13,14 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
 
+# The offline service worker saves the app's own files on the device, so it needs to fetch from this
+# site; nowhere else (scripts/offline-sw.ts, SW_CSP). The page keeps connect-src 'none'. Always
+# revalidated, so a new deploy's worker is found on the next visit.
+/sw.js
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; connect-src 'self'
+  Cache-Control: no-cache
+
 # Vite emits content-hashed asset filenames, so they can be cached forever.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

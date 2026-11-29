@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
+import { offlinePlugin } from "./scripts/offline-sw.js";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -16,6 +17,8 @@ function gitBuild(): string {
 
 export default defineConfig({
   base: "/",
+  // Writes /sw.js after the build, so the app saves itself on the device and works with no internet.
+  plugins: [offlinePlugin()],
   // What a report says built it: the version, and the commit it came from.
   define: {
     __APP_VERSION__: JSON.stringify(version),

@@ -943,6 +943,21 @@ textarea:focus {
   margin-bottom: 20px;
 }
 
+/* Saved for offline use, saving, or why not. */
+.about-offline-line {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.about-offline-line[data-state="ready"] {
+  color: var(--ok-text);
+}
+
+.about-offline-line[data-state="failed"] {
+  color: var(--danger);
+}
+
 @media (max-width: 600px) {
   .about-card {
     padding: 18px 16px;

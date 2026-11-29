@@ -5,6 +5,7 @@
 
 import { APP_BUILD, APP_BUILD_DATE, APP_VERSION } from "../data/provenance.js";
 import { el } from "./dom.js";
+import { offlineText, onOfflineChange } from "./offline.js";
 
 const AUTHOR = {
   name: "Jay Stein",
@@ -71,10 +72,16 @@ export function versionLine(version: string, build: string | null, date: string 
   return ["Version " + version, build === null ? null : `build ${build}`, updated === null ? null : `updated ${updated}`].filter((part) => part !== null).join(" · ");
 }
 
-/** The Version card: which build this is and when the code was last built. */
+/** The Version card: which build this is, when the code was last built, and whether it is saved for offline use. */
 export function buildVersion(): HTMLElement {
+  const offline = el("p", { class: "about-offline-line", "data-testid": "offline-line", role: "status" });
+  onOfflineChange((state) => {
+    offline.textContent = offlineText(state);
+    offline.dataset.state = state.state;
+  });
   return el("section", { class: "about-card about-version", "aria-labelledby": "version-title" }, [
     el("div", { class: "about-eyebrow", id: "version-title" }, ["Version"]),
     el("p", { class: "about-version-line", "data-testid": "version-line" }, [versionLine(APP_VERSION, APP_BUILD, APP_BUILD_DATE)]),
+    offline,
   ]);
 }
