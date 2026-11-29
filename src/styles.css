@@ -4366,7 +4366,10 @@ mark {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 6vh 20px 20px;
+  /* The scroller's own padding, top and bottom: a window's pinned title and buttons sit that far past it, at the screen's edge. */
+  --scroller-pad-top: 6vh;
+  --scroller-pad-bottom: 20px;
+  padding: var(--scroller-pad-top) 20px var(--scroller-pad-bottom);
   background: rgb(0 0 0 / 45%);
   overflow: auto;
 }
@@ -4396,6 +4399,9 @@ mark {
   box-shadow: -10px 0 30px rgb(16 24 40 / 14%);
   overflow: auto;
   overscroll-behavior: contain;
+  /* A drawer scrolls itself: its own padding is what the pinned title and buttons reach past. */
+  --scroller-pad-top: 16px;
+  --scroller-pad-bottom: 18px;
 }
 
 .modal-head {
@@ -4403,6 +4409,28 @@ mark {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 12px;
+}
+
+/*
+ * A window taller than the screen scrolls on its backdrop. Its title (with the ×) and its buttons stay in view
+ * while the middle scrolls, so Apply is never thousands of pixels down. When it fits, nothing moves.
+ */
+.modal > .modal-head {
+  position: sticky;
+  top: calc(0px - var(--scroller-pad-top, 0px));
+  z-index: 3;
+  background: var(--panel);
+  /* Room above the title when pinned to the screen's top; the margin takes it back so nothing moves. */
+  padding-top: 10px;
+  margin-top: -10px;
+}
+.modal > .clean-footer {
+  position: sticky;
+  bottom: calc(0px - var(--scroller-pad-bottom, 0px));
+  z-index: 3;
+  background: var(--panel);
+  padding-bottom: 12px;
+  margin-bottom: -12px;
 }
 
 .modal-head h2 {
@@ -10802,6 +10830,9 @@ label.null-row {
   max-width: none;
   max-height: 96vh;
   overflow: auto;
+  /* It scrolls itself, inside its own padding. */
+  --scroller-pad-top: 16px;
+  --scroller-pad-bottom: 18px;
 }
 
 .stats-modal-title {
@@ -12710,6 +12741,7 @@ summary:focus-visible,
 
 /* Toasts and tips never sit on top of an open dialog or drawer. */
 body:has(.modal-overlay) .toast,
+body:has(.context-menu) .toast,
 body:has(.modal-overlay) .hint-callout,
 body:has([role="menu"]) .hint-callout,
 body:has(.th-filter-popover) .hint-callout {
@@ -15842,7 +15874,7 @@ button.qp-tile:hover {
 .ts-info:hover, .ts-info:focus-visible { color: var(--text); border-color: var(--ts-forecast); outline: none; }
 .ts-link { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .ts-docs-modal { width: min(1180px, 100%); padding: 0; }
-.ts-docs-modal .modal-head { padding: 14px 18px 10px; }
+.ts-docs-modal .modal-head { padding: 14px 18px 10px; margin-top: 0; }
 .ts-docs-grid { display: grid; grid-template-columns: 230px minmax(0, 1fr); height: min(78vh, 880px); border-top: 1px solid var(--border); }
 .ts-docs-nav { overflow-y: auto; padding: 8px 8px 16px; border-right: 1px solid var(--border); background: var(--panel-2); }
 .ts-docs-nav h4 { margin: 12px 8px 4px; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
