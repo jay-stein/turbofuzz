@@ -2404,7 +2404,7 @@ Three columns, stacking on narrow screens:
   reads "✓ Cluster info added · Edit".
 - It opens a dialog (×, Esc or a click outside closes it) with:
   - the column name (default `cluster`);
-  - the values: Cluster names / Numbers;
+  - the values: Number and name (default) / Number / Name;
   - optional `distance_to_centre`;
   - optional `cluster_confidence` (Gaussian mixture only);
   - a striped preview of the first 8 rows;
@@ -2465,7 +2465,7 @@ write a flag is the small per-column "Flag “X”" button inside a row's detail
 column at a time.
 
 - **Main column** (default name `is_outlier`), using the page's current method and
-  flag setting. The values are a choice: `true/false` (default) or `1/0`.
+  flag setting. The values are a choice: both (default: `is_outlier` true/false plus `is_outlier_flag` 1/0), `true/false` or `1/0`.
 - **Optional extra columns:**
   - `outlier_score`: the method's score, so rows can be sorted;
   - `outlier_methods`: how many methods agree, e.g. `3 of 4`;

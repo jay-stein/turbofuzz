@@ -77,10 +77,10 @@ test("Clusters: fit, pick k, read the profiles, pin a row, export, add the clust
   await host.getByRole("button", { name: /Add cluster info to table/ }).click();
   const dialog = page.getByRole("dialog", { name: "Add cluster info to the table" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator(".addt-table th.new")).toHaveText(["cluster"]);
+  await expect(dialog.locator(".addt-table th.new")).toHaveText(["cluster", "cluster_name"]);
   await expect(dialog.locator(".addt-summary")).toContainText("Top spenders");
   await dialog.getByText("Also add").first().click();
-  await expect(dialog.locator(".addt-table th.new")).toHaveText(["cluster", "distance_to_centre"]);
+  await expect(dialog.locator(".addt-table th.new")).toHaveText(["cluster", "cluster_name", "distance_to_centre"]);
   await dialog.getByRole("button", { name: "Add column" }).click();
   await expect(host.getByRole("button", { name: /Cluster info added/ })).toBeVisible();
 

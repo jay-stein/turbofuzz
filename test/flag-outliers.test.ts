@@ -51,6 +51,16 @@ test("1/0 values, a score, method agreement and a reason, each as its own column
   assert.equal(out.columns[6].raw[0], "", "a row that is not flagged has no reason");
 });
 
+test("both mode writes true/false and, next to it, 1/0", () => {
+  const out = applyTransformOps("t", table(), [op({ values: "both" })]);
+  assert.deepEqual(out.columns.slice(3).map((column) => column.name), ["is_outlier", "is_outlier_flag"]);
+  const map: Record<string, string> = { true: "1", false: "0", "": "" };
+  out.columns[3].raw.forEach((value, row) => assert.equal(out.columns[4].raw[row], map[value]));
+  assert.equal(out.columns[4].raw[301], "1");
+  const schema = schemaAfter([{ name: "id", numeric: false }], op({ values: "both" }));
+  assert.deepEqual(schema.slice(1), [{ name: "is_outlier", numeric: false }, { name: "is_outlier_flag", numeric: true }]);
+});
+
 test("the same table gives the same flags (seeded), and the step describes itself", () => {
   const a = applyTransformOps("t", table(), [op()]).columns[3].raw;
   const b = applyTransformOps("t", table(), [op()]).columns[3].raw;

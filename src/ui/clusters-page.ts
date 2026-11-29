@@ -689,7 +689,7 @@ export class ClustersPage {
       columns: result.columns.slice(),
       model: result.model,
       name: state.name,
-      values: state.choice === "number" ? "number" : "name",
+      values: state.choice === "number" ? "number" : state.choice === "name" ? "name" : "both",
       names: result.effects.map((_, c) => this.names[c] ?? `Cluster ${c + 1}`),
       ...(state.extras.has("distance") ? { distanceName: "distance_to_centre" } : {}),
       ...(state.extras.has("confidence") && result.model.method === "gmm" ? { confidenceName: "cluster_confidence" } : {}),
@@ -707,10 +707,11 @@ export class ClustersPage {
       defaultName: "cluster",
       choiceLabel: "Values",
       choices: [
-        { value: "name", label: "Cluster names" },
-        { value: "number", label: "Numbers" },
+        { value: "both", label: "Number and name" },
+        { value: "number", label: "Number" },
+        { value: "name", label: "Name" },
       ],
-      choice: "name",
+      choice: "both",
       extras: [
         { id: "distance", code: "distance_to_centre", label: "to sort rows from typical to borderline", checked: false },
         ...(result.model.method === "gmm" ? [{ id: "confidence", code: "cluster_confidence", label: "the probability of the assigned cluster", checked: false }] : []),
@@ -735,12 +736,12 @@ export class ClustersPage {
     const message = await this.options.preview(op, replace);
     const after = message.after;
     if (after === undefined) return null;
-    const added = 1 + (op.distanceName !== undefined ? 1 : 0) + (op.confidenceName !== undefined ? 1 : 0);
+    const added = 1 + (op.values === "both" ? 1 : 0) + (op.distanceName !== undefined ? 1 : 0) + (op.confidenceName !== undefined ? 1 : 0);
     const total = after.columns.length;
     const firstNew = total - added;
     const keep = [0, ...result.columns.slice(0, 2)].filter((index, i, all) => index < firstNew && all.indexOf(index) === i);
     const pick = [...keep, ...Array.from({ length: added }, (_, i) => firstNew + i)];
-    const summary = result.effects.map((_, c) => ({ label: op.values === "number" ? String(c + 1) : (op.names[c] ?? ""), count: result.tableCounts[c] ?? 0, swatch: clusterColor(c) }));
+    const summary = result.effects.map((_, c) => ({ label: op.values === "number" ? String(c + 1) : op.values === "both" ? `${c + 1} · ${op.names[c] ?? ""}` : (op.names[c] ?? ""), count: result.tableCounts[c] ?? 0, swatch: clusterColor(c) }));
     if (result.tableNoise > 0) summary.push({ label: "(empty) noise", count: result.tableNoise, swatch: clusterColor(-1) });
     if (result.tableMissing > 0) summary.push({ label: "(empty) a value is missing", count: result.tableMissing, swatch: clusterColor(-1) });
     return {

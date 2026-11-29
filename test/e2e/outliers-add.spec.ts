@@ -23,10 +23,10 @@ test("Outliers: the big button adds whether each row is an outlier, with a reaso
   await add.click();
   const dialog = page.getByRole("dialog", { name: "Add outlier info to the table" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator(".addt-table th.new")).toHaveText(["is_outlier"]);
+  await expect(dialog.locator(".addt-table th.new")).toHaveText(["is_outlier", "is_outlier_flag"]);
   await expect(dialog.locator(".addt-summary")).toContainText(/Flags \d+ of 600 rows/);
   await dialog.getByText("outlier_reason").click();
-  await expect(dialog.locator(".addt-table th.new")).toHaveText(["is_outlier", "outlier_reason"]);
+  await expect(dialog.locator(".addt-table th.new")).toHaveText(["is_outlier", "is_outlier_flag", "outlier_reason"]);
   await dialog.getByRole("radio", { name: "1 / 0" }).click();
   await expect(dialog.getByRole("radio", { name: "1 / 0" })).toHaveAttribute("aria-checked", "true");
   await dialog.getByRole("button", { name: "Add column" }).click();

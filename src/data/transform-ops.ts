@@ -134,7 +134,8 @@ export interface ClusterOp {
   columns: number[];
   model: ClusterModel;
   name: string;
-  values: "name" | "number";
+  /** "both": the number under `name`, and the cluster's name in a second column `<name>_name`. */
+  values: "name" | "number" | "both";
   /** Cluster names, by cluster number. */
   names: string[];
   /** Also add the distance to the cluster's centre under this name. */
@@ -144,17 +145,19 @@ export interface ClusterOp {
 }
 
 /** The names the cluster step's new columns get, after the names already taken. */
-export function clusterOutputNames(op: ClusterOp, taken: readonly string[]): { label: string; distance?: string; confidence?: string } {
+export function clusterOutputNames(op: ClusterOp, taken: readonly string[]): { label: string; title?: string; distance?: string; confidence?: string } {
   const used = [...taken];
   const take = (base: string): string => {
     const name = freeColumnName(base, used);
     used.push(name);
     return name;
   };
-  const label = take(op.name.trim() || "cluster");
+  const base = op.name.trim() || "cluster";
+  const label = take(base);
+  const title = op.values === "both" ? take(`${base}_name`) : undefined;
   const distance = op.distanceName !== undefined && op.distanceName.trim() !== "" ? take(op.distanceName) : undefined;
   const confidence = op.confidenceName !== undefined && op.confidenceName.trim() !== "" && op.model.method === "gmm" ? take(op.confidenceName) : undefined;
-  return { label, distance, confidence };
+  return { label, title, distance, confidence };
 }
 
 function clusterColumns(columns: readonly ColumnData[], op: ClusterOp): ColumnData[] {
@@ -163,10 +166,11 @@ function clusterColumns(columns: readonly ColumnData[], op: ClusterOp): ColumnDa
   const rowCount = columns[0]?.raw.length ?? 0;
   const result = assignRaw(op.model, raw as Float64Array[], rowCount);
   const names = clusterOutputNames(op, columns.map((column) => column.name));
-  const label = (cluster: number): string =>
-    cluster < 0 ? "" : op.values === "number" ? String(cluster + 1) : (op.names[cluster] ?? `Cluster ${cluster + 1}`);
+  const id = (cluster: number): string => (cluster < 0 ? "" : String(cluster + 1));
+  const title = (cluster: number): string => (cluster < 0 ? "" : (op.names[cluster] ?? `Cluster ${cluster + 1}`));
   const number = (value: number): string => (Number.isFinite(value) ? value.toFixed(3) : "");
-  const out = [...columns, ColumnData.create(names.label, Array.from(result.labels, label))];
+  const out = [...columns, ColumnData.create(names.label, Array.from(result.labels, op.values === "name" ? title : id))];
+  if (names.title !== undefined) out.push(ColumnData.create(names.title, Array.from(result.labels, title)));
   if (names.distance !== undefined) out.push(ColumnData.create(names.distance, Array.from(result.distance, number)));
   if (names.confidence !== undefined && result.confidence !== null) out.push(ColumnData.create(names.confidence, Array.from(result.confidence, number)));
   return out;
@@ -188,7 +192,8 @@ export interface FlagOutliersOp {
   trees?: number;
   seed: number;
   name: string;
-  values: "bool" | "number";
+  /** "both": true/false under `name`, and 1/0 in a second column `<name>_flag`. */
+  values: "bool" | "number" | "both";
   scoreName?: string;
   /** How many of the three methods flag the row, as "2 of 3". */
   methodsName?: string;
@@ -197,7 +202,7 @@ export interface FlagOutliersOp {
 }
 
 /** The names the outlier step's new columns get, after the names already taken. */
-export function outlierOutputNames(op: FlagOutliersOp, taken: readonly string[]): { label: string; score?: string; methods?: string; reason?: string } {
+export function outlierOutputNames(op: FlagOutliersOp, taken: readonly string[]): { label: string; flag?: string; score?: string; methods?: string; reason?: string } {
   const used = [...taken];
   const take = (base: string | undefined): string | undefined => {
     if (base === undefined || base.trim() === "") return undefined;
@@ -205,7 +210,10 @@ export function outlierOutputNames(op: FlagOutliersOp, taken: readonly string[])
     used.push(name);
     return name;
   };
-  return { label: take(op.name.trim() || "is_outlier") ?? "is_outlier", score: take(op.scoreName), methods: take(op.methodsName), reason: take(op.reasonName) };
+  const base = op.name.trim() || "is_outlier";
+  const label = take(base) ?? base;
+  const flag = op.values === "both" ? take(`${base}_flag`) : undefined;
+  return { label, flag, score: take(op.scoreName), methods: take(op.methodsName), reason: take(op.reasonName) };
 }
 
 /** Flags per row (1 flagged, 0 not, -1 not scored) and scores, for one method over every row. */
@@ -240,6 +248,7 @@ function flagOutliersColumns(columns: readonly ColumnData[], op: FlagOutliersOp)
   const yes = op.values === "number" ? "1" : "true";
   const no = op.values === "number" ? "0" : "false";
   const out = [...columns, ColumnData.create(names.label, Array.from(main.flags, (flag) => (flag < 0 ? "" : flag === 1 ? yes : no)))];
+  if (names.flag !== undefined) out.push(ColumnData.create(names.flag, Array.from(main.flags, (flag) => (flag < 0 ? "" : String(flag)))));
   if (names.score !== undefined) out.push(ColumnData.create(names.score, Array.from(main.scores, (score) => (Number.isFinite(score) ? score.toFixed(4) : ""))));
   if (names.methods !== undefined) {
     const runs = (["isolationForest", "pca", "lof"] as const).map((method) => (method === op.method ? main : outlierFlags(columns, op, method)));
@@ -1411,7 +1420,8 @@ export function schemaAfter(schema: readonly ColumnSchema[], op: TransformOp): C
       const names = clusterOutputNames(op, schema.map((entry) => entry.name));
       return [
         ...schema,
-        { name: names.label, numeric: op.values === "number" },
+        { name: names.label, numeric: op.values !== "name" },
+        ...(names.title === undefined ? [] : [{ name: names.title, numeric: false }]),
         ...(names.distance === undefined ? [] : [{ name: names.distance, numeric: true }]),
         ...(names.confidence === undefined ? [] : [{ name: names.confidence, numeric: true }]),
       ];
@@ -1421,6 +1431,7 @@ export function schemaAfter(schema: readonly ColumnSchema[], op: TransformOp): C
       return [
         ...schema,
         { name: names.label, numeric: op.values === "number" },
+        ...(names.flag === undefined ? [] : [{ name: names.flag, numeric: true }]),
         ...(names.score === undefined ? [] : [{ name: names.score, numeric: true }]),
         ...(names.methods === undefined ? [] : [{ name: names.methods, numeric: false }]),
         ...(names.reason === undefined ? [] : [{ name: names.reason, numeric: false }]),

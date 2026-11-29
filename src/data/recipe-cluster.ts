@@ -14,7 +14,7 @@ const pyMatrix = (rows: readonly (readonly number[])[]): string => `[${rows.map(
 export function clusterScriptLines(
   op: ClusterOp,
   names: readonly string[],
-  outputs: { label: string; distance?: string; confidence?: string },
+  outputs: { label: string; title?: string; distance?: string; confidence?: string },
   target: "pandas" | "polars",
 ): string[] {
   const columns = op.columns.map((index) => names[index] ?? `column ${index + 1}`);
@@ -73,13 +73,12 @@ export function clusterScriptLines(
     }
   }
   lines.push("_lab[~_ok] = -1", "_dist[~_ok] = np.nan", "_conf[~_ok] = np.nan");
-  const label =
-    op.values === "number"
-      ? "np.where(_lab >= 0, (_lab + 1).astype(str), None)"
-      : `np.where(_lab >= 0, np.array(${pyList(op.names)} + [None], dtype=object)[np.where(_lab >= 0, _lab, ${op.names.length})], None)`;
+  const id = "np.where(_lab >= 0, (_lab + 1).astype(str), None)";
+  const title = `np.where(_lab >= 0, np.array(${pyList(op.names)} + [None], dtype=object)[np.where(_lab >= 0, _lab, ${op.names.length})], None)`;
   const assign = (name: string, values: string): string =>
     target === "pandas" ? `df[${JSON.stringify(name)}] = ${values}` : `df = df.with_columns(pl.Series(${JSON.stringify(name)}, (${values}).tolist()))`;
-  lines.push(assign(outputs.label, label));
+  lines.push(assign(outputs.label, op.values === "name" ? title : id));
+  if (outputs.title !== undefined) lines.push(assign(outputs.title, title));
   if (outputs.distance !== undefined) lines.push(assign(outputs.distance, "np.round(_dist, 3)"));
   if (outputs.confidence !== undefined) lines.push(assign(outputs.confidence, "np.round(_conf, 3)"));
   return lines;

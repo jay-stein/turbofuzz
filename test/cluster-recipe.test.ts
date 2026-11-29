@@ -53,6 +53,22 @@ test("numbers mode writes 1..k and a taken name gets a suffix", () => {
   assert.ok(out.columns[3].raw.every((value) => value === "" || ["1", "2", "3"].includes(value)));
 });
 
+test("both mode writes the number and, next to it, the cluster's name", () => {
+  const { columns, raw } = table(120);
+  const op: ClusterOp = { ...opFor("kmeans", raw, 120), values: "both", distanceName: undefined, confidenceName: undefined };
+  const out = applyTransformOps("t", columns, [op]);
+  assert.deepEqual(out.columns.slice(3).map((column) => column.name), ["segment", "segment_name"]);
+  for (let i = 0; i < 120; i++) {
+    const id = out.columns[3].raw[i];
+    assert.equal(out.columns[4].raw[i], id === "" ? "" : op.names[Number(id) - 1]);
+  }
+  const schema = schemaAfter([{ name: "id", numeric: false }, { name: "spend", numeric: true }, { name: "visits", numeric: true }], op);
+  assert.deepEqual(schema.slice(3), [{ name: "segment", numeric: true }, { name: "segment_name", numeric: false }]);
+  const script = clusterScriptLines(op, ["id", "spend", "visits"], clusterOutputNames(op, ["id", "spend", "visits"]), "pandas").join("\n");
+  assert.match(script, /df\["segment"\] = np\.where\(_lab >= 0, \(_lab \+ 1\)/);
+  assert.match(script, /df\["segment_name"\] = np\.where/);
+});
+
 test("column names that look like Python words stay as they are in the script", () => {
   const { raw } = table(120);
   const op = { ...opFor("kmeans", raw, 120), names: ["true story", "null island", "False"] };
@@ -68,7 +84,7 @@ for (const method of ["kmeans", "gmm", "dbscan"] as const) {
   test(`the Polars script rebuilds the ${method} column exactly`, { skip: python ? false : "python with numpy and polars is not installed" }, () => {
     const rows = 400;
     const { columns, raw } = table(rows);
-    const op = opFor(method, raw, rows);
+    const op: ClusterOp = { ...opFor(method, raw, rows), values: "both" };
     const app = applyTransformOps("t", columns, [op]);
     const dir = mkdtempSync(join(tmpdir(), "tf-cluster-"));
     const csv = ["id,spend,visits", ...Array.from({ length: rows }, (_, i) => `${columns[0].raw[i]},${columns[1].raw[i]},${columns[2].raw[i]}`)].join("\n");
@@ -78,12 +94,13 @@ for (const method of ["kmeans", "gmm", "dbscan"] as const) {
       "import json, polars as pl",
       `df = pl.read_csv(${JSON.stringify(join(dir, "in.csv"))}, infer_schema_length=0)`,
       ...clusterScriptLines(op, ["id", "spend", "visits"], outputs, "polars"),
-      `print(json.dumps(df[${JSON.stringify(outputs.label)}].to_list()))`,
+      `print(json.dumps([df[${JSON.stringify(outputs.label)}].to_list(), df[${JSON.stringify(outputs.title)}].to_list()]))`,
     ].join("\n");
     writeFileSync(join(dir, "run.py"), script);
     const run = spawnSync("python", [join(dir, "run.py")], { encoding: "utf8", cwd: dir });
     assert.equal(run.status, 0, run.stderr);
-    const fromScript = (JSON.parse(run.stdout) as (string | null)[]).map((value) => value ?? "");
-    assert.deepEqual(fromScript, app.columns[3].raw);
+    const [ids, titles] = (JSON.parse(run.stdout) as (string | null)[][]).map((list) => list.map((value) => value ?? ""));
+    assert.deepEqual(ids, app.columns[3].raw);
+    assert.deepEqual(titles, app.columns[4].raw);
   });
 }

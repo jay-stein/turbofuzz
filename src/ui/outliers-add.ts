@@ -30,7 +30,7 @@ export function openOutlierAddDialog(context: OutlierAddContext): void {
     ...(context.method === "isolationForest" ? { trees: context.trees } : {}),
     seed: 42,
     name: state.name,
-    values: state.choice === "number" ? "number" : "bool",
+    values: state.choice === "number" ? "number" : state.choice === "bool" ? "bool" : "both",
     ...(state.extras.has("score") ? { scoreName: "outlier_score" } : {}),
     ...(state.extras.has("methods") ? { methodsName: "outlier_methods" } : {}),
     ...(state.extras.has("reason") ? { reasonName: "outlier_reason" } : {}),
@@ -41,10 +41,11 @@ export function openOutlierAddDialog(context: OutlierAddContext): void {
     defaultName: "is_outlier",
     choiceLabel: "Values",
     choices: [
+      { value: "both", label: "Both" },
       { value: "bool", label: "true / false" },
       { value: "number", label: "1 / 0" },
     ],
-    choice: "bool",
+    choice: "both",
     extras: [
       { id: "score", code: "outlier_score", label: "the method's score, to sort rows by how unusual they are", checked: false },
       { id: "methods", code: "outlier_methods", label: "how many of the three methods flag the row (slower: runs all three)", checked: false },
@@ -57,7 +58,7 @@ export function openOutlierAddDialog(context: OutlierAddContext): void {
       const message = await context.preview(op);
       const after = message.after;
       if (after === undefined) return null;
-      const added = 1 + (op.scoreName !== undefined ? 1 : 0) + (op.methodsName !== undefined ? 1 : 0) + (op.reasonName !== undefined ? 1 : 0);
+      const added = 1 + (op.values === "both" ? 1 : 0) + (op.scoreName !== undefined ? 1 : 0) + (op.methodsName !== undefined ? 1 : 0) + (op.reasonName !== undefined ? 1 : 0);
       const firstNew = after.columns.length - added;
       const keep = [0, ...context.columns.slice(0, 2)].filter((index, i, all) => index < firstNew && all.indexOf(index) === i);
       const pick = [...keep, ...Array.from({ length: added }, (_, i) => firstNew + i)];

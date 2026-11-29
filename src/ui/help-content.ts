@@ -318,7 +318,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         "Below the column network are the Pearson heatmap, ranked Pearson/Spearman/Cramér's V/η² associations, functional-dependency links and an explain-a-column narrative. Click a matrix cell, text link, association or dependency edge for detail.",
         "The column network uses at most 6 text, 6 category and 8 numeric columns, and samples up to 20,000 rows for the analysis. Sampling and analysed-row counts are stated above the matrix.",
         "Show flagged rows turns the last analysis into a normal table filter; Clear outlier filter removes it. Missing values are excluded from the matrix and counted explicitly, never imputed silently.",
-        "Add outlier info to table (the big button by the heading) adds is_outlier, true/false or 1/0, scored with the map's method, columns and flag level over the whole table, and, if ticked, the score, how many of the three methods agree, and the column furthest from typical. It is a seeded Recipe step, so the same flags come back on reload; rows with a missing value get an empty cell.",
+        "Add outlier info to table (the big button by the heading) adds is_outlier as true/false, 1/0 or both (is_outlier plus is_outlier_flag as 1/0), scored with the map's method, columns and flag level over the whole table, and, if ticked, the score, how many of the three methods agree, and the column furthest from typical. It is a seeded Recipe step, so the same flags come back on reload; rows with a missing value get an empty cell.",
       ),
       note(
         "No network request is made: the analysis runs in the worker from the loaded data. Results are deterministic for the same rows, features, threshold and seed.",
@@ -342,7 +342,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         "Large tables: k-means fits on a 50,000-row sample and is then refined on all rows; the mixture fits on 30,000 rows; DBSCAN finds dense groups in 4,000 rows and every other row joins its nearest core point within ε. Every row of the table is assigned.",
       ),
       note(
-        "Add cluster info to table adds a column of cluster names or numbers (and, if ticked, the distance to the centre and the mixture's confidence) to every row. It is a Recipe step that stores the fitted model, so the column comes back the same when the file reloads, and the pandas and Polars scripts rebuild it with numpy. Rows with a missing value get an empty cell.",
+        "Add cluster info to table adds the cluster number and its name (cluster and cluster_name), or just one of them (and, if ticked, the distance to the centre and the mixture's confidence) to every row. It is a Recipe step that stores the fitted model, so the column comes back the same when the file reloads, and the pandas and Polars scripts rebuild it with numpy. Rows with a missing value get an empty cell.",
       ),
     ],
   },
