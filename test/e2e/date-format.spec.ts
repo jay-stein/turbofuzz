@@ -29,6 +29,22 @@ test("year-month text converts to dates with the format that fits, picked for yo
   await expect(page.locator("select.th-type").first()).toHaveValue("date");
 });
 
+test("Convert values → To date opens the same format window, and finds dates run together month first", async ({ page }) => {
+  const days = ["03072024", "12252023", "01312024", "07042024", "11302024", "02292024", "10152023", "06302024"];
+  await load(page, ["visit,count", ...days.map((d, i) => `"${d}",${i}`)].join("\n"));
+  await page.locator(".table-header .th-label", { hasText: "visit" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Convert values" }).click();
+  await page.getByRole("menuitem", { name: "To date…" }).click();
+  const dialog = page.locator(".cast-modal");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Date format", { exact: true })).toHaveValue("fmt:MMDDYYYY");
+  await expect(dialog.locator(".date-format-suggest")).toContainText("%m%d%Y");
+  await expect(dialog.locator(".cast-summary")).toContainText("8 of 8 values will be converted");
+  await dialog.getByRole("button", { name: "Convert to Date" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".tr .td[data-col=\"0\"]").first()).toHaveText("2024-03-07");
+});
+
 test("a custom format can be typed and is checked as you type", async ({ page }) => {
   await load(page, "when,value\n15h 03/2024,1\n16h 04/2024,2\n17h 05/2024,3\n");
   await page.locator("select.th-type").first().selectOption("datetime");

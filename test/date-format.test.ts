@@ -70,6 +70,18 @@ test("an explicit format rides on the date order everywhere dates are read", () 
   assert.equal(new Date(classifyDateValue("1749-01", "fmt:YYYY-MM")!.ms).toISOString(), "1749-01-01T00:00:00.000Z");
 });
 
+test("dates run together month first (%m%d%Y) are found and read", () => {
+  const values = ["03072024", "12252023", "01312024", "07042024", "11302024"];
+  const ranked = rankFormats(values);
+  assert.equal(ranked[0]?.preset.format, "MMDDYYYY");
+  assert.equal(ranked[0]?.hits, 5);
+  assert.equal(iso("12252023", "MMDDYYYY"), "2023-12-25T00:00:00.000Z");
+  assert.equal(toStrftime("MMDDYYYY"), "%m%d%Y");
+  assert.equal(iso("25122023", "DDMMYYYY"), "2023-12-25T00:00:00.000Z");
+  // Not years 0307 or 1225: no year-first format reads them.
+  assert.equal(ranked.some((r) => r.preset.format.startsWith("YYYY")), false);
+});
+
 test("formats are ranked by how many sample values they read", () => {
   const ranked = rankFormats(["1749-01", "1749-02", "1801-11", "2024-12"]);
   assert.equal(ranked[0]?.preset.format, "YYYY-MM");

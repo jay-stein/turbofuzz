@@ -243,6 +243,8 @@ export const DATE_FORMAT_PRESETS: readonly FormatPreset[] = [
   { format: "YYYY/MM", example: "2024/03", time: false },
   { format: "YYYYMMDD", example: "20240315", time: false },
   { format: "YYYYMM", example: "202403", time: false },
+  { format: "DDMMYYYY", example: "15032024", time: false },
+  { format: "MMDDYYYY", example: "03152024", time: false },
   { format: "YYYY", example: "2024", time: false },
   { format: "DD/MM/YYYY", example: "15/03/2024", time: false },
   { format: "MM/DD/YYYY", example: "03/15/2024", time: false },

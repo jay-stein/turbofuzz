@@ -226,13 +226,18 @@ export function columnActionSections(ctx: ColumnActionContext): ActionSection[] 
       icon: ICONS.convert,
       children: [
         { label: "To number", instant: true, run: () => ctx.onQuickClean({ kind: "toNumber", locale: meta.numberLocale }) },
-        { label: "To date", instant: true, run: () => ctx.onQuickClean({ kind: "toDate", order: meta.dateOrder }) },
-        {
-          label: "To date & time",
-          hint: "Keeps the clock, stored as UTC — undo from the toast or the Recipe",
-          instant: true,
-          run: () => ctx.onQuickClean({ kind: "toDateTime", order: meta.dateOrder }),
-        },
+        // Text to dates opens the same window as Change type → Date: the format it guessed, every other format, your own.
+        meta.type === "date"
+          ? { label: "To date", instant: true, run: () => ctx.onQuickClean({ kind: "toDate", order: meta.dateOrder }) }
+          : { label: "To date…", hint: "Choose or type the date format, with a preview", run: () => ctx.onChangeType("date") },
+        meta.type === "datetime"
+          ? {
+            label: "To date & time",
+            hint: "Keeps the clock, stored as UTC — undo from the toast or the Recipe",
+            instant: true,
+            run: () => ctx.onQuickClean({ kind: "toDateTime", order: meta.dateOrder }),
+          }
+          : { label: "To date & time…", hint: "Keeps the clock, stored as UTC. Choose or type the format, with a preview", run: () => ctx.onChangeType("datetime") },
       ],
     },
     {

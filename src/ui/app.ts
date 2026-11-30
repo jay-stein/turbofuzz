@@ -3940,6 +3940,11 @@ export class App {
       void this.confirmNumericDate(column, name, suggestion);
       return;
     }
+    // The same window as Change type → Date: the suggested format, every other one, your own, and a preview.
+    if (suggestion.kind === "date") {
+      void this.changeType(column, "date");
+      return;
+    }
     this.confirmFix(
       `Apply this fix to “${name}”?`,
       `${suggestionLabel(suggestion)}. The change is recorded in the Recipe and can be undone.`,
