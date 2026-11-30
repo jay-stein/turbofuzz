@@ -276,7 +276,8 @@ export const DATE_FORMAT_PRESETS: readonly FormatPreset[] = [
 
 /** How many of the values each format reads, best first (only formats that read any). */
 export function rankFormats(values: readonly string[], presets: readonly FormatPreset[] = DATE_FORMAT_PRESETS): { preset: FormatPreset; hits: number }[] {
-  const sample = values.map((v) => v.trim()).filter((v) => v !== "").slice(0, 200);
+  // Every value given (the picker sends up to 1,000): a count "of N" must be out of the N that were read.
+  const sample = values.map((v) => v.trim()).filter((v) => v !== "");
   return presets
     .map((preset) => ({ preset, hits: sample.filter((v) => parseWithFormat(v, preset.format) !== null).length }))
     .filter((r) => r.hits > 0)

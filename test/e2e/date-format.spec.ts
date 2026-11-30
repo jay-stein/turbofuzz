@@ -23,7 +23,8 @@ test("year-month text converts to dates with the format that fits, picked for yo
   const format = dialog.getByLabel("Date format", { exact: true });
   await expect(format).toHaveValue("fmt:YYYY-MM");
   await expect(dialog.locator(".date-format-status")).toContainText("reads as 1749");
-  await expect(dialog.locator(".cast-summary")).toContainText("240 of 240 values will be converted");
+  await expect(dialog.locator(".cast-summary")).toContainText("✓ All 240 values read as date");
+  await expect(dialog.locator(".cast-summary")).toHaveClass(/cast-ok/);
   await dialog.getByRole("button", { name: "Convert to Date" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator("select.th-type").first()).toHaveValue("date");
@@ -39,7 +40,7 @@ test("Convert values → To date opens the same format window, and finds dates r
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Date format", { exact: true })).toHaveValue("fmt:MMDDYYYY");
   await expect(dialog.locator(".date-format-suggest")).toContainText("%m%d%Y");
-  await expect(dialog.locator(".cast-summary")).toContainText("8 of 8 values will be converted");
+  await expect(dialog.locator(".cast-summary")).toContainText("✓ All 8 values read as date");
   await dialog.getByRole("button", { name: "Convert to Date" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator(".tr .td[data-col=\"0\"]").first()).toHaveText("2024-03-07");
@@ -55,7 +56,7 @@ test("a custom format can be typed and is checked as you type", async ({ page })
   await expect(dialog.locator(".date-format-status")).toContainText("Reads 0 of 3");
   await custom.fill("HH[h] MM/YYYY");
   await expect(dialog.locator(".date-format-status")).toContainText("Reads 3 of 3");
-  await expect(dialog.locator(".cast-summary")).toContainText("3 of 3 values will be converted");
+  await expect(dialog.locator(".cast-summary")).toContainText("✓ All 3 values read as date & time");
   await custom.fill("MM/DD");
   await expect(dialog.locator(".date-format-status")).toContainText("needs a year");
   await expect(dialog.getByRole("button", { name: "Convert to Date & time" })).toBeDisabled();

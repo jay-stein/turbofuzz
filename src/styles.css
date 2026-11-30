@@ -8548,6 +8548,17 @@ details.outliers-landscape-explain > summary { cursor: pointer; color: var(--acc
   font-size: var(--fs-md);
 }
 
+.cast-summary.cast-ok {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+  background: color-mix(in srgb, var(--ok) 10%, var(--surface-2));
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+.cast-summary.cast-warn {
+  border-color: color-mix(in srgb, var(--warn, #b54708) 45%, var(--border));
+}
+
 .cast-examples {
   display: flex;
   flex-direction: column;

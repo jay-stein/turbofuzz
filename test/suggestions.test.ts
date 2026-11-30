@@ -66,6 +66,16 @@ test("flags values that do not parse in a numeric column", () => {
   assert.equal(conflict.columnType, "integer");
 });
 
+test("a text column of year-months (2023-09) is offered as dates; plain words are not", () => {
+  const months = Array.from({ length: 300 }, (_, i) => `${1998 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`);
+  assert.equal(detectSuggestions(months, "string").find((entry) => entry.kind === "date")?.ratio, 1);
+  assert.ok(detectSuggestions(["Mar 2024", "Apr 2024", "May 2024", "Jun 2024", "Jul 2024", "Aug 2024"], "string").some((entry) => entry.kind === "date"));
+  assert.equal(detectSuggestions(["Perth", "Joondalup", "Perth", "Fremantle", "Perth", "Midland"], "string").some((entry) => entry.kind === "date"), false);
+  // Fewer than 95% fit one format: not offered on the format alone.
+  const mixed = [...months.slice(0, 90), ...Array.from({ length: 10 }, (_, i) => `code-${i}`)];
+  assert.equal(detectSuggestions(mixed, "string").some((entry) => entry.kind === "date"), false);
+});
+
 test("flags formula-like cells in text columns", () => {
   const values = [
     ...Array.from({ length: 200 }, (_, index) => `user${index}@example.com`),

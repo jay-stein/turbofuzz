@@ -219,12 +219,15 @@ export function openCastDialog(input: CastDialogInput): Promise<CastDialogResult
       const wouldChange = counts.changed.toLocaleString();
       const total = counts.total.toLocaleString();
       const failed = counts.failed.toLocaleString();
-      summary.textContent =
-        counts.failed === 0
+      // Every value reading is the good news the person is looking for: said first, and shown as good.
+      const allRead = counts.failed === 0 && counts.total > 0;
+      summary.classList.toggle("cast-ok", allRead);
+      summary.classList.toggle("cast-warn", counts.failed > 0);
+      summary.textContent = allRead
+        ? `✓ All ${total} values read as ${TARGET_LABELS[input.target].toLowerCase()}${counts.changed < counts.total ? ` (${wouldChange} are rewritten)` : ""}.`
+        : counts.failed === 0
           ? `${wouldChange} of ${total} values will be converted.`
-          : `${wouldChange} of ${total} values will be converted; ${failed} don't parse as ${TARGET_LABELS[
-              input.target
-            ].toLowerCase()}.`;
+          : `${wouldChange} of ${total} values will be converted; ${failed} don't parse as ${TARGET_LABELS[input.target].toLowerCase()}.`;
       examples.replaceChildren();
       if (counts.examples !== undefined && counts.examples.length > 0) {
         examples.append(

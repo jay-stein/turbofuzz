@@ -210,6 +210,21 @@ test("a lone sparse last record is kept when nothing marks it as a footer", () =
   assert.equal(detected.footerRows, 0);
 });
 
+test("sparse early records at the end (a month before most columns existed) are data, even after the preview's gap row", () => {
+  // The layout check reads the top of a file and its last rows with a blank row between them. The NICS file ends
+  // with November 1998: the same month-and-state shape, but most of its 27 columns empty.
+  const full = (month: string, state: string): string[] => [month, state, ...Array.from({ length: 25 }, (_, i) => String(i * 7))];
+  const sparse = (state: string): string[] => ["1998-11", state, "59", "", "82", "177", "", "0", "0", ...Array.from({ length: 17 }, () => ""), "318"];
+  const header = ["month", "state", ...Array.from({ length: 25 }, (_, i) => `c${i}`)];
+  const grid = [header, ...["Alabama", "Alaska", "Arizona", "Arkansas", "California"].map((s) => full("2023-09", s)), [""], ...["Maryland", "Michigan", "Montana", "Nebraska", "Wyoming"].map(sparse)];
+  const detected = detectTable(grid);
+  assert.equal(detected.footerRows, 0);
+  assert.equal(detected.rows.at(-1)?.[1], "Wyoming");
+  // Real notes after the same gap are still cut.
+  const notes = detectTable([header, ...["Alabama", "Alaska", "Arizona"].map((s) => full("2023-09", s)), [""], ["Notes: figures are not adjusted"], ["Source: FBI NICS"]]);
+  assert.equal(notes.footerRows, 2);
+});
+
 test("a Source line after the data ends the table without a blank row", () => {
   const grid = [
     ["Region", "Sales", "Units", "Share"],

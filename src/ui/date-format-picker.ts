@@ -121,7 +121,8 @@ export function createDateFormatPicker(options: {
   ]);
 
   const autoReads = (order: "dmy" | "mdy"): number => samples.filter((v) => classifyDateValue(v, order) !== null).length;
-  const share = (hits: number): string => (samples.length ? ` · reads ${hits} of ${samples.length} sample values` : "");
+  const share = (hits: number): string =>
+    !samples.length ? "" : hits === samples.length ? ` · reads all ${samples.length.toLocaleString()} sample values` : ` · reads ${hits.toLocaleString()} of ${samples.length.toLocaleString()} sample values`;
 
   function build(current: string): void {
     select.replaceChildren();
@@ -191,14 +192,13 @@ export function createDateFormatPicker(options: {
     suggest.classList.remove("hidden");
     const best = rankFormats(samples, DATE_FORMAT_PRESETS.filter((p) => withTime || !p.time))[0];
     const dmy = autoReads("dmy"), mdy = autoReads("mdy");
-    const n = samples.length.toLocaleString();
     if (best !== undefined && best.hits >= Math.max(dmy, mdy)) {
       suggested = `fmt:${best.preset.format}`;
       const strf = toStrftimeLabel(best.preset.format);
-      suggestText.replaceChildren("Suggested format: ", el("b", {}, [strf]), ` (e.g. ${best.preset.example}) · reads ${best.hits.toLocaleString()} of ${n} sample values`);
+      suggestText.replaceChildren("Suggested format: ", el("b", {}, [strf]), ` (e.g. ${best.preset.example})${share(best.hits)}`);
     } else {
       suggested = dmy >= mdy ? "dmy" : "mdy";
-      suggestText.replaceChildren("Suggested: ", el("b", {}, [dmy >= mdy ? "day first (DD/MM/YYYY)" : "month first (MM/DD/YYYY)"]), ` · reads ${Math.max(dmy, mdy).toLocaleString()} of ${n} sample values`);
+      suggestText.replaceChildren("Suggested: ", el("b", {}, [dmy >= mdy ? "day first (DD/MM/YYYY)" : "month first (MM/DD/YYYY)"]), share(Math.max(dmy, mdy)));
     }
     const current = select.value === CUSTOM ? `fmt:${custom.value.trim()}` : select.value;
     useSuggested.disabled = current === suggested;

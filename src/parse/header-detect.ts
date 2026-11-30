@@ -345,6 +345,27 @@ function typicalFilled(rows: readonly string[][], width: number): number {
   return Math.min(width, counts[counts.length >> 1]!);
 }
 
+/** A cell's shape: digits, letters and other characters each as one mark per run ("2023-09" and "1998-11" are both "9-9"). */
+function cellMask(cell: string): string {
+  return cell.trim().replace(/\d+/g, "9").replace(/\p{L}+/gu, "a");
+}
+
+/** The shape most of the first records' first cells share, or null when they do not agree. */
+function typicalFirstMask(rows: readonly string[][]): string | null {
+  const counts = new Map<string, number>();
+  let seen = 0;
+  for (let index = 0; index < rows.length && seen < BODY_SAMPLE_ROWS; index++) {
+    if (isEmptyRow(rows[index])) continue;
+    seen++;
+    const mask = cellMask(rows[index][0] ?? "");
+    counts.set(mask, (counts.get(mask) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  let most = 0;
+  for (const [mask, count] of counts) if (count > most) [best, most] = [mask, count];
+  return best !== null && best !== "" && most * 2 > seen ? best : null;
+}
+
 function footerStart(rows: readonly string[][], width: number): number {
   for (let index = Math.max(0, rows.length - FOOTER_SCAN_ROWS); index < rows.length; index++) {
     const row = rows[index];
@@ -352,10 +373,15 @@ function footerStart(rows: readonly string[][], width: number): number {
   }
   const numeric = bodyIsNumeric(rows);
   const typical = typicalFilled(rows, width);
+  const firstMask = typicalFirstMask(rows);
   let last = rows.length;
   while (last > 0) {
     const row = rows[last - 1];
-    const record = !isEmptyRow(row) && filledCount(row) * 2 >= typical && (!numeric || hasNumberBeyondFirst(row));
+    const filled = filledCount(row);
+    // A sparse record is still a record when it starts like the others: early months before a column existed
+    // ("1998-11,Alabama,0,,…") fill few cells, but a note is prose, not a "9-9" date and some numbers.
+    const shaped = filled >= 3 && firstMask !== null && cellMask(row[0] ?? "") === firstMask;
+    const record = !isEmptyRow(row) && (filled * 2 >= typical || shaped) && (!numeric || hasNumberBeyondFirst(row));
     if (record) break;
     last--;
   }

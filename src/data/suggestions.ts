@@ -1,4 +1,5 @@
 import { detectDateOrder, parseDate, parseDuration, parseTimeOfDay } from "../parse/dates.js";
+import { rankFormats } from "../parse/date-format.js";
 import { looksLikeFormula } from "./formula.js";
 import { detectNumericDate, NUMERIC_DATE_LABELS, type NumericDateFormat } from "../parse/numeric-dates.js";
 import { stratifiedSample } from "../parse/infer.js";
@@ -42,6 +43,8 @@ const SENTINEL_CODE_MIN_COUNT = 3;
 const MAX_SENTINELS = 3;
 const NUMBER_MIN_RATIO = 0.8;
 const DATE_MIN_RATIO = 0.8;
+/** One explicit format (YYYY-MM) must read nearly every value before it is offered: it is a stricter claim. */
+const FORMAT_MIN_RATIO = 0.95;
 const MIXED_MIN_COUNT = 5;
 const MIXED_MIN_RATIO = 0.005;
 const TYPE_CONFLICT_MIN_COUNT = 5;
@@ -252,7 +255,11 @@ export function detectSuggestions(
       for (const value of nonNull) {
         if (Number.isFinite(parseDate(value, order))) dates++;
       }
-      const dateRatio = dates / nonNull.length;
+      // Formats automatic reading does not try (2023-09, Mar 2024, 2024 Q1, 03072024) still make a date column
+      // when nearly every value fits one: the window this opens picks that format.
+      const best = dates / nonNull.length >= DATE_MIN_RATIO ? null : rankFormats(nonNull.slice(0, 500))[0];
+      const formatRatio = best === undefined || best === null ? 0 : best.hits / Math.min(500, nonNull.length);
+      const dateRatio = Math.max(dates / nonNull.length, formatRatio >= FORMAT_MIN_RATIO ? formatRatio : 0);
       if (dateRatio >= DATE_MIN_RATIO) {
         suggestions.push({ kind: "date", ratio: dateRatio, sampled: nonNull.length });
       } else {
