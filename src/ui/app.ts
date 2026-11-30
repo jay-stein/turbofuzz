@@ -1335,6 +1335,8 @@ export class App {
       [],
     ) as HTMLButtonElement;
     expandButton(reshapeButton, "convert", "Reshape data ▾");
+    // Reshaping is a key feature, so this one icon names itself all the time, not only on hover.
+    reshapeButton.insertBefore(el("span", { class: "reshape-word", "aria-hidden": "true" }, ["Reshape"]), reshapeButton.querySelector(".xbtn-label"));
     // The Table toolbar's Reshape menu, with the table-setup items this one has always had.
     reshapeButton.addEventListener("click", () => openReshapeMenu(reshapeButton, this.reshapeActions(), {
       convertTypes: { title: this.convertTypesButton.title, run: () => this.convertTypesButton.click() },
