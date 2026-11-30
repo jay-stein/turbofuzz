@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { popupProblems, wheelProblem } from "./fits.js";
 
 /** Two years of weekday readings with a six-week hole in the middle, for three players. */
 function games(): string {
@@ -95,6 +96,39 @@ test("several rows per date are called out as several series, with one-click fix
   await page.locator(".ts-mixed").getByRole("button", { name: "One player at a time" }).click();
   await expect(page.locator(".ts-page [data-ref=sentence]")).toContainText("for player");
   await expect(page.locator(".ts-mixed")).toBeHidden();
+});
+
+test("the several-series notice shows up to 100 example rows in a window that fits and scrolls", async ({ page }) => {
+  await openPage(page);
+  // A short laptop screen: the window must still fit, and its table scroll.
+  await page.setViewportSize({ width: 1280, height: 620 });
+  await page.locator(".ts-mixed").getByRole("button", { name: "See example rows…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rows behind this line" });
+  await expect(dialog).toBeVisible();
+  // Whole moments only: 33 days of 3 players is 99 rows, not a day cut in half.
+  await expect(dialog.locator("tbody tr")).toHaveCount(99);
+  await expect(dialog.locator(".ts-example-summary")).toContainText("99 of");
+  await expect(dialog.locator(".ts-example-summary")).toContainText("each “player” is its own series");
+  // The date, the column that tells the series apart and the measure come first.
+  await expect(dialog.locator("thead th").nth(0)).toHaveText("order_date");
+  await expect(dialog.locator("thead th").nth(1)).toHaveText("player");
+  await expect(dialog.locator("thead th").nth(2)).toHaveText("points");
+  // Each day is one band: the first day's three rows plain, the next three shaded.
+  await expect(dialog.locator("tbody tr").nth(2)).not.toHaveClass(/ts-ex-band/);
+  await expect(dialog.locator("tbody tr").nth(3)).toHaveClass(/ts-ex-band/);
+
+  expect(await popupProblems(dialog)).toEqual([]);
+  expect(await wheelProblem(page, dialog)).toBeNull();
+  // The wheel over the table reaches its last row, with the header row still on top.
+  const scroller = dialog.locator(".ts-example-scroll");
+  const box = (await scroller.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 400);
+  await expect.poll(async () => scroller.evaluate((node) => node.scrollTop + node.clientHeight >= node.scrollHeight - 1)).toBe(true);
+  const head = (await dialog.locator("thead th").first().boundingBox())!;
+  expect(Math.abs(head.y - box.y)).toBeLessThan(3);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });
 
 test("a Pivot View can be the source: its periods are read at its own grain, not aggregated again", async ({ page }) => {

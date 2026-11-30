@@ -24,7 +24,8 @@ import type { ArimaCoef } from "../data/timeseries/arima.js";
 import { startArima, type ArimaRun } from "./timeseries-arima.js";
 import { openMenu } from "./menu.js";
 import type { ColumnSuggestion } from "../data/suggestions.js";
-import type { ColumnMeta, TimeSeriesMessage } from "../worker/protocol.js";
+import type { ColumnMeta, TimeSeriesExampleMessage, TimeSeriesMessage } from "../worker/protocol.js";
+import { openSeriesExample } from "./ts-example-rows.js";
 import { downloadCsv } from "./chart-export.js";
 import { buildInsights, chg, escapeHtml, trendRate, measureWord, modelRows, periodName, ratioOf, seasonName, selectedModel, trendShift, type TsAction, type TsFinding, type TsTone } from "./timeseries-findings.js";
 import { rankFormats } from "../parse/date-format.js";
@@ -52,6 +53,8 @@ export interface TimeSeriesPageOptions {
   /** A sample of one column's values, for spotting a text column of periods. */
   sampleValues: (column: number) => Promise<string[]>;
   datasetName: () => string;
+  /** Example rows behind the series just read (the Table's rows only), for the several-series notice. */
+  exampleRows?: (input: { group: number; keyColumn: number; measure?: string }) => Promise<TimeSeriesExampleMessage | null>;
 }
 export interface TimeSeriesPageHandle {
   /** The table, its columns or its filters changed: read the series again. */
@@ -1340,10 +1343,14 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     acts.push(`<button type="button" data-mixed="keep">Keep the ${escapeHtml(c.agg === "twmean" ? "time-weighted mean" : c.agg)}</button>`);
     // The full notice is shown where the series is read (Explore); on the other tabs it is a slim line that opens it.
     const slim = ui.mode !== "explore" && !mixedOpen.has(keepKey);
+    // The rows themselves, in a window: easier to believe than the counts. Only for the Table's rows (a Pivot View has periods, not rows).
+    const rowsLink = options.exampleRows !== undefined && source === "" ? ` <button type="button" class="ts-link" data-mixed="rows">See example rows…</button>` : "";
     box.classList.toggle("ts-mixed-slim", slim);
     box.innerHTML = slim
-      ? `<div class="ts-mixed-icon" aria-hidden="true">!</div><div class="ts-mixed-body"><b class="ts-mixed-title">Several series in one line</b> <button type="button" class="ts-link" data-mixed="expand">Choose one…</button></div>`
-      : `<div class="ts-mixed-icon" aria-hidden="true">!</div><div class="ts-mixed-body"><b class="ts-mixed-title">Several series in one line</b><p>${lead}${tail}</p><div class="ts-mixed-acts">${acts.join("")}</div>${alt}</div>`;
+      ? `<div class="ts-mixed-icon" aria-hidden="true">!</div><div class="ts-mixed-body"><b class="ts-mixed-title">Several series in one line</b> <button type="button" class="ts-link" data-mixed="expand">Choose one…</button>${rowsLink}</div>`
+      : `<div class="ts-mixed-icon" aria-hidden="true">!</div><div class="ts-mixed-body"><b class="ts-mixed-title">Several series in one line</b><p>${lead}${rowsLink}${tail}</p><div class="ts-mixed-acts">${acts.join("")}</div>${alt}</div>`;
+    box.dataset.keyCol = String(key?.column ?? sug?.column ?? -1);
+    box.dataset.keyKind = key ? "key" : "pick";
     box.dataset.keep = keepKey;
     box.hidden = false;
     return true;
@@ -2631,6 +2638,11 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       else if (what === "pick") pickSeries(Number(mixedAct.dataset.col), mixedAct.dataset.label ?? "");
       else if (what === "more") openSeriesPicker(Number(mixedAct.dataset.col));
       else if (what === "mean") change({ agg: "mean" });
+      else if (what === "rows") {
+        const input = { group: cfg.group, keyColumn: Number(ref("mixed").dataset.keyCol ?? -1), ...(cfg.measure ? { measure: cfg.measure } : {}) };
+        const kind = ref("mixed").dataset.keyKind === "key" ? "key" : "pick";
+        void options.exampleRows?.(input).then((data) => { if (data) openSeriesExample(data, kind); }).catch(() => undefined);
+      }
       else if (what === "keep") {
         keptMixed.add(ref("mixed").dataset.keep ?? "");
         renderUI();

@@ -75,6 +75,7 @@ import type {
   ColumnNetworkMessage,
   RelationshipsMessage,
   TimeSeriesMessage,
+  TimeSeriesExampleMessage,
   ResultsMessage,
   CompareClearedMessage,
   CompareResultMessage,
@@ -561,6 +562,11 @@ export class SearchWorkerClient {
   }): Promise<TimeSeriesMessage> {
     const weekStart = { mon: 0, sat: 5, sun: 6, "": undefined }[readSettings().weekStart];
     return this.request<TimeSeriesMessage>({ type: "getTimeSeries", ...(weekStart === undefined ? {} : { weekStart }), ...input });
+  }
+
+  /** Example rows behind the series last opened: whole moments that hold several rows, up to `limit`. */
+  getTimeSeriesExample(input: { group: number; keyColumn: number; measure?: string; limit?: number }): Promise<TimeSeriesExampleMessage> {
+    return this.request<TimeSeriesExampleMessage>({ type: "getTimeSeriesExample", limit: 100, ...input });
   }
 
   getColumnNetwork(respectFilters = true): Promise<ColumnNetworkMessage> {

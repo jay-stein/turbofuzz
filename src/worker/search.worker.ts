@@ -45,7 +45,7 @@ import { knnEvaluate, knnPredictorScores } from "../data/knn.js";
 import { binValues, groupedBinValues } from "../data/chart-bins.js";
 import { buildTable, type TsInput } from "../data/timeseries/base.js";
 import { defaultConfig, sanitizeTsConfig, TsEngine } from "../data/timeseries/engine.js";
-import { seriesShape, type SeriesShape, type ShapeCandidate, type EntityCandidate } from "../data/timeseries/shape.js";
+import { exampleRows, seriesShape, type SeriesShape, type ShapeCandidate, type EntityCandidate } from "../data/timeseries/shape.js";
 import { timeDimension, viewSeriesInput } from "../data/timeseries/view-source.js";
 import { compileFormula, evaluateFormula } from "../data/column-formula.js";
 import { formulasFromExamples } from "../data/formula-examples.js";
@@ -111,7 +111,7 @@ import {
   type IngestProgress,
   type IngestResult,
 } from "./ingest.js";
-import type { CleanColumnsRequest, ClearExcludedRowsRequest, ColumnDetail, ColumnMeta, FileImportMeta, DropRowsRequest, FinalizeStatsRequest, CompareLoadRequest, CompareRunRequest, CompareRowsRequest, CompareDiffsRequest, CompareFindRequest, CompareSetupRequest, CompareSideInfo, GetRowsRequest, GetRowIdsRequest, FindRowRequest, CountOutsideRequest, LimitBinsRequest, GetOrderRequest, PreviewFormulaRequest, RowLimit, GetStatsRequest, GetChartBinsRequest, GetRelLineRequest, GetGroupedBinsRequest, GetMissingnessRequest, GetChartSeriesRequest, GetBoxStatsRequest, GetSliceBreakdownRequest, GetCrosstabRequest, GetCorrelationRequest, GetAggregateRequest, GetPivotRequest, GetCoMissingnessRequest, GetGroupAnomaliesRequest, GetOutlierAnalysisRequest, GetClusterAnalysisRequest,GetDependenciesRequest, GetRelationshipsRequest, GetTimeSeriesRequest, GetColumnNetworkRequest, GetTextProfileRequest, GetColumnSampleRequest, GetDateAuditRequest, GetValueSuggestionsRequest, ScanSensitiveRequest, GetRowsAffectedRequest, GetExceptionsRequest, QualityReportXlsxRequest, GetDistributionChangesRequest, GetSimilarClustersRequest, GetGridCountsRequest, GetAnimationRequest, GetErrorBarsRequest, GetRegionValuesRequest, SuggestRegionJoinRequest, LoadRequest, PreviewCleanRequest, KnnEvaluateRequest, KnnPlanRequest, PreviewSample, PreviewTransformRequest, RenameHeadersRequest, ResolveNullsAllRequest, SetFilterRequest, SetFiltersRequest, SetNullPolicyRequest, SetNumberLocaleRequest, SetTypeRequest, CheckKeyDuplicatesRequest, CheckPairRequest, EvaluateRulesRequest, SortRequest, SpecialKind, TransformRequest, TransformPreviewNote, WorkerRequest, WorkerResponse } from "./protocol.js";
+import type { CleanColumnsRequest, ClearExcludedRowsRequest, ColumnDetail, ColumnMeta, FileImportMeta, DropRowsRequest, FinalizeStatsRequest, CompareLoadRequest, CompareRunRequest, CompareRowsRequest, CompareDiffsRequest, CompareFindRequest, CompareSetupRequest, CompareSideInfo, GetRowsRequest, GetRowIdsRequest, FindRowRequest, CountOutsideRequest, LimitBinsRequest, GetOrderRequest, PreviewFormulaRequest, RowLimit, GetStatsRequest, GetChartBinsRequest, GetRelLineRequest, GetGroupedBinsRequest, GetMissingnessRequest, GetChartSeriesRequest, GetBoxStatsRequest, GetSliceBreakdownRequest, GetCrosstabRequest, GetCorrelationRequest, GetAggregateRequest, GetPivotRequest, GetCoMissingnessRequest, GetGroupAnomaliesRequest, GetOutlierAnalysisRequest, GetClusterAnalysisRequest,GetDependenciesRequest, GetRelationshipsRequest, GetTimeSeriesRequest, GetTimeSeriesExampleRequest, GetColumnNetworkRequest, GetTextProfileRequest, GetColumnSampleRequest, GetDateAuditRequest, GetValueSuggestionsRequest, ScanSensitiveRequest, GetRowsAffectedRequest, GetExceptionsRequest, QualityReportXlsxRequest, GetDistributionChangesRequest, GetSimilarClustersRequest, GetGridCountsRequest, GetAnimationRequest, GetErrorBarsRequest, GetRegionValuesRequest, SuggestRegionJoinRequest, LoadRequest, PreviewCleanRequest, KnnEvaluateRequest, KnnPlanRequest, PreviewSample, PreviewTransformRequest, RenameHeadersRequest, ResolveNullsAllRequest, SetFilterRequest, SetFiltersRequest, SetNullPolicyRequest, SetNumberLocaleRequest, SetTypeRequest, CheckKeyDuplicatesRequest, CheckPairRequest, EvaluateRulesRequest, SortRequest, SpecialKind, TransformRequest, TransformPreviewNote, WorkerRequest, WorkerResponse } from "./protocol.js";
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
@@ -529,6 +529,9 @@ async function handle(message: WorkerRequest): Promise<void> {
       break;
     case "getTimeSeries":
       handleGetTimeSeries(message);
+      break;
+    case "getTimeSeriesExample":
+      handleGetTimeSeriesExample(message);
       break;
     case "getColumnNetwork":
       handleGetColumnNetwork(message);
@@ -2602,6 +2605,45 @@ function handleGetTimeSeries(message: GetTimeSeriesRequest): void {
     cache.shapes.set(config.group, shape);
   }
   post({ type: "timeSeries", requestId: message.requestId, snapshot, shape, ms: performance.now() - started });
+}
+
+/**
+ * Example rows behind the series last opened: whole moments that hold several rows, earliest first, every column,
+ * with the date, the column that tells the series apart and the measure moved to the front.
+ */
+function handleGetTimeSeriesExample(message: GetTimeSeriesExampleRequest): void {
+  const cache = timeSeriesCache;
+  const empty = { type: "timeSeriesExample" as const, requestId: message.requestId, columns: [], rows: [], date: -1, key: -1, measure: -1, total: 0, moments: 0 };
+  // A Pivot View's periods are not table rows: there are none to show.
+  if (cache === null || cache.keep.length !== cache.input.times.length) {
+    post(empty);
+    return;
+  }
+  const columns = cache.dataset.columns;
+  const { times, rowGroup } = cache.input;
+  const keep = message.group >= 0 ? Uint8Array.from(rowGroup, (g) => (g === message.group ? 1 : 0)) : null;
+  const picked = exampleRows(times, keep, Math.max(1, Math.min(500, message.limit)));
+  const dateIndex = columns.findIndex((column) => column.name === cache.input.dateCol);
+  const measureIndex = message.measure === undefined ? -1 : columns.findIndex((column) => column.name === message.measure);
+  const front = [dateIndex, message.keyColumn, measureIndex].filter((c, i, all) => c >= 0 && c < columns.length && all.indexOf(c) === i);
+  const order = [...front, ...columns.map((_, c) => c).filter((c) => !front.includes(c) && columns[c]!.role !== "provenance")];
+  const rows = picked.map((position) => {
+    const id = cache.keep[position]!;
+    return order.map((c) => columns[c]!.raw[id] ?? "");
+  });
+  let total = 0;
+  for (let i = 0; i < times.length; i++) if ((keep === null || keep[i]) && Number.isFinite(times[i])) total++;
+  post({
+    type: "timeSeriesExample",
+    requestId: message.requestId,
+    columns: order.map((c) => columns[c]!.name),
+    rows,
+    date: order.indexOf(dateIndex),
+    key: message.keyColumn >= 0 ? order.indexOf(message.keyColumn) : -1,
+    measure: measureIndex >= 0 ? order.indexOf(measureIndex) : -1,
+    total,
+    moments: new Set(picked.map((position) => times[position])).size,
+  });
 }
 
 /** Ranked relationship discovery over the current rows (Reports → Relationships). */

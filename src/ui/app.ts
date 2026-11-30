@@ -5023,6 +5023,7 @@ export class App {
         },
         viewSources: () => this.timeSeriesViewSources(),
         sampleValues: async (column) => (await this.client.getColumnSample(column)).values,
+        exampleRows: (input) => this.client.getTimeSeriesExample(input).catch(() => null),
         onApplySuggestion: (column, suggestion) => this.applySuggestionNow(column, suggestion),
         onUseAsDate: (column, order) => this.applyQuickClean(column, { kind: "toDate", order: order as DateOrder }),
         onCommand: (text) => this.openPalette(text),

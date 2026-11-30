@@ -1022,6 +1022,34 @@ export type GetTimeSeriesRequest = {
   deep?: ModelKey;
 };
 
+/** Time Series page: example rows behind a line made of several series, for the notice's "See the rows" window. */
+export type GetTimeSeriesExampleRequest = {
+  type: "getTimeSeriesExample";
+  requestId: number;
+  /** The series' group (-1 for all rows), as in the config. */
+  group: number;
+  limit: number;
+  /** The column that tells the series apart (the notice's key or suggestion), shown second; -1 for none. */
+  keyColumn: number;
+  /** The measure's column name, shown third. */
+  measure?: string;
+};
+
+export interface TimeSeriesExampleMessage {
+  type: "timeSeriesExample";
+  requestId: number;
+  /** Every column's name; the date column, the series column (when one tells them apart) and the measure come first. */
+  columns: string[];
+  rows: string[][];
+  /** Positions in `columns` of the date, of the column that tells the series apart (-1 when none) and of the measure (-1). */
+  date: number;
+  key: number;
+  measure: number;
+  /** Rows behind the line in all, and distinct moments among the examples. */
+  total: number;
+  moments: number;
+}
+
 export interface TimeSeriesMessage {
   type: "timeSeries";
   requestId: number;
@@ -1816,6 +1844,7 @@ export type WorkerRequest =
   | GetDependenciesRequest
   | GetRelationshipsRequest
   | GetTimeSeriesRequest
+  | GetTimeSeriesExampleRequest
   | GetColumnNetworkRequest
   | GetTextProfileRequest
   | GetColumnSampleRequest
@@ -2116,6 +2145,7 @@ export type WorkerResponse =
   | DependenciesMessage
   | RelationshipsMessage
   | TimeSeriesMessage
+  | TimeSeriesExampleMessage
   | ColumnNetworkMessage
   | TextProfileMessage
   | ColumnSampleMessage

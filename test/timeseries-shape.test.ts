@@ -1,6 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seriesShape, spacingOf, suggestSeries, type ShapeCandidate } from "../src/data/timeseries/shape.js";
+import { exampleRows, seriesShape, spacingOf, suggestSeries, type ShapeCandidate } from "../src/data/timeseries/shape.js";
+
+test("example rows: whole repeated moments, earliest first, up to the limit; first rows when none repeat", () => {
+  // Out of order on purpose: moment 3 has 3 rows, moment 1 has 2, moment 2 has 1, moment 4 has 40.
+  const times = Float64Array.from([3, 1, 2, 3, 1, 3, NaN, ...Array.from({ length: 40 }, () => 4)]);
+  // Moment 2 (one row) is skipped; moment 4 would cross the limit, so it is left whole out.
+  assert.deepEqual(exampleRows(times, null, 10), [1, 4, 0, 3, 5]);
+  // A moment bigger than the limit on its own is cut to the limit.
+  assert.equal(exampleRows(Float64Array.from({ length: 300 }, () => 7), null, 100).length, 100);
+  // One group only.
+  const keep = Uint8Array.from([1, 0, 1, 1, 1, 0, 1, ...Array.from({ length: 40 }, () => 0)]);
+  assert.deepEqual(exampleRows(times, keep, 10), [0, 3]);
+  // Nothing repeats: the first rows in time order.
+  assert.deepEqual(exampleRows(Float64Array.from([5, 2, 9, 1]), null, 3), [3, 1, 0]);
+});
 
 const MIN = 60_000, DAY = 86_400_000;
 

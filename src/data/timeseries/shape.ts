@@ -169,6 +169,29 @@ export function seriesShape(times: Float64Array, keep: Uint8Array | null, candid
 }
 
 /**
+ * Rows that show what "several series in one line" means: whole moments that hold more than one row, earliest
+ * first, until `limit` rows (a moment is never cut in half unless it alone is bigger than the limit). With no
+ * repeated moment (event rows that share a period, not a timestamp), the first rows in time order. Returns
+ * positions into `times`, in time order; `keep` limits them to one group as `seriesShape` does.
+ */
+export function exampleRows(times: Float64Array, keep: Uint8Array | null, limit: number): number[] {
+  const idx: number[] = [];
+  for (let i = 0; i < times.length; i++) if ((keep === null || keep[i]) && Number.isFinite(times[i])) idx.push(i);
+  idx.sort((a, b) => times[a] - times[b] || a - b);
+  const out: number[] = [];
+  for (let a = 0; a < idx.length && out.length < limit; ) {
+    let b = a + 1;
+    while (b < idx.length && times[idx[b]] === times[idx[a]]) b++;
+    if (b - a > 1) {
+      if (out.length > 0 && out.length + (b - a) > limit) break;
+      for (let k = a; k < b && out.length < limit; k++) out.push(idx[k]);
+    }
+    a = b;
+  }
+  return out.length > 0 ? out : idx.slice(0, limit);
+}
+
+/**
  * Whether a column keeps its value from one row to the next, in time order, far more often than its value mix would by chance.
  * Calendar columns (day_of_week, month, hour, is_weekend, is_holiday, semester flags) do; so does anything else that describes
  * the moment. Rows of different series interleave, so a column that names them does not.
