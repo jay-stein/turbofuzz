@@ -72,7 +72,7 @@ test("the Clean page: the score bar, numbered steps with the one to do now, and 
   await expect(page.locator(".cl-next")).toContainText(/Step 1 of \d+/);
   await expect(page.locator(".cl-next .cl-next-pts")).toContainText("pts");
   await expect(page.locator(".qp-group").first()).toHaveClass(/open/);
-  await expect(page.locator("[data-qp='fix-all-safe']")).toHaveText(/^Fix all safe \(\d+\)…$/);
+  await expect(page.locator("[data-qp='fix-all-safe']")).toHaveText(/^Fix all \d+…$/);
   await expect(page.locator(".qp-group").first().locator(".qp-group-gain")).toContainText("pts");
 
   // The first card is the spelling issue, with NOW and AFTER CLEANING bars.

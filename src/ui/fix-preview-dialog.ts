@@ -56,6 +56,13 @@ export function openFixPreview<T>(
     };
     // Declared before the cards so the pickers can call it; assigned below.
     let refresh: () => void = () => undefined;
+    const pickers: TokenPicker[] = [];
+    // Several fixes: one line each, the details folded away, so the list reads at a glance.
+    const compact = issues.length > 1;
+    // Junk text in several columns: one list for all of them comes first.
+    const junk = issues.filter((issue) => issue.fixes.some((step) => step.kind === "placeholders"));
+    const shared = junk.length > 1 ? sharedTokenPicker(junk, pickers, () => refresh()) : null;
+    if (shared !== null) body.append(shared.root);
     for (const issue of issues) {
       const box = el("input", { type: "checkbox", "aria-label": `Apply: ${issue.title}` }) as HTMLInputElement;
       box.checked = true;
@@ -69,12 +76,20 @@ export function openFixPreview<T>(
             : "",
         ]),
       ]);
-      if (issue.dist !== null) card.append(renderDistCompare(issue.dist));
+      // What a folded card shows: its details open on a click.
+      const details = compact ? el("details", { class: "fix-preview-more" }, [el("summary", {}, ["Show the changes"])]) : card;
+      if (compact) card.append(details);
+      if (issue.dist !== null) details.append(renderDistCompare(issue.dist));
       const lines = el("ul", { class: "fix-preview-lines" });
       for (const step of issue.fixes) {
         if (step.kind === "convert") continue;
         if (step.kind === "placeholders") {
-          card.append(tokenPicker(issue.id, step.preview, keptTokens, () => refresh()));
+          const picker = tokenPicker(issue.id, step.preview, keptTokens, () => {
+            shared?.sync();
+            refresh();
+          });
+          pickers.push(picker);
+          details.append(picker.root);
           continue;
         }
         for (const line of step.preview) {
@@ -88,7 +103,7 @@ export function openFixPreview<T>(
           );
         }
       }
-      card.append(lines);
+      if (lines.childElementCount > 0) details.append(lines);
       body.append(card);
     }
     const summary = el("div", { class: "cast-summary", role: "status" });
@@ -175,12 +190,97 @@ export function openFixPreview<T>(
  * fix the lot by default, untick a value that is real data ("NULL" as a surname).
  * Nothing is hidden behind "+N more"; a long list scrolls.
  */
+interface TokenPicker {
+  root: HTMLElement;
+  /** Null when this column has no such value. */
+  ticked(value: string): boolean | null;
+  /** Tick or untick one value, without telling the shared list. */
+  set(value: string, checked: boolean): void;
+}
+
+/**
+ * Junk text in several columns: every value once, with its rows over all of them. A tick here ticks the value in
+ * every column; a column's own list can still differ, and then this box shows as mixed.
+ */
+function sharedTokenPicker(
+  issues: readonly PageIssue[],
+  pickers: readonly TokenPicker[],
+  changed: () => void,
+): { root: HTMLElement; sync(): void } {
+  const totals = new Map<string, number>();
+  for (const issue of issues) {
+    for (const step of issue.fixes) {
+      if (step.kind !== "placeholders") continue;
+      for (const line of step.preview) totals.set(line.from, (totals.get(line.from) ?? 0) + line.count);
+    }
+  }
+  const values = [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const boxes = new Map<string, HTMLInputElement>();
+  const count = el("span", { class: "fix-token-tally" });
+  const sync = (): void => {
+    let on = 0;
+    for (const [value, box] of boxes) {
+      const states = pickers.map((picker) => picker.ticked(value)).filter((state): state is boolean => state !== null);
+      const all = states.every(Boolean);
+      const none = !states.some(Boolean);
+      box.checked = all;
+      box.indeterminate = !all && !none;
+      if (all) on++;
+    }
+    count.textContent = `${n(on)} of ${n(values.length)} ticked in every column`;
+  };
+  const apply = (value: string, checked: boolean): void => {
+    for (const picker of pickers) picker.set(value, checked);
+  };
+  const list = el("ul", { class: "fix-token-list" });
+  for (const [value, rows] of values) {
+    const box = el("input", { type: "checkbox", "aria-label": `Make “${value}” empty in every column` }) as HTMLInputElement;
+    boxes.set(value, box);
+    box.addEventListener("change", () => {
+      apply(value, box.checked);
+      sync();
+      changed();
+    });
+    list.append(
+      el("li", {}, [
+        el("label", {}, [
+          box,
+          el("code", {}, [value]),
+          el("span", { class: "fix-token-arrow", "aria-hidden": "true" }, ["→"]),
+          el("span", { class: "fix-token-to" }, ["empty"]),
+          el("span", { class: "fix-token-count" }, [`${n(rows)} ${plural(rows, "row", "rows")}`]),
+        ]),
+      ]),
+    );
+  }
+  const setAll = (checked: boolean): void => {
+    for (const [value] of values) apply(value, checked);
+    sync();
+    changed();
+  };
+  const all = el("button", { type: "button", class: "fix-token-all" }, ["All"]);
+  const none = el("button", { type: "button", class: "fix-token-none" }, ["None"]);
+  all.addEventListener("click", () => setAll(true));
+  none.addEventListener("click", () => setAll(false));
+  const root = el("section", { class: "fix-preview-item fix-tokens fix-tokens-shared", "aria-label": "Junk text in every column" }, [
+    el("strong", {}, [`Junk text in ${n(issues.length)} columns`]),
+    el("div", { class: "fix-token-head" }, [
+      el("span", {}, ["Ticked values become empty in every column. Untick any that is real data, like “NULL” as a surname; one column can still differ under its own Show the changes."]),
+    ]),
+    el("div", { class: "fix-token-bulk" }, [count, el("span", { class: "grow" }), all, none]),
+    list,
+  ]);
+  // The column pickers are made after this one; read them once they exist.
+  queueMicrotask(sync);
+  return { root, sync };
+}
+
 function tokenPicker(
   issueId: string,
   lines: readonly FixPreviewLine[],
   kept: Map<string, Set<string>>,
   changed: () => void,
-): HTMLElement {
+): TokenPicker {
   const set = new Set<string>();
   kept.set(issueId, set);
   const boxes: { box: HTMLInputElement; line: FixPreviewLine; to: HTMLElement }[] = [];
@@ -222,11 +322,22 @@ function tokenPicker(
   all.addEventListener("click", () => setAll(true));
   none.addEventListener("click", () => setAll(false));
   const count = el("span", { class: "fix-token-tally" }, [`${n(lines.length)} of ${n(lines.length)} ticked`]);
-  return el("div", { class: "fix-tokens" }, [
+  const root = el("div", { class: "fix-tokens" }, [
     el("div", { class: "fix-token-head" }, [
       el("span", {}, ["Untick any value that is real data, like “NULL” as a surname. It is kept as text and no longer counts as missing."]),
     ]),
     el("div", { class: "fix-token-bulk" }, [count, el("span", { class: "grow" }), all, none]),
     list,
   ]);
+  return {
+    root,
+    ticked: (value) => boxes.find((entry) => entry.line.from === value)?.box.checked ?? null,
+    set(value, checked) {
+      const entry = boxes.find((item) => item.line.from === value);
+      if (entry === undefined || entry.box.checked === checked) return;
+      entry.box.checked = checked;
+      // Update this list and the kept set, then the dialog's totals.
+      sync();
+    },
+  };
 }

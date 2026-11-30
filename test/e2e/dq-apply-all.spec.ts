@@ -23,8 +23,8 @@ test("Apply all safe fixes applies every ticked fix, each as its own Recipe step
 
   await page.getByRole("tab", { name: "Clean" }).click();
   const all = page.locator("[data-qp='fix-all-safe']");
-  await expect(all).toHaveText(/Fix all safe \(\d+\)/);
-  const count = Number(/\((\d+)\)/.exec((await all.textContent()) ?? "")?.[1] ?? "0");
+  await expect(all).toHaveText(/^Fix all \d+…$/);
+  const count = Number(/(\d+)…$/.exec((await all.textContent()) ?? "")?.[1] ?? "0");
   expect(count).toBeGreaterThanOrEqual(4);
 
   await all.click();

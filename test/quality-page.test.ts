@@ -497,7 +497,7 @@ test("Apply all safe fixes runs once per press: a second press while it runs doe
   });
   page.render({ score, rowCount: 100, stats: stats(), columnNames: ["status", "state"], issues });
   const button = host.querySelector("[data-qp='fix-all-safe']") as unknown as HTMLButtonElement;
-  assert.match(button.textContent ?? "", /Fix all safe \(2\)/);
+  assert.match(button.textContent ?? "", /^Fix all 2…$/);
   button.click();
   button.click();
   assert.equal(calls.length, 1);

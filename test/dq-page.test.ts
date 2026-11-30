@@ -269,7 +269,7 @@ test("Fix all safe on the Clean page applies via the callback, lists the fix und
   quality.render(input(metas, issues) as never);
   const primary = host.querySelector("[data-qp='fix-all-safe']") as unknown as HTMLButtonElement;
   // The spellings and the junk text in "status" are two safe fixes.
-  assert.match(primary.textContent ?? "", /Fix all safe \(2\)/);
+  assert.match(primary.textContent ?? "", /^Fix all 2…$/);
   primary.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(seen.map((ids) => [...ids].sort()), [["placeholders.1", "variants.1"]]);

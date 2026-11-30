@@ -555,7 +555,7 @@ export class QualityPage {
           steps,
           finished: this.finished,
           smart: smartIssue?.dedupe === undefined || this.callbacks.onDedupe === undefined ? null : { rows: smartIssue.dedupe.rows, ignoredNames: smartIssue.dedupe.ignoredNames, points: smartIssue.points },
-          next: top === null ? null : { id: top.group.id, title: top.group.title, points: top.gain.points, dimension: top.gain.dimension, safe: topSafe.length },
+          next: top === null ? null : { id: top.group.id, title: top.group.title, points: top.gain.points, dimension: top.gain.dimension, safe: topSafe.length, total: top.issues.filter((issue) => issue.severity === "fix").length },
         },
         {
           fixAllSafe: () => void this.fix(safe),

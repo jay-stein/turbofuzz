@@ -231,7 +231,8 @@ export interface CleanHeroInput {
   /** The kinds of work as numbered steps, in order (done, now, to come). */
   steps: readonly (CleanStep & { title: string })[];
   /** The step to do now: what it adds and how to start it. */
-  next: { id: string; title: string; points: number; dimension: string | null; safe: number } | null;
+  /** `safe` fixes need no decision; `total` counts every issue to fix in the step. */
+  next: { id: string; title: string; points: number; dimension: string | null; safe: number; total?: number } | null;
   /** "Junk data done": the step finished most recently, said once it lands. */
   finished: string | null;
   /** Smart Deduplicate's find, spotlit at the top: rows that repeat once the id is ignored. */
@@ -402,9 +403,11 @@ export function buildCleanHero(
   report.addEventListener("click", actions.openReport);
   row.append(report);
   if (input.safeCount > 0) {
-    const all = el("button", { class: "primary fix-btn", type: "button", "data-qp": "fix-all-safe" }, [`Fix all safe (${n(input.safeCount)})…`]);
-    all.title = "Whitespace, case, placeholders and standard formats only. One combined preview; each fix stays its own undoable step.";
+    const all = el("button", { class: "primary fix-btn", type: "button", "data-qp": "fix-all-safe" }, [`Fix all ${n(input.safeCount)}…`]);
+    all.title = "Every fix that needs no decision from you (junk text, spellings, spaces, case, date formats), in one preview: untick any you want to keep. Each fix stays its own undoable step.";
     all.addEventListener("click", actions.fixAllSafe);
+    const left = input.fixCount - input.safeCount;
+    if (left > 0) row.append(decisionNote(left));
     row.append(all);
   }
   root.append(row);
@@ -412,8 +415,9 @@ export function buildCleanHero(
   const next = input.next;
   if (next !== null) {
     const button = el("button", { class: next.safe > 0 ? "primary fix-btn" : "ghost outlined", type: "button", "data-qp": "fix-next" }, [
-      next.safe > 0 ? `Fix ${n(next.safe)} safe…` : "Open",
+      next.safe > 0 ? `Fix all ${n(next.safe)}…` : "Open",
     ]);
+    if (next.safe > 0) button.title = `Fix every ${next.title.toLowerCase()} issue that needs no decision, in one preview`;
     button.addEventListener("click", next.safe > 0 ? actions.fixNext : actions.openNext);
     const at = steps.findIndex((step) => step.id === next.id);
     root.append(
@@ -422,11 +426,19 @@ export function buildCleanHero(
         el("span", { class: "cl-next-title" }, [next.title]),
         next.dimension === null || next.points < 0.1 ? "" : el("span", { class: "cl-next-dim" }, [`lifts ${next.dimension}`]),
         next.points < 0.1 ? "" : el("span", { class: "cl-next-pts" }, [pointsLabel(next.points)]),
+        next.safe > 0 && next.total !== undefined && next.total > next.safe ? decisionNote(next.total - next.safe) : "",
         button,
       ]),
     );
   }
   return root;
+}
+
+/** Beside a "Fix all" button: how many fixes it leaves for the person, because each needs a choice. */
+function decisionNote(count: number): HTMLElement {
+  return el("span", { class: "fix-decide-note", title: "These need a choice from you, such as which type to convert to or which spelling to keep: fix them from their own cards below." }, [
+    `+${n(count)} ${plural(count, "needs", "need")} your choice`,
+  ]);
 }
 
 /** Dataset-wide signals under the Clean page's groups: missing-together, drift, near duplicates, text profiles. */
@@ -806,9 +818,9 @@ export function buildIssuesTab(
   if (sensitiveBanner !== null) root.append(sensitiveBanner);
   if (actions.applyAllSafe !== undefined && (actions.safeCount ?? 0) > 1) {
     const all = el("button", { class: "ghost outlined qp-apply-all", type: "button" }, [
-      `Apply all ${n(actions.safeCount ?? 0)} safe fixes…`,
+      `Fix all ${n(actions.safeCount ?? 0)}…`,
     ]);
-    all.title = "Whitespace, case and standard formats only. One combined preview; each fix stays its own undoable step.";
+    all.title = "Every fix that needs no decision from you (junk text, spellings, spaces, case, date formats), in one preview: untick any you want to keep. Each fix stays its own undoable step.";
     all.addEventListener("click", actions.applyAllSafe);
     root.append(all);
   }
@@ -951,9 +963,11 @@ function buildIssueGroup(group: IssueGroup, issues: readonly PageIssue[], open: 
   const safe = issues.filter((issue) => issue.batchSafe && issue.fixes.length > 0);
   // A quick scan that says "looks good" fixes the lot from here; the bar stays in view while the cards scroll.
   if (safe.length > 0 && actions.fixGroup !== undefined) {
-    const fixAll = el("button", { class: "primary small qp-group-fix", type: "button" }, [safe.length === 1 ? "Fix 1 safe\u2026" : `Fix all ${n(safe.length)} safe\u2026`]);
-    fixAll.title = "Every safe fix in this group in one combined preview; each fix stays its own undoable step. Fixes that need a judgement call are left for you.";
+    const fixAll = el("button", { class: "primary small qp-group-fix", type: "button" }, [safe.length === 1 ? "Fix it\u2026" : `Fix all ${n(safe.length)}\u2026`]);
+    fixAll.title = `Every ${group.title.toLowerCase()} fix that needs no decision, in one preview: untick any you want to keep. Each fix stays its own undoable step.`;
     fixAll.addEventListener("click", () => actions.fixGroup?.(safe));
+    const toFix = issues.filter((issue) => issue.severity === "fix").length;
+    if (toFix > safe.length) bar.append(decisionNote(toFix - safe.length));
     bar.append(fixAll);
   }
   const section = el("section", { class: `qp-group${open ? " open" : ""}`, "data-group": group.id, "aria-label": group.title }, [bar, body]);

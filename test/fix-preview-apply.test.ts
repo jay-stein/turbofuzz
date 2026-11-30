@@ -267,6 +267,49 @@ test("empty columns are dropped together, after every other fix", async () => {
   assert.equal(fixReportText(report), "3 fixes applied");
 });
 
+test("junk text in several columns: one list for all; unticking a value there keeps it in every column", async () => {
+  const window = setupDom();
+  const a = issue("placeholders.1", "town", [
+    { kind: "placeholders", column: 1, tokens: ["N/A", "NULL"], preview: [{ from: "N/A", to: "(empty)", count: 5 }, { from: "NULL", to: "(empty)", count: 2 }] },
+  ]);
+  const b = issue("placeholders.2", "surname", [
+    { kind: "placeholders", column: 2, tokens: ["NULL", "-"], preview: [{ from: "NULL", to: "(empty)", count: 4 }, { from: "-", to: "(empty)", count: 1 }] },
+  ]);
+  a.rows = 7;
+  b.rows = 5;
+  let seen: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+  const result = openFixPreview([a, b], (ids, _progress, kept) => {
+    seen = kept;
+    return Promise.resolve(ids);
+  });
+  await tick();
+  const doc = window.document;
+  const shared = doc.querySelector(".fix-tokens-shared")!;
+  assert.match(shared.textContent ?? "", /Junk text in 2 columns/);
+  const sharedBoxes = [...shared.querySelectorAll(".fix-token-list input")] as unknown as HTMLInputElement[];
+  // Each value once, with its rows over both columns: NULL 6, N/A 5, - 1.
+  assert.deepEqual([...shared.querySelectorAll(".fix-token-list li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim()), ["NULL→empty6 rows", "N/A→empty5 rows", "-→empty1 row"]);
+  assert.ok(sharedBoxes.every((box) => box.checked));
+  // Each column's own list is folded away.
+  assert.equal(doc.querySelectorAll("details.fix-preview-more").length, 2);
+  sharedBoxes[0]!.checked = false;
+  sharedBoxes[0]!.dispatchEvent(new window.Event("change") as unknown as Event);
+  assert.match(doc.querySelector(".cast-summary")?.textContent ?? "", /about 6 cells change/);
+  // A column's own tick can differ, and the shared one then shows as mixed.
+  const own = [...doc.querySelectorAll("details.fix-preview-more .fix-token-list input")] as unknown as HTMLInputElement[];
+  const nullInA = own[1]!;
+  assert.equal(nullInA.checked, false);
+  nullInA.checked = true;
+  nullInA.dispatchEvent(new window.Event("change") as unknown as Event);
+  assert.equal(sharedBoxes[0]!.indeterminate, true);
+  nullInA.checked = false;
+  nullInA.dispatchEvent(new window.Event("change") as unknown as Event);
+  (doc.querySelector(".fix-preview-modal .primary") as unknown as HTMLButtonElement).click();
+  assert.deepEqual(await result, ["placeholders.1", "placeholders.2"]);
+  assert.deepEqual([...(seen.get("placeholders.1") ?? [])], ["NULL"]);
+  assert.deepEqual([...(seen.get("placeholders.2") ?? [])], ["NULL"]);
+});
+
 test("junk text: every value is listed and ticked; an unticked one (NULL as a surname) is kept as text, the rest become empty", async () => {
   const window = setupDom();
   const values = ["N/A", "-", "NULL", "?", "n.a.", "none", "missing"];

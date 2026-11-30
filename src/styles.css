@@ -14497,6 +14497,42 @@ button.qp-tile:hover {
   color: var(--text-dim);
 }
 
+/* Several fixes: one line each, the details folded under "Show the changes". */
+.fix-preview-more > summary {
+  cursor: pointer;
+  width: max-content;
+  font-size: 12px;
+  color: var(--accent-text, var(--accent));
+}
+
+.fix-preview-more[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fix-preview-more[open] > summary {
+  margin-bottom: 2px;
+}
+
+/* Junk text in several columns: the one list for all of them. */
+.fix-tokens-shared {
+  border-color: var(--accent);
+}
+
+/* A group's "Fix all N…" stays on one line beside the group's facts. */
+.qp-group-fix {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Beside a "Fix all" button: what it leaves for the person to decide. */
+.fix-decide-note {
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
 .fix-token-bulk {
   display: flex;
   align-items: center;
