@@ -9925,6 +9925,75 @@ select.chart-number {
   cursor: pointer;
 }
 
+/* A menu item with a before → after line under its label (the Reshape menu). */
+.context-item.has-example {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.context-example {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+/* The Table toolbar's Reshape button: labelled and coloured, so it reads as a main action. */
+.reshape-tool {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  font-weight: 600;
+  gap: 5px;
+}
+
+.reshape-tool-icon {
+  font-weight: 700;
+  margin-right: 5px;
+}
+
+/* Shapes one reshape fixes, beside the button: a chip opens the window filled in, × hides it. */
+.reshape-hints {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reshape-hints:empty {
+  display: none;
+}
+
+.reshape-hint-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  font-size: var(--fs-sm);
+}
+
+.reshape-hint,
+.reshape-hint-x {
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.reshape-hint {
+  padding: 3px 4px 3px 10px;
+  white-space: nowrap;
+}
+
+.reshape-hint:hover {
+  text-decoration: underline;
+}
+
+.reshape-hint-x {
+  padding: 3px 8px 3px 4px;
+  color: var(--text-dim);
+}
+
 .context-check {
   display: inline-block;
   width: 1.3em;

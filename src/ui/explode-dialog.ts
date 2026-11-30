@@ -11,6 +11,8 @@ export interface ExplodeDialogOptions {
   schema: readonly ColumnSchema[];
   /** The column to start on, e.g. the one that was right-clicked. */
   column?: number;
+  /** The delimiter to start with, e.g. the one a reshape hint found; ";" otherwise. */
+  delimiter?: string;
   rowCount: number;
   /** Runs the staged explode, for the number of rows it makes and a sample of them. */
   preview(op: ExplodeOp): Promise<{ rowCount: number; columnNames: string[]; before?: PreviewSample; after?: PreviewSample } | null>;
@@ -57,7 +59,7 @@ export function openExplodeDialog(options: ExplodeDialogOptions): Promise<Explod
     const delimiter = el("input", {
       class: "text-input",
       type: "text",
-      value: ";",
+      value: options.delimiter ?? ";",
       "aria-label": "Delimiter between the values",
       spellcheck: "false",
     }) as HTMLInputElement;

@@ -11,6 +11,8 @@ export interface SpreadDialogOptions {
   schema: readonly ColumnSchema[];
   /** How many different values each column holds, when known, to guess which column holds the headers. */
   distinct?: readonly number[];
+  /** Columns to start on, e.g. the ones a reshape hint found; a guess otherwise. */
+  initial?: { key: number; value: number };
   rowCount: number;
   /** Runs the staged spread, for the number of rows and the names of the columns it makes. */
   preview(op: SpreadOp): Promise<{ rowCount: number; columnNames: string[]; before?: PreviewSample; after?: PreviewSample } | null>;
@@ -61,7 +63,7 @@ const n = (value: number): string => value.toLocaleString();
 export function openSpreadDialog(options: SpreadDialogOptions): Promise<SpreadOp | null> {
   return new Promise((resolve) => {
     const { schema } = options;
-    const guess = suggestSpread(schema, options.distinct);
+    const guess = options.initial ?? suggestSpread(schema, options.distinct);
     let keyIndex = guess.key;
     let valueIndex = guess.value;
     const idSet = new Set<number>(schema.map((_, i) => i).filter((i) => i !== keyIndex && i !== valueIndex));

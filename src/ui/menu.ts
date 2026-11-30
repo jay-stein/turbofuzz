@@ -8,6 +8,8 @@ export interface MenuItem {
   heading?: boolean;
   /** Marks the current choice with a tick; once any item sets it, every item leaves room for one. */
   checked?: boolean;
+  /** A small second line under the label: what the item does, shown as a before → after. */
+  example?: string;
   action: () => void;
 }
 
@@ -83,6 +85,10 @@ export function openMenu(
       },
       hasChecks ? [el("span", { class: "context-check", "aria-hidden": "true" }, [item.checked === true ? "✓" : ""]), item.label] : [item.label],
     ) as HTMLButtonElement;
+    if (item.example !== undefined) {
+      node.classList.add("has-example");
+      node.append(el("span", { class: "context-example", "aria-hidden": "true" }, [item.example]));
+    }
     node.disabled = item.disabled === true;
     node.addEventListener("click", () => {
       close(false);

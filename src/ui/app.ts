@@ -40,9 +40,6 @@ import {
   type WorkspaceFile,
 } from "../data/workspace-file.js";
 import { openKnnDialog, openKnnResult } from "./knn-dialog.js";
-import { openMeltDialog } from "./melt-dialog.js";
-import { openSpreadDialog } from "./spread-dialog.js";
-import { openExplodeDialog } from "./explode-dialog.js";
 import { openWorkspaceProgress } from "./workspace-progress.js";
 import { buildColumnHealth, buildIssues, type FixStep, type PageIssue } from "../data/dq-issues.js";
 import { columnsIgnoring, idLikeColumns, nearDuplicateFinding } from "../data/near-duplicates.js";
@@ -99,6 +96,7 @@ import { clear, el, svgIcon } from "./dom.js";
 import { checkIcon, diceIcon, lockIcon, tilesChartIcon, tilesIcon, uploadIcon } from "./app-icons.js";
 import { openDedupeMenu } from "./dedupe-menu.js";
 import { openMenu, type MenuItem } from "./menu.js";
+import { openReshapeMenu, ReshapeBar, runExplode, runMelt, runSpread, type ReshapeActions, type ReshapeRunner } from "./reshape-tools.js";
 import { cleanFillOptions, fillMenuItems, runFill, type FillMenuContext } from "./fill-menu.js";
 import { listKey } from "./list-nav.js";
 import { buildColumnCard } from "./summary-band.js";
@@ -690,6 +688,8 @@ export class App {
   private healthChipCount = 0;
   private moreButton!: HTMLButtonElement;
   private statsButton!: HTMLButtonElement;
+  /** The Table toolbar's labelled Reshape menu, and its hints for shapes one reshape fixes. */
+  private reshapeBar!: ReshapeBar;
   private convertTypesButton!: HTMLButtonElement;
   private meltButton!: HTMLButtonElement;
   private spreadButton!: HTMLButtonElement;
@@ -1335,20 +1335,11 @@ export class App {
       [],
     ) as HTMLButtonElement;
     expandButton(reshapeButton, "convert", "Reshape data ▾");
-    reshapeButton.addEventListener("click", () =>
-      openMenu(reshapeButton, [
-        { label: "Convert types…", title: this.convertTypesButton.title, action: () => this.convertTypesButton.click() },
-        { label: "Melt: pivot longer (wide → long)…", title: this.meltButton.title, action: () => this.meltButton.click() },
-        { label: "Spread: pivot wider (long → wide)…", title: this.spreadButton.title, action: () => this.spreadButton.click() },
-        { label: "Explode: one row per value in a cell…", title: this.explodeButton.title, action: () => this.explodeButton.click() },
-        {
-          label: "Import settings…",
-          title: this.headerRowButton.title,
-          disabled: this.headerRowButton.disabled,
-          action: () => this.headerRowButton.click(),
-        },
-      ]),
-    );
+    // The Table toolbar's Reshape menu, with the table-setup items this one has always had.
+    reshapeButton.addEventListener("click", () => openReshapeMenu(reshapeButton, this.reshapeActions(), {
+      convertTypes: { title: this.convertTypesButton.title, run: () => this.convertTypesButton.click() },
+      importSettings: { title: this.headerRowButton.title, disabled: this.headerRowButton.disabled, run: () => this.headerRowButton.click() },
+    }));
     const actionsMenu = el(
       "button",
       { class: "ghost small nav-actions-menu", type: "button", title: "Convert types, recipe and export" },
@@ -1557,12 +1548,15 @@ export class App {
     ) as HTMLButtonElement;
     this.statsButton.addEventListener("click", () => this.openStats());
 
+    this.reshapeBar = new ReshapeBar(this.reshapeActions());
     resultsRow.append(
       this.countEl,
       this.clearFiltersButton,
       this.filtersShowButton,
       this.filterChipsEl,
       this.addFilterButton,
+      this.reshapeBar.button,
+      this.reshapeBar.hints,
       this.healthHost,
       this.tilesButton,
       this.statsButton,
@@ -2798,6 +2792,7 @@ export class App {
       this.bakedCleans = [];
       this.bakedTypes = [];
       this.bakedRows = 0;
+      this.reshapeBar.forget();
     }
     // A new table shows every column, none frozen.
     this.hiddenColumns = new Set();
@@ -2821,6 +2816,7 @@ export class App {
     this.metas = loaded.columns;
     this.rowCount = loaded.rowCount;
     this.lastLoaded = loaded;
+    void this.reshapeBar.refresh(this.metas, this.rowCount);
     if (loaded.type === "loaded") this.archetypeOverride = null;
     // A new dataset starts with a fresh change history and display formats.
     this.changesTotal = 0;
@@ -2972,6 +2968,7 @@ export class App {
       if (this.datasetName !== name) return;
       this.metas = message.columns;
       this.latestStats = message.stats;
+      void this.reshapeBar.refresh(this.metas, this.rowCount); // distinct counts are exact now
       if (this.lastLoaded !== null) {
         this.lastLoaded = {
           ...this.lastLoaded,
@@ -4693,6 +4690,7 @@ export class App {
     this.healthHost.classList.toggle("hidden", view === "overview" || this.healthChipCount === 0);
     this.moreButton.classList.toggle("hidden", view === "overview");
     this.statsButton.classList.toggle("hidden", view !== "table");
+    this.reshapeBar.show(view === "table");
     this.addFilterButton.classList.toggle("hidden", view === "overview");
     this.syncTabs();
     this.syncColumnTiles();
@@ -9413,71 +9411,44 @@ export class App {
     return Promise.resolve(false);
   }
 
-  /** Melt (wide to long): choose what to keep and what to stack, see what it makes, apply. */
-  private async openMelt(): Promise<void> {
-    if (this.datasetName === "" || this.loading || this.metas.length === 0) return;
-    let schema: ColumnSchema[] =
-      this.transformBaseSchema.length > 0
-        ? [...this.transformBaseSchema]
-        : this.metas.map((meta) => ({ name: meta.name, numeric: meta.type === "integer" || meta.type === "number" }));
-    for (const op of this.transformOps) schema = schemaAfter(schema, op);
-    const op = await openMeltDialog({
-      schema,
-      rowCount: this.rowCount,
-      preview: (staged) => this.client.previewTransform([...this.transformOps, staged], 6),
-    });
-    if (op === null) return;
-    const stacked = op.valueVars.length;
-    this.applyTransform(
-      [...this.transformOps, op],
-      `Melted ${stacked} column${stacked === 1 ? "" : "s"} into rows`,
-      () => this.setView("table"),
-    );
+  /** What the Reshape button, its menu and its hints open, started where a hint says. */
+  private reshapeActions(): ReshapeActions {
+    return {
+      melt: (stack, stem) => void this.openMelt(stack, stem),
+      spread: (start) => void this.openSpread(start),
+      explode: (start) => void this.openExplode(undefined, start),
+      transform: (preset) => this.openTransform(preset),
+      titles: { melt: this.meltButton.title, spread: this.spreadButton.title, explode: this.explodeButton.title },
+      sample: async (column) => (await this.client.getColumnSample(column, 300)).values,
+    };
   }
 
-  /** Spread (long to wide): choose the header column, the value column and the row id, see what it makes, apply. */
-  private async openSpread(): Promise<void> {
-    if (this.datasetName === "" || this.loading || this.metas.length === 0) return;
-    let schema: ColumnSchema[] =
-      this.transformBaseSchema.length > 0
-        ? [...this.transformBaseSchema]
-        : this.metas.map((meta) => ({ name: meta.name, numeric: meta.type === "integer" || meta.type === "number" }));
-    for (const op of this.transformOps) schema = schemaAfter(schema, op);
-    const op = await openSpreadDialog({
-      schema,
-      distinct: schema.length === this.metas.length ? this.metas.map((meta) => meta.stats.distinct) : undefined,
-      rowCount: this.rowCount,
-      preview: (staged) => this.client.previewTransform([...this.transformOps, staged], 6),
-    });
-    if (op === null) return;
-    const wide = op.keys?.length ?? 0;
-    this.applyTransform(
-      [...this.transformOps, op],
-      wide > 0 ? `Spread into ${wide} column${wide === 1 ? "" : "s"}` : "Spread into columns",
-      () => this.setView("table"),
-    );
+  /** What Melt, Spread and Explode need: the columns a new step sees (the base table after every earlier step). */
+  private reshapeRunner(): ReshapeRunner {
+    return {
+      schema: () => {
+        if (this.datasetName === "" || this.loading || this.metas.length === 0) return null;
+        let schema: ColumnSchema[] = this.transformBaseSchema.length > 0 ? [...this.transformBaseSchema] : this.metas.map((meta) => ({ name: meta.name, numeric: meta.type === "integer" || meta.type === "number" }));
+        for (const op of this.transformOps) schema = schemaAfter(schema, op);
+        return schema;
+      },
+      rowCount: () => this.rowCount,
+      distinct: () => this.metas.map((meta) => meta.stats.distinct),
+      preview: (op) => this.client.previewTransform([...this.transformOps, op], 6),
+      apply: (op, message) => void this.applyTransform([...this.transformOps, op], message, () => this.setView("table")),
+    };
   }
 
-  /** Explode (pandas explode): a cell with several values becomes one row per value. */
-  private async openExplode(column?: number): Promise<void> {
-    if (this.datasetName === "" || this.loading || this.metas.length === 0) return;
-    let schema: ColumnSchema[] =
-      this.transformBaseSchema.length > 0
-        ? [...this.transformBaseSchema]
-        : this.metas.map((meta) => ({ name: meta.name, numeric: meta.type === "integer" || meta.type === "number" }));
-    for (const op of this.transformOps) schema = schemaAfter(schema, op);
-    const op = await openExplodeDialog({
-      schema,
-      column,
-      rowCount: this.rowCount,
-      preview: (staged) => this.client.previewTransform([...this.transformOps, staged], 6),
-    });
-    if (op === null) return;
-    this.applyTransform(
-      [...this.transformOps, op],
-      `Exploded “${schema[op.column]?.name ?? "column"}” into one row per value`,
-      () => this.setView("table"),
-    );
+  private openMelt(stack?: readonly string[], stem?: string): Promise<void> {
+    return runMelt(this.reshapeRunner(), stack, stem);
+  }
+
+  private openSpread(start?: { key: string; value: string }): Promise<void> {
+    return runSpread(this.reshapeRunner(), start);
+  }
+
+  private openExplode(column?: number, start?: { name: string; delimiter: string }): Promise<void> {
+    return runExplode(this.reshapeRunner(), column, start);
   }
 
   /** Fill empty cells from the most similar rows: choose, test, preview, then fill and inspect. */
