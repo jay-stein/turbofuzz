@@ -64,6 +64,8 @@ async function checkOpened(page: Page, how: string, problems: string[]): Promise
   const appeared = await page.locator(POPUP).first().waitFor({ timeout: 1500 }).then(() => true, () => false);
   if (!appeared) return false;
   await page.waitForTimeout(150); // let it lay itself out
+  // Folded sections too ("Show the changes"): opened, the window is at its longest.
+  await page.locator(POPUP).last().evaluate((node) => node.querySelectorAll("details:not([open])").forEach((details) => { (details as HTMLDetailsElement).open = true; })).catch(() => undefined);
   const popups = await openPopups(page);
   for (const popup of popups) {
     for (const problem of await popupProblems(popup)) problems.push(`${how}: ${problem}`);
@@ -106,6 +108,77 @@ async function sweep(page: Page, where: string, problems: string[]): Promise<num
   }
   return opened;
 }
+
+/**
+ * A column's right-click menu in the table, its submenus, and every window its "…" items open (Convert values →
+ * To date…, Fill missing cells…, and the rest).
+ */
+async function sweepColumnMenu(page: Page, column: string, problems: string[]): Promise<number> {
+  const header = page.locator(".table-header .th-label", { hasText: column }).first();
+  const menu = (): Locator => page.locator(POPUP).last();
+  const labels = async (): Promise<string[]> => [...new Set((await menu().locator(".cmenu-item:visible .cmenu-label").allTextContents()).map((text) => text.trim()))];
+  const openMenu = async (): Promise<void> => {
+    await closeAll(page);
+    // Some items move to another page or a side panel: back to the table first.
+    if (!(await header.isVisible())) await page.getByRole("tab", { name: "Table", exact: true }).click();
+    await header.click({ button: "right", timeout: 5000 });
+    await page.locator(POPUP).first().waitFor({ timeout: 1500 });
+  };
+  const item = (label: string): Locator => menu().locator(".cmenu-item:visible").filter({ has: page.locator(".cmenu-label", { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }) }).first();
+  const where = `Table → right-click “${column}”`;
+  let opened = 0;
+  await openMenu();
+  if (await checkOpened(page, where, problems)) opened++;
+  // Every path to a "…" item: on the menu itself, or one submenu down.
+  const paths: string[][] = [];
+  const parents = [...new Set((await menu().locator('.cmenu-item[aria-haspopup="menu"]:visible .cmenu-label').allTextContents()).map((text) => text.trim()))];
+  for (const label of await labels()) if (/(…|\.\.\.)$/.test(label)) paths.push([label]);
+  for (const parent of parents) {
+    await openMenu();
+    await item(parent).click({ timeout: 2000 }).catch(() => undefined);
+    // Its own submenu, not one the pointer opened by resting on another item.
+    const owner = page.locator('.cmenu-item[aria-haspopup="menu"]:visible').filter({ has: page.locator(".cmenu-label", { hasText: parent }) }).first();
+    const expanded = async (): Promise<boolean> => expect(owner).toHaveAttribute("aria-expanded", "true", { timeout: 1500 }).then(() => true, () => false);
+    if (!(await expanded())) continue;
+    await page.waitForTimeout(150);
+    // Read the submenu before checking it: the check moves the mouse, and hovering another item closes it.
+    const children = await labels();
+    if (!(await expanded())) continue;
+    if (await checkOpened(page, `${where} → ${parent}`, problems)) opened++;
+    // Two submenus can each have a "More options…": the same words, different windows. A label already on the menu itself is the same one.
+    for (const label of children) if (/(…|\.\.\.)$/.test(label) && !paths.some((path) => path.length === 1 && path[0] === label)) paths.push([parent, label]);
+  }
+  for (const path of paths) {
+    console.log(`  ${where} → ${path.join(" → ")}`);
+    await openMenu();
+    let reached = true;
+    for (const step of path) {
+      const entry = item(step);
+      if ((await entry.count()) === 0 || !(await entry.isEnabled())) {
+        reached = false;
+        break;
+      }
+      await entry.click({ timeout: 2000 }).catch(() => undefined);
+      await page.waitForTimeout(120);
+    }
+    if (reached && (await checkOpened(page, `${where} → ${path.join(" → ")}`, problems))) opened++;
+  }
+  await closeAll(page);
+  return opened;
+}
+
+test("every window a table column's right-click menu opens can be scrolled to the end, with nothing off the screen", async ({ page }) => {
+  test.setTimeout(300_000);
+  await load(page);
+  await page.getByRole("tab", { name: "Table", exact: true }).click();
+  await page.waitForTimeout(600);
+  const problems: string[] = [];
+  // A text column, towns written five ways: it has the most items, Convert values → To date… among them.
+  const opened = await sweepColumnMenu(page, "column_number_1_with_a_long_name", problems);
+  console.log(`column menus: ${opened} pop-ups checked`);
+  expect(opened).toBeGreaterThan(10);
+  expect(problems).toEqual([]);
+});
 
 const PAGES = ["Table", "Overview", "Clean", "Data Quality Report", "Pivot View", "Chart", "Time Series", "Map", "Outliers", "Clusters", "Relationships"];
 

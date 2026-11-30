@@ -12,6 +12,8 @@ export const POPUP = '[role="dialog"]:visible, [role="menu"]:visible, .modal:vis
  * - it must then sit inside the window, and a click at its middle must land on it, not on whatever covers it.
  */
 export async function popupProblems(popup: Locator): Promise<string[]> {
+  // Gone already (a submenu closes when its menu scrolls): nothing to check, and no waiting for it.
+  if ((await popup.count()) === 0) return [];
   return popup.evaluate((root): string[] => {
     const problems: string[] = [];
     const name = (node: Element): string => {
@@ -131,9 +133,15 @@ export async function wheelProblem(page: Page, popup: Locator): Promise<string |
   return `the mouse wheel does not scroll down to its last control ("${label}")`;
 }
 
-/** The pop-ups open now, topmost last. */
+/**
+ * The pop-ups open now, topmost last. Each is marked, so its locator points at that element even when another
+ * closes (an index would slide onto the next one, or wait for one that is no longer there).
+ */
 export async function openPopups(page: Page): Promise<Locator[]> {
-  const all = page.locator(POPUP);
-  const count = await all.count();
-  return Array.from({ length: count }, (_, index) => all.nth(index));
+  const count = await page.locator(POPUP).evaluateAll((nodes) => {
+    document.querySelectorAll("[data-fit-popup]").forEach((old) => old.removeAttribute("data-fit-popup"));
+    nodes.forEach((node, index) => node.setAttribute("data-fit-popup", String(index)));
+    return nodes.length;
+  });
+  return Array.from({ length: count }, (_, index) => page.locator(`[data-fit-popup="${index}"]`));
 }
