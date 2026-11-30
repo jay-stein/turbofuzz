@@ -47,10 +47,14 @@ test("Melt picks columns by what they contain and tidies the old headers; Spread
   await page.getByRole("button", { name: "Reshape data" }).click();
   await page.getByRole("menuitem", { name: /^Melt/ }).click();
   const melt = page.getByRole("dialog", { name: "Melt: pivot longer" });
+  // Untick everything in one click, then stack what a forgiving filter finds.
   await melt.getByRole("button", { name: "Keep all" }).click();
-  await melt.getByLabel("Select columns by name").fill("kwh");
-  await expect(melt.locator(".melt-matchnote").first()).toContainText("3 columns match");
-  await melt.getByRole("button", { name: "Select", exact: true }).click();
+  await expect(melt.locator(".melt-row.role-unpivot")).toHaveCount(0);
+  await melt.getByLabel("Filter columns").fill("_20*");
+  await expect(melt.locator(".melt-matchnote").first()).toContainText("3 of 5 columns");
+  await expect(melt.locator(".melt-row[data-col]")).toHaveCount(3);
+  await melt.getByRole("button", { name: "Stack all" }).click();
+  await melt.getByLabel("Filter columns").fill("");
   await expect(melt.locator(".melt-row.role-unpivot")).toHaveCount(3);
   await expect(melt.locator(".melt-row.role-keep")).toHaveCount(2);
   await melt.getByLabel("Text to remove from the old headers").fill("kwh_");

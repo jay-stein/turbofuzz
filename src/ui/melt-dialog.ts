@@ -10,6 +10,10 @@ export interface MeltDialogOptions {
   /** The columns the melt will see (after any earlier steps). */
   schema: readonly ColumnSchema[];
   rowCount: number;
+  /** Columns to start with stacked, the rest kept, e.g. the ones a reshape hint found; a suggestion otherwise. */
+  stack?: readonly number[];
+  /** The measure the stacked headers share ("kwh" in kwh_2019): removed from them, and the name for the cells. */
+  stem?: string;
   /** Counts the result for a staged melt, so the dialog can say how many rows it makes. */
   preview(op: MeltOp): Promise<{ rowCount: number; columnNames: string[]; before?: PreviewSample; after?: PreviewSample } | null>;
 }
@@ -42,25 +46,50 @@ export function suggestVariableName(names: readonly string[]): string {
   return "variable";
 }
 
-/** The columns whose name contains the text (or matches the pattern), ignoring case; null when the pattern is not valid. */
-export function matchColumns(names: readonly string[], text: string, regex: boolean): number[] | null {
+const SEPARATOR = /[\s_\-.]/;
+
+/**
+ * A forgiving name pattern as a regular expression: case is ignored, `*` is any run of characters, `?` one
+ * character, and a space, `_`, `-` or `.` stands for any of them or none, so "_kwh" finds "total_kwh",
+ * "Total kWh" and "totalkwh", and "_202*" finds "kwh_2021" and "kwh 2024". It matches anywhere in the name.
+ * Text between slashes (/^kwh_\d+$/) is a regular expression as written. Null when that is not valid.
+ */
+export function fuzzyNamePattern(text: string): RegExp | null {
   const needle = text.trim();
-  if (needle === "") return [];
-  let test: (name: string) => boolean;
-  if (regex) {
+  const slashed = /^\/(.+)\/$/.exec(needle);
+  if (slashed !== null) {
     try {
-      const pattern = new RegExp(needle, "i");
-      test = (name) => pattern.test(name);
+      return new RegExp(slashed[1]!, "i");
     } catch {
       return null;
     }
-  } else {
-    const lower = needle.toLowerCase();
-    test = (name) => name.toLowerCase().includes(lower);
+  }
+  let source = "";
+  for (const ch of needle) {
+    if (ch === "*") source += ".*";
+    else if (ch === "?") source += ".";
+    else if (SEPARATOR.test(ch)) source += "[\\s_\\-.]?";
+    else source += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(source, "i");
+}
+
+/**
+ * The columns a filter finds: one or more forgiving patterns separated by commas ("kwh, _202*"), each as
+ * `fuzzyNamePattern` reads it. Empty for an empty filter; null when a /regular expression/ is not valid.
+ */
+export function matchColumns(names: readonly string[], text: string): number[] | null {
+  const parts = text.split(",").map((part) => part.trim()).filter((part) => part !== "");
+  if (parts.length === 0) return [];
+  const patterns: RegExp[] = [];
+  for (const part of parts) {
+    const pattern = fuzzyNamePattern(part);
+    if (pattern === null) return null;
+    patterns.push(pattern);
   }
   const out: number[] = [];
   names.forEach((name, i) => {
-    if (test(name)) out.push(i);
+    if (patterns.some((pattern) => pattern.test(name))) out.push(i);
   });
   return out;
 }
@@ -71,7 +100,10 @@ const n = (value: number): string => value.toLocaleString();
 export function openMeltDialog(options: MeltDialogOptions): Promise<MeltOp | null> {
   return new Promise((resolve) => {
     const { schema } = options;
-    const roles: Role[] = suggestMeltRoles(schema);
+    const roles: Role[] =
+      options.stack !== undefined && options.stack.length > 0
+        ? schema.map((_, i) => (options.stack!.includes(i) ? "unpivot" : "keep"))
+        : suggestMeltRoles(schema);
     let varTouched = false;
 
     const overlay = el("div", { class: "modal-overlay" });
@@ -95,16 +127,39 @@ export function openMeltDialog(options: MeltDialogOptions): Promise<MeltOp | nul
       b.addEventListener("click", run);
       return b;
     };
-    const find = el("input", { class: "text-input melt-find", type: "search", placeholder: "Find a column…", "aria-label": "Find a column", spellcheck: "false" }) as HTMLInputElement;
+    // One filter: it narrows the list, and the buttons beside it act on every column it shows.
+    const find = el("input", {
+      class: "text-input melt-find",
+      type: "search",
+      placeholder: "Filter columns: kwh, _202*, cost",
+      "aria-label": "Filter columns",
+      spellcheck: "false",
+      title: "Case does not matter; _ - . and spaces count as the same; * is anything; commas for several. /…/ for a regular expression.",
+    }) as HTMLInputElement;
     const list = el("div", { class: "melt-list", role: "group", "aria-label": "What to do with each column" });
-
-    const setAll = (role: Role, only?: (i: number) => boolean): void => {
-      schema.forEach((_, i) => {
-        if (only === undefined || only(i)) roles[i] = role;
-      });
+    const shownNote = el("span", { class: "melt-matchnote", "aria-live": "polite" });
+    const shown = (): number[] | null => {
+      if (find.value.trim() === "") return schema.map((_, i) => i);
+      return matchColumns(schema.map((c) => c.name), find.value);
+    };
+    const setShown = (role: Role): void => {
+      for (const i of shown() ?? []) roles[i] = role;
       renderList();
       update();
     };
+    const bulk = (label: string, role: Role, title: string): HTMLButtonElement => {
+      const b = el("button", { class: "ghost small melt-bulk", type: "button", "data-role": role, title }, [label]) as HTMLButtonElement;
+      b.addEventListener("click", () => setShown(role));
+      return b;
+    };
+    const bulkButtons = [
+      bulk("Stack all", "unpivot", "Every column shown becomes rows"),
+      bulk("Keep all", "keep", "Every column shown is kept, not stacked: clears the stacking"),
+      bulk("Leave out all", "out", "Every column shown is dropped from the result"),
+    ];
+    const bulkLead = el("span", { class: "melt-bulk-lead" });
+    const filterRow = el("div", { class: "melt-matchrow melt-filterrow" }, [find, shownNote]);
+    const bulkRow = el("div", { class: "melt-bulkrow" }, [bulkLead, ...bulkButtons]);
     quick.append(
       mk("Suggest", "Years, months and quarters become rows; the other columns are kept", () => {
         suggestMeltRoles(schema).forEach((r, i) => (roles[i] = r));
@@ -121,46 +176,12 @@ export function openMeltDialog(options: MeltDialogOptions): Promise<MeltOp | nul
         renderList();
         update();
       }),
-      mk("Keep all", "Start again: nothing is stacked", () => setAll("keep")),
     );
-
-    // Pick by name: type "kwh" and send every column containing it to one of the three roles.
-    const matchInput = el("input", { class: "text-input melt-match", type: "text", placeholder: "Type part of a name, such as kwh", "aria-label": "Select columns by name", spellcheck: "false" }) as HTMLInputElement;
-    const matchRegex = el("input", { type: "checkbox", "aria-label": "Match as a regular expression" }) as HTMLInputElement;
-    const matchRole = el("select", { class: "text-input", "aria-label": "Send matching columns to" }) as HTMLSelectElement;
-    for (const [value, label] of [["unpivot", "Stack into rows"], ["keep", "Keep"], ["out", "Leave out"]] as const) matchRole.append(el("option", { value }, [label]) as HTMLOptionElement);
-    const matchApply = el("button", { class: "ghost small", type: "button" }, ["Select"]) as HTMLButtonElement;
-    const matchNote = el("span", { class: "melt-matchnote", "aria-live": "polite" });
-    const matchRow = el("div", { class: "melt-matchrow" }, [
-      matchInput,
-      el("label", { class: "melt-check", title: "Treat what you typed as a regular expression, for example ^kwh_\\d+$" }, [matchRegex, el("span", {}, ["regex"])]),
-      el("span", {}, ["→"]),
-      matchRole,
-      matchApply,
-      matchNote,
-    ]);
-    const matches = (): number[] | null => matchColumns(schema.map((c) => c.name), matchInput.value, matchRegex.checked);
-    const showMatches = (): void => {
-      const found = matches();
-      matchApply.disabled = found === null || found.length === 0;
-      matchNote.textContent = matchInput.value.trim() === "" ? "" : found === null ? "Not a valid pattern" : `${n(found.length)} column${found.length === 1 ? "" : "s"} match`;
-      matchNote.classList.toggle("melt-problem", found === null);
-      list.querySelectorAll<HTMLElement>(".melt-row[data-col]").forEach((row) => row.classList.toggle("melt-hit", found !== null && found.includes(Number(row.dataset.col))));
-    };
-    const applyMatches = (): void => {
-      const found = matches();
-      if (found === null || found.length === 0) return;
-      for (const i of found) roles[i] = matchRole.value as Role;
-      renderList();
-      update();
-    };
-    matchInput.addEventListener("input", showMatches);
-    matchRegex.addEventListener("change", showMatches);
-    matchApply.addEventListener("click", applyMatches);
-    matchInput.addEventListener("keydown", (event) => {
+    // Enter in the filter stacks what it found: the usual reason to type "kwh".
+    find.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
-        applyMatches();
+        if (find.value.trim() !== "" && (shown() ?? []).length > 0) setShown("unpivot");
       }
     });
 
@@ -172,10 +193,17 @@ export function openMeltDialog(options: MeltDialogOptions): Promise<MeltOp | nul
     ]);
 
     function renderList(): void {
-      const q = find.value.trim().toLowerCase();
+      const visible = shown();
+      const filtered = find.value.trim() !== "";
+      const count = visible?.length ?? 0;
+      shownNote.textContent = !filtered ? "" : visible === null ? "Not a valid /pattern/" : `${n(count)} of ${n(schema.length)} columns`;
+      shownNote.classList.toggle("melt-problem", visible === null);
+      bulkLead.textContent = filtered ? `The ${n(count)} shown:` : `All ${n(schema.length)} columns:`;
+      for (const b of bulkButtons) b.disabled = count === 0;
       list.replaceChildren();
+      const showing = new Set(visible ?? []);
       schema.forEach((column, i) => {
-        if (q !== "" && !column.name.toLowerCase().includes(q)) return;
+        if (!showing.has(i)) return;
         const row = el("div", { class: `melt-row role-${roles[i]}`, "data-col": String(i) });
         row.append(el("span", { class: "melt-name", title: column.name }, [column.name, column.numeric ? " #" : ""]));
         for (const role of ["keep", "unpivot", "out"] as const) {
@@ -184,7 +212,6 @@ export function openMeltDialog(options: MeltDialogOptions): Promise<MeltOp | nul
           input.addEventListener("change", () => {
             roles[i] = role;
             row.className = `melt-row role-${role}`;
-            showMatches();
             update();
           });
           row.append(el("label", { class: "melt-cell" }, [input]));
@@ -192,26 +219,38 @@ export function openMeltDialog(options: MeltDialogOptions): Promise<MeltOp | nul
         list.append(row);
       });
       if (list.childElementCount === 0) list.append(el("p", { class: "clean-hint" }, ["No column matches."]));
-      showMatches();
     }
     find.addEventListener("input", renderList);
 
     const varInput = el("input", { class: "text-input", type: "text", value: "variable", spellcheck: "false", "aria-label": "Name of the column for the old headers" }) as HTMLInputElement;
-    const valueInput = el("input", { class: "text-input", type: "text", value: "value", spellcheck: "false", "aria-label": "Name of the column for the cells" }) as HTMLInputElement;
+    const stem = options.stem?.trim() ?? "";
+    const valueInput = el("input", { class: "text-input", type: "text", value: stem === "" ? "value" : stem, spellcheck: "false", "aria-label": "Name of the column for the cells" }) as HTMLInputElement;
     varInput.addEventListener("input", () => {
       varTouched = true;
       update();
     });
     valueInput.addEventListener("input", update);
-    const stripInput = el("input", { class: "text-input", type: "text", placeholder: "Text to remove from the old headers, such as kwh_", "aria-label": "Text to remove from the old headers", spellcheck: "false" }) as HTMLInputElement;
-    const stripRegex = el("input", { type: "checkbox", "aria-label": "Remove as a regular expression" }) as HTMLInputElement;
+    const stripInput = el("input", {
+      class: "text-input",
+      type: "text",
+      placeholder: "Text to remove from the old headers, such as kwh_",
+      "aria-label": "Text to remove from the old headers",
+      spellcheck: "false",
+      title: "Read the same forgiving way as the filter: case does not matter, _ - . and spaces count as the same, * is anything.",
+    }) as HTMLInputElement;
+    // "_kwh_" removes the measure and the separator on either side: kwh_2019 and 2019_kwh both become 2019.
+    if (stem !== "") stripInput.value = `_${stem}_`;
     stripInput.addEventListener("input", update);
-    stripRegex.addEventListener("change", update);
     const stripRow = el("div", { class: "melt-matchrow" }, [
       el("span", { class: "clean-label" }, ["Tidy the old headers"]),
       stripInput,
-      el("label", { class: "melt-check" }, [stripRegex, el("span", {}, ["regex"])]),
     ]);
+    // What to remove, as the step records it: the forgiving pattern written out as a regular expression.
+    const stripSpec = (): { text: string; regex: boolean } | undefined => {
+      if (stripInput.value.trim() === "") return undefined;
+      const pattern = fuzzyNamePattern(stripInput.value);
+      return pattern === null ? undefined : { text: pattern.source, regex: true };
+    };
     const stripNote = el("div", { class: "melt-matchnote" });
     const dropEmpty = el("input", { type: "checkbox", "aria-label": "Skip empty cells" }) as HTMLInputElement;
     dropEmpty.addEventListener("change", update);
@@ -229,8 +268,8 @@ export function openMeltDialog(options: MeltDialogOptions): Promise<MeltOp | nul
 
     body.append(
       el("div", { class: "melt-listhead" }, [el("span", { class: "clean-label" }, ["1 · What happens to each column?"]), el("span", { class: "grow" }), quick]),
-      matchRow,
-      find,
+      filterRow,
+      bulkRow,
       colHead,
       list,
       el("span", { class: "clean-label melt-step" }, ["2 · Name the two new columns"]),
@@ -250,14 +289,14 @@ export function openMeltDialog(options: MeltDialogOptions): Promise<MeltOp | nul
       varName: varInput.value.trim() || "variable",
       valueName: valueInput.value.trim() || "value",
       ...(dropEmpty.checked ? { dropEmpty: true } : {}),
-      ...(stripInput.value !== "" ? { strip: { text: stripInput.value, regex: stripRegex.checked } } : {}),
+      ...(stripSpec() !== undefined ? { strip: stripSpec()! } : {}),
     });
 
     let timer = 0;
     let serial = 0;
     function update(): void {
       const keep = pick("keep"), stack = pick("unpivot");
-      const tidy = headerTidier(stripInput.value !== "" ? { text: stripInput.value, regex: stripRegex.checked } : undefined);
+      const tidy = headerTidier(stripSpec());
       const labels = stack.map((i) => tidy(schema[i].name));
       if (!varTouched) varInput.value = suggestVariableName(labels);
       if (stripInput.value === "") stripNote.textContent = "";
