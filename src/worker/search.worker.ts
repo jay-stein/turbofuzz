@@ -2613,7 +2613,7 @@ function handleGetTimeSeries(message: GetTimeSeriesRequest): void {
  */
 function handleGetTimeSeriesExample(message: GetTimeSeriesExampleRequest): void {
   const cache = timeSeriesCache;
-  const empty = { type: "timeSeriesExample" as const, requestId: message.requestId, columns: [], rows: [], date: -1, key: -1, measure: -1, total: 0, moments: 0 };
+  const empty = { type: "timeSeriesExample" as const, requestId: message.requestId, columns: [], rows: [], date: -1, key: -1, measure: -1, filter: -1, total: 0, moments: 0 };
   // A Pivot View's periods are not table rows: there are none to show.
   if (cache === null || cache.keep.length !== cache.input.times.length) {
     post(empty);
@@ -2625,7 +2625,8 @@ function handleGetTimeSeriesExample(message: GetTimeSeriesExampleRequest): void 
   const picked = exampleRows(times, keep, Math.max(1, Math.min(500, message.limit)));
   const dateIndex = columns.findIndex((column) => column.name === cache.input.dateCol);
   const measureIndex = message.measure === undefined ? -1 : columns.findIndex((column) => column.name === message.measure);
-  const front = [dateIndex, message.keyColumn, measureIndex].filter((c, i, all) => c >= 0 && c < columns.length && all.indexOf(c) === i);
+  const filterIndex = message.group >= 0 ? (message.filterColumn ?? -1) : -1;
+  const front = [dateIndex, filterIndex, message.keyColumn, measureIndex].filter((c, i, all) => c >= 0 && c < columns.length && all.indexOf(c) === i);
   const order = [...front, ...columns.map((_, c) => c).filter((c) => !front.includes(c) && columns[c]!.role !== "provenance")];
   const rows = picked.map((position) => {
     const id = cache.keep[position]!;
@@ -2641,6 +2642,7 @@ function handleGetTimeSeriesExample(message: GetTimeSeriesExampleRequest): void 
     date: order.indexOf(dateIndex),
     key: message.keyColumn >= 0 ? order.indexOf(message.keyColumn) : -1,
     measure: measureIndex >= 0 ? order.indexOf(measureIndex) : -1,
+    filter: filterIndex >= 0 ? order.indexOf(filterIndex) : -1,
     total,
     moments: new Set(picked.map((position) => times[position])).size,
   });

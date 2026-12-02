@@ -1033,6 +1033,8 @@ export type GetTimeSeriesExampleRequest = {
   keyColumn: number;
   /** The measure's column name, shown third. */
   measure?: string;
+  /** The column the series is narrowed on (when `group` picks one of its values), shown after the date and marked. */
+  filterColumn?: number;
 };
 
 export interface TimeSeriesExampleMessage {
@@ -1045,6 +1047,8 @@ export interface TimeSeriesExampleMessage {
   date: number;
   key: number;
   measure: number;
+  /** Position in `columns` of the column the series is narrowed on (-1 when it is not). */
+  filter: number;
   /** Rows behind the line in all, and distinct moments among the examples. */
   total: number;
   moments: number;

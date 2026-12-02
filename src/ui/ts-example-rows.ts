@@ -10,7 +10,7 @@ const nf = new Intl.NumberFormat();
  * and the measure come first and are marked. The table scrolls both ways inside the window; the title and Close
  * stay in view.
  */
-export function openSeriesExample(data: TimeSeriesExampleMessage, keyKind: "key" | "pick" = "key"): void {
+export function openSeriesExample(data: TimeSeriesExampleMessage, keyKind: "key" | "pick" = "key", filterLabel: string | null = null): void {
   const overlay = el("div", { class: "modal-overlay" });
   const modal = el("div", { class: "modal ts-example-modal" });
   const close = (): void => {
@@ -42,11 +42,16 @@ export function openSeriesExample(data: TimeSeriesExampleMessage, keyKind: "key"
       : !repeated
         ? `The first ${nf.format(data.rows.length)} of ${nf.format(data.total)} rows in time order. No two share a moment, but each period on the line adds up many of them.${keyText}`
         : `${nf.format(data.rows.length)} of ${nf.format(data.total)} rows, from ${where}. The line adds or averages all the rows of a moment into one point.${keyText}`;
-  modal.append(el("p", { class: "ts-example-summary" }, [summary]));
+  // The series narrowed to one value: say so, and light that column.
+  const filterName = data.filter >= 0 ? data.columns[data.filter] : undefined;
+  const filterText = filterName === undefined ? "" : ` Only rows where “${filterName}” is “${filterLabel ?? data.rows[0]?.[data.filter] ?? ""}” (highlighted).`;
+  modal.append(el("p", { class: "ts-example-summary" }, [summary + filterText]));
 
+  const mark = (i: number): string => (i === data.date ? "date" : i === data.filter ? "filter" : i === data.key ? "key" : i === data.measure ? "measure" : "");
+  const titles: Record<string, string> = { date: "The date", filter: "The series is narrowed to one value of this column", key: "Tells the series apart", measure: "The measure on the line" };
   const head = el("tr", {}, data.columns.map((name, i) => {
-    const mark = i === data.date ? "date" : i === data.key ? "key" : i === data.measure ? "measure" : "";
-    return el("th", { scope: "col", class: mark === "" ? "" : `ts-ex-${mark}`, title: mark === "date" ? "The date" : mark === "key" ? "Tells the series apart" : mark === "measure" ? "The measure on the line" : "" }, [name]);
+    const m = mark(i);
+    return el("th", { scope: "col", class: m === "" ? "" : `ts-ex-${m}`, title: titles[m] ?? "" }, [name]);
   }));
   const body = el("tbody");
   let band = 0;
@@ -55,7 +60,7 @@ export function openSeriesExample(data: TimeSeriesExampleMessage, keyKind: "key"
     const when = row[data.date] ?? "";
     if (last !== null && when !== last) band++;
     last = when;
-    body.append(el("tr", { class: band % 2 === 1 ? "ts-ex-band" : "" }, row.map((cell, i) => el("td", { class: i === data.date ? "ts-ex-date" : i === data.key ? "ts-ex-key" : i === data.measure ? "ts-ex-measure" : "" }, [cell]))));
+    body.append(el("tr", { class: band % 2 === 1 ? "ts-ex-band" : "" }, row.map((cell, i) => el("td", { class: mark(i) === "" ? "" : `ts-ex-${mark(i)}` }, [cell]))));
   }
   const scroller = el("div", { class: "ts-example-scroll", tabindex: "0", role: "region", "aria-label": "Example rows" }, [
     el("table", { class: "ts-example-table" }, [el("thead", {}, [head]), body]),

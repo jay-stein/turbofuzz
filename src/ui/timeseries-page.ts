@@ -54,7 +54,7 @@ export interface TimeSeriesPageOptions {
   sampleValues: (column: number) => Promise<string[]>;
   datasetName: () => string;
   /** Example rows behind the series just read (the Table's rows only), for the several-series notice. */
-  exampleRows?: (input: { group: number; keyColumn: number; measure?: string }) => Promise<TimeSeriesExampleMessage | null>;
+  exampleRows?: (input: { group: number; keyColumn: number; measure?: string; filterColumn?: number }) => Promise<TimeSeriesExampleMessage | null>;
 }
 export interface TimeSeriesPageHandle {
   /** The table, its columns or its filters changed: read the series again. */
@@ -1344,7 +1344,10 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     // The full notice is shown where the series is read (Explore); on the other tabs it is a slim line that opens it.
     const slim = ui.mode !== "explore" && !mixedOpen.has(keepKey);
     // The rows themselves, in a window: easier to believe than the counts. Only for the Table's rows (a Pivot View has periods, not rows).
-    const rowsLink = options.exampleRows !== undefined && source === "" ? ` <button type="button" class="ts-link" data-mixed="rows">See example rows…</button>` : "";
+    // An eye and "Data peek", as on the Chart page, so it reads as the same look at the rows.
+    const rowsLink = options.exampleRows !== undefined && source === ""
+      ? ` <button type="button" class="small charts-peek-toggle ts-peek-btn" data-mixed="rows" title="Peek at up to 100 of the rows behind this line"><svg class="chart-peek-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Data peek</span></button>`
+      : "";
     box.classList.toggle("ts-mixed-slim", slim);
     box.innerHTML = slim
       ? `<div class="ts-mixed-icon" aria-hidden="true">!</div><div class="ts-mixed-body"><b class="ts-mixed-title">Several series in one line</b> <button type="button" class="ts-link" data-mixed="expand">Choose one…</button>${rowsLink}</div>`
@@ -2639,9 +2642,12 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       else if (what === "more") openSeriesPicker(Number(mixedAct.dataset.col));
       else if (what === "mean") change({ agg: "mean" });
       else if (what === "rows") {
-        const input = { group: cfg.group, keyColumn: Number(ref("mixed").dataset.keyCol ?? -1), ...(cfg.measure ? { measure: cfg.measure } : {}) };
+        // A series narrowed to one value ("cargo type = Express"): that column is shown and marked in the peek.
+        const filtered = cfg.group >= 0 && groupColumn >= 0;
+        const input = { group: cfg.group, keyColumn: Number(ref("mixed").dataset.keyCol ?? -1), ...(cfg.measure ? { measure: cfg.measure } : {}), ...(filtered ? { filterColumn: groupColumn } : {}) };
         const kind = ref("mixed").dataset.keyKind === "key" ? "key" : "pick";
-        void options.exampleRows?.(input).then((data) => { if (data) openSeriesExample(data, kind); }).catch(() => undefined);
+        const label = filtered ? (snap?.table.groups[cfg.group] ?? null) : null;
+        void options.exampleRows?.(input).then((data) => { if (data) openSeriesExample(data, kind, label); }).catch(() => undefined);
       }
       else if (what === "keep") {
         keptMixed.add(ref("mixed").dataset.keep ?? "");

@@ -102,7 +102,7 @@ test("the several-series notice shows up to 100 example rows in a window that fi
   await openPage(page);
   // A short laptop screen: the window must still fit, and its table scroll.
   await page.setViewportSize({ width: 1280, height: 620 });
-  await page.locator(".ts-mixed").getByRole("button", { name: "See example rows…" }).click();
+  await page.locator(".ts-mixed").getByRole("button", { name: "Data peek" }).click();
   const dialog = page.getByRole("dialog", { name: "Rows behind this line" });
   await expect(dialog).toBeVisible();
   // Whole moments only: 33 days of 3 players is 99 rows, not a day cut in half.
@@ -129,6 +129,25 @@ test("the several-series notice shows up to 100 example rows in a window that fi
   expect(Math.abs(head.y - box.y)).toBeLessThan(3);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+});
+
+test("a series narrowed to one value: the peek shows that column next to the date, highlighted", async ({ page }) => {
+  await openPage(page);
+  const sentence = page.locator(".ts-page [data-ref=sentence]");
+  await page.locator(".ts-tok[data-tok=groupBy]").click();
+  await page.locator(".ts-popover button", { hasText: "region" }).click();
+  await page.locator(".ts-tok[data-tok=group]").click();
+  await page.locator(".ts-popover button", { hasText: "East" }).click();
+  await expect(sentence).toContainText("East");
+  // Each East day still holds three players: the notice stays, with its peek.
+  await page.locator(".ts-mixed").getByRole("button", { name: "Data peek" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rows behind this line" });
+  await expect(dialog.locator("thead th").nth(1)).toHaveText("region");
+  await expect(dialog.locator("thead th").nth(1)).toHaveClass(/ts-ex-filter/);
+  await expect(dialog.locator("tbody tr").first().locator("td").nth(1)).toHaveClass(/ts-ex-filter/);
+  await expect(dialog.locator("tbody tr").first().locator("td").nth(1)).toHaveText("East");
+  await expect(dialog.locator(".ts-example-summary")).toContainText("Only rows where “region” is “East”");
+  expect(await popupProblems(dialog)).toEqual([]);
 });
 
 test("a Pivot View can be the source: its periods are read at its own grain, not aggregated again", async ({ page }) => {

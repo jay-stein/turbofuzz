@@ -565,7 +565,7 @@ export class SearchWorkerClient {
   }
 
   /** Example rows behind the series last opened: whole moments that hold several rows, up to `limit`. */
-  getTimeSeriesExample(input: { group: number; keyColumn: number; measure?: string; limit?: number }): Promise<TimeSeriesExampleMessage> {
+  getTimeSeriesExample(input: { group: number; keyColumn: number; measure?: string; filterColumn?: number; limit?: number }): Promise<TimeSeriesExampleMessage> {
     return this.request<TimeSeriesExampleMessage>({ type: "getTimeSeriesExample", limit: 100, ...input });
   }
 
