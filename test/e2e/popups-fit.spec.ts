@@ -180,7 +180,7 @@ test("every window a table column's right-click menu opens can be scrolled to th
   expect(problems).toEqual([]);
 });
 
-const PAGES = ["Table", "Overview", "Clean", "Data Quality Report", "Pivot View", "Chart", "Time Series", "Map", "Outliers", "Clusters", "Relationships"];
+const PAGES = ["Table", "Overview", "Clean", "Pivot View", "Chart", "Time Series", "Map", "Outliers", "Clusters", "Relationships"];
 
 for (const tab of PAGES) {
   test(`every pop-up on the ${tab} page can be scrolled to the end, with nothing off the screen`, async ({ page }) => {

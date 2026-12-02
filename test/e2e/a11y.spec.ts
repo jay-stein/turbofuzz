@@ -11,7 +11,7 @@ test("core surfaces expose accessible names and focusable controls", async ({ pa
 
   await expect(page.getByRole("tab", { name: "Table" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Pivot View" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Data Quality" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Clean" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Outliers" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Relationships" })).toBeVisible();
 
@@ -71,12 +71,12 @@ for (const scheme of ["light", "dark"] as const) {
       clean.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.help} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")}`),
       `Clean in ${scheme}`,
     ).toEqual([]);
-    await page.getByRole("tab", { name: "Data Quality Report" }).click();
-    await expect(page.locator(".qp-hero2")).toBeVisible();
-    for (const name of [/^Columns/, /^Sensitive/, /^Rules/, "History", "All checks"]) {
+    // What the report held now sits under Clean's issues, as tabs.
+    await expect(page.locator(".cl-details")).toBeVisible();
+    for (const name of ["Before and after", /^Sensitive/, /^Rules/, "History", "All checks"]) {
       await page.locator(".qp-tabs").getByRole("tab", { name }).click();
       await page.waitForTimeout(250);
-      const result = await new AxeBuilder({ page }).include(".quality-host:not(.clean-host)").withTags(["wcag2a", "wcag2aa"]).analyze();
+      const result = await new AxeBuilder({ page }).include(".cl-details").withTags(["wcag2a", "wcag2aa"]).analyze();
       const serious = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       expect(
         serious.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")}`),

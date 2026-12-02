@@ -100,7 +100,7 @@ const VERBS: readonly { name: string; aliases: readonly string[]; hint: string }
   {
     name: "quality",
     aliases: ["score", "dq", "data quality"],
-    hint: "Open the data-quality breakdown",
+    hint: "Open the score details: every check, weights and bands",
   },
   {
     name: "dqreport",
@@ -540,7 +540,7 @@ export function parseCommand(input: string, columns: readonly ColumnMeta[]): Par
       };
     }
     case "quality": {
-      return { kind: "quality", label: "Opened the data-quality breakdown" };
+      return { kind: "quality", label: "Opened the score details" };
     }
     case "dqreport":
       return { kind: "qualityReport", label: "Building the Excel data-quality report" };

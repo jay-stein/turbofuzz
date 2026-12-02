@@ -49,9 +49,10 @@ test("loads a small CSV and shows columns and rows", async ({ page }, testInfo) 
   await expect(page.locator(".command-usage").first()).toContainText("melt keep name");
   await page.keyboard.press("Escape");
 
-  await page.getByRole("tab", { name: "Data Quality" }).click();
-  await expect(page.locator(".qp-hero2")).toBeVisible();
-  await expect(page.locator(".qp-hero-scope")).toContainText("Whole dataset");
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(page.locator(".overview-score")).toBeVisible();
+  await page.getByRole("tab", { name: "Clean" }).click();
+  await expect(page.locator(".cl-details .qp-scope")).toContainText("Whole dataset");
   await page.getByRole("tab", { name: /^Sensitive/ }).click();
   await expect(page.locator(".qp-sensitive-empty")).toContainText(
     "No columns look like they hold personal or sensitive data.",

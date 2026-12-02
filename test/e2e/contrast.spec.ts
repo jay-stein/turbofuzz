@@ -76,7 +76,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.locator(".nav-row").waitFor();
     await page.keyboard.press("Escape");
     const failures: string[] = [];
-    for (const view of ["Overview", "Clean", "Data Quality", "Table", "Pivot View", "Outliers", "Relationships", "Time Series"]) {
+    for (const view of ["Overview", "Clean", "Table", "Pivot View", "Outliers", "Relationships", "Time Series"]) {
       await page.locator(".view-tabs button", { hasText: view }).first().click();
       await page.waitForTimeout(1500);
       await page.locator(".hint-callout, .toast").evaluateAll((els) => els.forEach((e) => (e as HTMLElement).remove()));

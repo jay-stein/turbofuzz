@@ -736,7 +736,7 @@ export class App {
   private returnBar!: HTMLElement;
   private returnButton!: HTMLButtonElement;
   /** The page "Show rows" came from, while the Table shows those rows; null otherwise. */
-  private returnTo: "clean" | "quality" | null = null;
+  private returnTo: "clean" | null = null;
   private chartHost!: HTMLElement;
   private chartsPanel: ChartsPanel | null = null;
   private chartActive = false;
@@ -790,7 +790,6 @@ export class App {
   private timeSeries: TimeSeriesPageHandle | null = null;
   private mapHost!: HTMLElement;
   private mapPage: MapPageHandle | null = null;
-  private qualityHost!: HTMLElement;
   private cleanHost!: HTMLElement;
   private cleanPage: QualityPage | null = null;
   /** The quality of the data as loaded, before any step; kept while the same file is open. */
@@ -799,7 +798,6 @@ export class App {
   private scoreTrail: TrailEntry[] = [];
   /** The same measures as the baseline, for the data now. */
   private dqCurrent: DQBaseline | null = null;
-  private qualityPage: QualityPage | null = null;
   /** Engine output for the current data: one finding per possibly-sensitive column. */
   private sensitiveFindings: SensitiveFinding[] = [];
   /** Worker-scanned shape counts per text-like column, filled as results stream in. */
@@ -942,11 +940,11 @@ export class App {
       {
         class: "ghost small score-tile hidden",
         type: "button",
-        title: "Data quality score — click for the full breakdown",
+        title: "Data quality score — click to see it on the Overview",
       },
       [],
     ) as HTMLButtonElement;
-    this.scoreTile.addEventListener("click", () => this.openQuality());
+    this.scoreTile.addEventListener("click", () => this.setView("overview"));
 
     this.paletteLabel = el("span", { class: "palette-button-label" }, ["Enter a command"]);
     const paletteButton = el(
@@ -1584,7 +1582,7 @@ export class App {
     this.bannerEl = el("div", { class: "banner hidden" });
     resultsBar.append(resultsRow, this.deleteBar, this.bannerEl);
     this.tableHost = el("div", { class: "table-host" });
-    this.returnButton = el("button", { class: "small table-return-button", type: "button" }, ["← Back to Clean"]) as HTMLButtonElement;
+    this.returnButton = el("button", { class: "small table-return-button", type: "button", title: "Return to the Clean page" }, ["← Back to Clean"]) as HTMLButtonElement;
     this.returnButton.addEventListener("click", () => {
       if (this.returnTo !== null) this.setView(this.returnTo);
     });
@@ -1601,14 +1599,12 @@ export class App {
     this.clustersHost = el("div", { class: "outliers-host clu-host hidden" });
     this.timeSeriesHost = el("div", { class: "timeseries-host hidden" });
     this.mapHost = el("div", { class: "map-host hidden" });
-    this.qualityHost = el("div", { class: "quality-host hidden" });
     this.cleanHost = el("div", { class: "quality-host clean-host hidden" });
     this.columnsStrip = el("div", { class: "column-strip hidden" });
     results.append(
       resultsBar,
       this.columnsStrip,
       this.cleanHost,
-      this.qualityHost,
       this.qaNudge.element,
       this.tableHost,
       this.chartHost,
@@ -1663,10 +1659,7 @@ export class App {
       issueSummary: () => this.issueSummary(),
       onExcelReport: (includeRaw) => this.downloadQualityWorkbook(includeRaw),
       maskedColumnCount: () => this.maskedColumns().length,
-      onScoreDetails: () => {
-        this.setView("quality");
-        this.qualityPage?.openTab("checks");
-      },
+      onScoreDetails: () => this.openScoreDetails(),
     });
     const body = el("div", { class: "workspace-body" }, [sidebar, results]);
     workspace.append(navRow, this.overviewHost, body);
@@ -4653,12 +4646,10 @@ export class App {
     this.syncPivotFilters(view);
     const from = this.view;
     this.view = view;
-    // From Clean or the Report to the Table (Show rows): offer the way back until the analyst goes elsewhere.
+    // From Clean to the Table (Show rows): offer the way back until the analyst goes elsewhere.
     if (view !== "table") this.returnTo = null;
-    else if (from === "clean" || from === "quality") this.returnTo = from;
+    else if (from === "clean") this.returnTo = from;
     this.returnBar.classList.toggle("hidden", this.returnTo === null);
-    this.returnButton.textContent = this.returnTo === "quality" ? "← Back to the Data Quality Report" : "← Back to Clean";
-    this.returnButton.title = this.returnTo === "quality" ? "Return to the Data Quality Report" : "Return to the Clean page";
     if (view === "table" || view === "chart" || view === "views") this.ensureFilters();
     if (view === "table") this.ensureTable();
     if (view === "chart") {
@@ -4676,7 +4667,6 @@ export class App {
     else this.timeSeries?.hide();
     if (view === "map") this.ensureMap();
     else this.mapPage?.hide();
-    if (view === "quality") this.ensureQuality();
     if (view === "clean") this.ensureClean();
     if (view !== "overview") this.lastLens = view;
     const chart = view === "chart";
@@ -4684,7 +4674,6 @@ export class App {
     this.workspace.classList.toggle("chart-mode", chart);
     this.workspace.classList.toggle("overview-mode", view === "overview");
     this.overviewHost.classList.toggle("hidden", view !== "overview");
-    this.qualityHost.classList.toggle("hidden", view !== "quality");
     this.cleanHost.classList.toggle("hidden", view !== "clean");
     this.tableHost.classList.toggle("hidden", view !== "table");
     this.chartHost.classList.toggle("hidden", view !== "chart");
@@ -4736,10 +4725,10 @@ export class App {
         this.dropDuplicates(command.keep);
         break;
       case "quality":
-        this.openQuality();
+        this.openScoreDetails();
         break;
       case "qualityReport":
-        // Sensitive values stay masked from the command bar; the Quality page has the raw-values switch.
+        // Sensitive values stay masked from the command bar; the Overview's Excel button has the raw-values switch.
         void this.downloadQualityWorkbook(false).catch(() => undefined);
         break;
       case "keyDuplicates": {
@@ -5382,14 +5371,15 @@ export class App {
         ]),
       );
     }
-    this.scoreTile.title = `Data quality ${rounded.toFixed(1)} (${score.bandReason ?? score.band}) — click for the full breakdown`;
+    this.scoreTile.title = `Data quality ${rounded.toFixed(1)} (${score.bandReason ?? score.band}) — click to see it on the Overview`;
     this.scoreTile.classList.remove("hidden");
   }
 
-  /** The Data Quality page (plan §4.2): the diagnostic QA dashboard. */
-  private openQuality(): void {
+  /** What the score is made of: the All checks tab at the foot of Clean, weights and bands open. */
+  private openScoreDetails(): void {
     if (this.dqScore === null) return;
-    this.setView("quality");
+    this.setView("clean");
+    this.cleanPage?.openScoreDetails();
   }
 
   /** The Clean page: the issues to fix, grouped by the kind of work. */
@@ -5438,36 +5428,22 @@ export class App {
     this.table?.flashColumn(check.column);
   }
 
-  /** Builds the Data Quality Report lazily; first open renders the current score. */
-  private ensureQuality(): void {
-    if (this.qualityPage !== null) return;
-    this.qualityPage = new QualityPage(this.qualityHost, this.qualityCallbacks("report"));
-    this.renderQualityPage();
-    void this.refreshSensitiveColumns();
-  }
-
   /** Builds the Clean page lazily. */
   private ensureClean(): void {
     if (this.cleanPage !== null) return;
-    this.cleanPage = new QualityPage(this.cleanHost, this.qualityCallbacks("clean"));
+    this.cleanPage = new QualityPage(this.cleanHost, this.qualityCallbacks());
     this.renderQualityPage();
     void this.refreshSensitiveColumns();
   }
 
-  /** What the Clean page and the report share: the same issues, fixes and exports. */
-  private qualityCallbacks(mode: "clean" | "report"): QualityPageCallbacks {
+  /** The Clean page: its issues, fixes, the score's details and the exports. */
+  private qualityCallbacks(): QualityPageCallbacks {
     return {
-      mode,
-      onOpenClean: () => this.openCleanPage(),
       fillChoices: (column) => {
         const meta = this.metas[column];
         return meta === undefined ? [] : cleanFillOptions(meta);
       },
       onFill: (column, choice) => runFill(this.fillContext(), column, choice),
-      onOpenReport: (tab) => {
-        this.setView("quality");
-        if (tab !== undefined) this.qualityPage?.openTab(tab);
-      },
       onExport: (kind) => this.exportQuality(kind),
       config: this.dqConfig,
       onConfigChange: (config) => {
@@ -5506,15 +5482,13 @@ export class App {
         this.refreshScore();
       },
       onExceptions: (includeRaw) => this.downloadExceptions(includeRaw),
-      onExcelReport: (includeRaw) => this.downloadQualityWorkbook(includeRaw),
       maskedColumns: () => this.maskedColumns(),
+      onShowAffectedRows: () => this.showAffectedRows(),
       onOptionalChange: (name, optional) => {
         setOptionalMark(name, optional);
         this.updateStepsButton();
         this.refreshScore();
       },
-      onOpenColumn: (column, anchor) => this.openColumnInspector(column, anchor),
-      onShowAffectedRows: () => this.showAffectedRows(),
     };
   }
 
@@ -6279,7 +6253,6 @@ export class App {
     const stats = this.latestStats;
     if (score === null || stats === null) {
       this.qaNudge.update(null);
-      this.qualityPage?.render(null);
       this.cleanPage?.render(null);
       return;
     }
@@ -6313,7 +6286,7 @@ export class App {
     }
     this.dqCurrent = current;
     this.scoreTrail = advanceTrail(this.scoreTrail, steps, score.overall);
-    if (this.qualityPage === null && this.cleanPage === null) return; // Built on first open; the issues above still feed the table's nudge.
+    if (this.cleanPage === null) return; // Built on first open; the issues above still feed the table's nudge.
     const input = {
       score,
       rowCount: this.rowCount,
@@ -6321,7 +6294,6 @@ export class App {
       stats,
       columnNames: this.metas.map((meta) => meta.name),
       issues,
-      health: buildColumnHealth(this.metas, issues, this.rowCount, sensitiveColumns, score),
       rowsAffected: this.rowsAffected,
       datasetKey: `${this.datasetName}:${this.generation}`,
       sensitive: this.sensitiveCards(),
@@ -6331,7 +6303,6 @@ export class App {
       current,
       steps: this.scoreTrail.map((entry) => ({ label: trailLabel(entry), overall: entry.overall })),
     };
-    this.qualityPage?.render(input);
     this.cleanPage?.render(input);
     void this.refreshRowsAffected();
     if (this.view !== "clean") return;
@@ -7226,7 +7197,7 @@ export class App {
     this.clusters?.setData(this.metas, this.rowCount, count, this.view === "clusters");
     this.timeSeries?.setData(this.metas, count);
     this.mapPage?.setData(this.metas, count);
-    if ((this.qualityPage !== null || this.cleanPage !== null) && this.lastLoaded !== null) this.renderQualityPage();
+    if (this.cleanPage !== null && this.lastLoaded !== null) this.renderQualityPage();
     this.prepareNote.stop();
     const timeText = formatWait(queryMs);
     const total = this.rowCount;

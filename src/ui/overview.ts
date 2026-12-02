@@ -636,7 +636,7 @@ export class Overview {
     this.root.querySelector(".overview-score")?.replaceWith(this.buildScoreCard());
   }
 
-  /** The score ring, its band and the Excel report: what the Data Quality Report page used to lead with. */
+  /** The score ring, its band and the Excel report. */
   private buildScoreCard(): HTMLElement {
     const score = this.score;
     const card = el("section", { class: "overview-score", "aria-label": "Data quality score" });

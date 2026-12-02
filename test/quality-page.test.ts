@@ -77,7 +77,7 @@ function stats(overrides: Partial<DatasetStats> = {}): DatasetStats {
   };
 }
 
-test("the Data Quality page shows the score, tiles, strip and the checks behind them", () => {
+test("Clean's All checks tab shows the dimensions and checks behind the score", () => {
   const window = setupDom();
   const columns = [
     meta({ name: "city" }),
@@ -104,15 +104,13 @@ test("the Data Quality page shows the score, tiles, strip and the checks behind 
     columnNames: ["city", "email", "score"],
   });
 
-  const ring = host.querySelector(".qp-ring-value")?.textContent ?? "";
-  assert.match(ring, /^\d+\.\d$/, "the ring shows the overall score");
-  assert.equal(host.querySelectorAll(".qp-tile").length, 4, "four summary tiles");
+  const ring = (Math.round((score.overall ?? 0) * 10) / 10).toFixed(1);
   assert.equal(
-    host.querySelector(".qp-hero-scope")?.textContent,
+    host.querySelector(".cl-details .qp-scope")?.textContent,
     "Whole dataset (100 rows)",
-    "the page states its row scope",
+    "the details state their row scope",
   );
-  assert.match(host.querySelector(".qp-footer")?.textContent ?? "", /No data leaves this tab/);
+  assert.match(host.querySelector(".qp-footer")?.textContent ?? "", /Computed locally in your browser/);
 
   openTab(host as unknown as HTMLElement, "All checks");
   assert.ok(host.querySelectorAll(".qp-dim").length === 6, "one card per dimension");
@@ -195,7 +193,7 @@ test("filtered table scope is shown separately from the dataset scope", () => {
     columnNames: ["city"],
   });
   assert.match(
-    host.querySelector(".qp-hero-scope")?.textContent ?? "",
+    host.querySelector(".cl-details .qp-scope")?.textContent ?? "",
     /Whole dataset \(100 rows\).*Current rows: 40 of 100/,
   );
 });
@@ -259,7 +257,6 @@ test("an issue card shows the rows behind it and the first fixable card gets the
   const host = window.document.createElement("div");
   const shown: string[] = [];
   const page = new QualityPage(host as unknown as HTMLElement, {
-    mode: "clean",
     onFilter: () => {},
     onExport: () => Promise.resolve(true),
     onShowIssue: (issue) => shown.push(issue.id),
@@ -485,7 +482,6 @@ test("Apply all safe fixes runs once per press: a second press while it runs doe
   const calls: string[][] = [];
   let finish: () => void = () => undefined;
   const page = new QualityPage(host as unknown as HTMLElement, {
-    mode: "clean",
     onFilter: () => {},
     onExport: () => Promise.resolve(true),
     onFixIssues: (picked) => {
@@ -507,31 +503,32 @@ test("Apply all safe fixes runs once per press: a second press while it runs doe
   assert.equal(host.querySelectorAll(".qp-fixed-row").length, 2);
 });
 
-test("the Rows affected tile reports failing rows without changing the headline", () => {
+test("the rows that fail a check are counted without changing the headline", () => {
   const window = setupDom();
   const columns = [meta({ name: "city" })];
   const score = computeDQScore(columns, stats(), 100, { rowsAffected: { count: 10, total: 100 } });
+  assert.equal(score.overall, 100);
+  assert.equal(score.bandReason, null);
   const host = window.document.createElement("div");
   const page = new QualityPage(host as unknown as HTMLElement, {
     onFilter: () => undefined,
     onExport: () => Promise.resolve(true),
+    onShowAffectedRows: () => undefined,
   });
   page.render({ score, rowCount: 100, stats: stats(), columnNames: ["city"], rowsAffected: { count: 10, total: 100 } });
-  assert.equal(host.querySelector(".qp-ring-value")?.textContent, "100.0");
-  assert.equal(host.querySelector(".qp-hero-reason"), null);
-  const tile = host.querySelector(".tile-rows")?.textContent ?? "";
-  assert.match(tile, /10 of 100/);
-  assert.doesNotMatch(tile, /holds the score/);
+  const button = host.querySelector("[data-qp='affected-rows']")?.textContent ?? "";
+  assert.match(button, /10 of 100/);
+  assert.doesNotMatch(button, /holds the score/);
 });
 
-test("setting aside an issue clears the rows tile and raises the ring", () => {
+test("setting aside an issue clears the failing rows and raises the score", () => {
   const window = setupDom();
   const variants = { groups: 1, minorityRows: 10, examples: [{ spellings: [{ value: "Active", count: 90 }, { value: "active", count: 10 }] }], mappings: [{ from: "active", to: "Active", count: 10 }] };
   const columns = [meta({ name: "status", variants })];
   const raw = Array.from({ length: 100 }, (_, row) => (row < 10 ? "active" : "Active"));
   const data = [{ role: null, raw, nullMask: new BitSet(100), nullTokens: [], conformance: null, numberLocale: "dot", dateOrder: "dmy" }] as unknown as ColumnData[];
   const host = window.document.createElement("div");
-  const page = new QualityPage(host as unknown as HTMLElement, { onFilter: () => undefined, onExport: () => Promise.resolve(true) });
+  const page = new QualityPage(host as unknown as HTMLElement, { onFilter: () => undefined, onExport: () => Promise.resolve(true), onShowAffectedRows: () => undefined });
   // The app's order: score, count the rows with the set-aside checks left out, score again, render.
   const show = (reviewed: Record<string, number>) => {
     const first = computeDQScore(columns, stats(), 100, { reviewed });
@@ -542,11 +539,9 @@ test("setting aside an issue clears the rows tile and raises the ring", () => {
     return score;
   };
   const before = show({});
-  assert.match(host.querySelector(".tile-rows")?.textContent ?? "", /10 of 100/);
+  assert.match(host.querySelector("[data-qp='affected-rows']")?.textContent ?? "", /10 of 100/);
   const after = show({ "consistency.variants.0": 10 });
   assert.ok((after.overall ?? 0) > (before.overall ?? 0));
-  assert.equal(host.querySelector(".qp-ring-value")?.textContent, "100.0");
-  const tile = host.querySelector(".tile-rows")?.textContent ?? "";
-  assert.match(tile, /0 of 100/);
-  assert.doesNotMatch(tile, /holds the score/);
+  assert.equal(after.overall, 100);
+  assert.equal(host.querySelector("[data-qp='affected-rows']"), null, "no failing rows left to show");
 });

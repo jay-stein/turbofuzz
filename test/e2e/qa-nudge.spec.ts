@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-/** Mixed-case spellings and junk text: things Data Quality counts as needing a fix. */
+/** Mixed-case spellings and junk text: things Clean counts as needing a fix. */
 function messyCsv(): string {
   const rows = ["id,region,amount"];
   const regions = ["North", "north", "NORTH", "South", "south"];
@@ -8,7 +8,7 @@ function messyCsv(): string {
   return rows.join("\n");
 }
 
-test("a table with problems gets one bar that leads to Data Quality, and it stays closed", async ({ page }) => {
+test("a table with problems gets one bar that leads to Clean, and it stays closed", async ({ page }) => {
   await page.goto("/");
   await page.locator('input[type="file"]').setInputFiles({ name: "messy.csv", mimeType: "text/csv", buffer: Buffer.from(messyCsv()) });
   await page.locator(".nav-row").waitFor();
@@ -16,7 +16,7 @@ test("a table with problems gets one bar that leads to Data Quality, and it stay
   const bar = page.locator(".qa-nudge");
   await expect(bar).toBeVisible();
   await expect(bar).toContainText(/Data quality \d+\.\d: \d+ things? needs? fixing/);
-  await bar.getByRole("button", { name: "Open Data Quality" }).click();
+  await bar.getByRole("button", { name: "Open Clean" }).click();
   await expect(page.locator(".quality-page")).toBeVisible();
   await page.getByRole("tab", { name: "Table" }).click();
   await expect(bar).toBeHidden();

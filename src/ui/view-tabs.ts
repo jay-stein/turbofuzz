@@ -3,7 +3,6 @@ import { el, svgIcon } from "./dom.js";
 export type ViewId =
   | "overview"
   | "clean"
-  | "quality"
   | "table"
   | "views"
   | "outliers"
@@ -14,7 +13,7 @@ export type ViewId =
   | "map";
 
 /** The everyday lenses. */
-const EVERYDAY_VIEWS: readonly ViewId[] = ["table", "overview", "clean", "quality", "views", "chart"];
+const EVERYDAY_VIEWS: readonly ViewId[] = ["table", "overview", "clean", "views", "chart"];
 
 /** The deeper research tools, always on the tab bar, set apart after a thin green divider. */
 export const RESEARCH_VIEWS: readonly ViewId[] = ["timeseries", "map", "outliers", "clusters", "relationships"];
@@ -29,15 +28,11 @@ export function viewSwitchHint(count = VIEW_ORDER.length): string {
 const LABELS: Record<ViewId, { label: string; title: string }> = {
   overview: {
     label: "Overview",
-    title: "What this file is and what to do next",
+    title: "What this file is, its data-quality score and Excel report, and what to do next",
   },
   clean: {
     label: "Clean",
     title: "Fix the data: junk values, gaps, duplicates, spellings and dates, with the points each fix adds",
-  },
-  quality: {
-    label: "Data Quality Report",
-    title: "The data-quality report — the raw load against the cleaned data, columns, checks and exports",
   },
   table: { label: "Table", title: "Show the row table" },
   views: {
@@ -71,7 +66,6 @@ const LABELS: Record<ViewId, { label: string; title: string }> = {
 const ICONS: Record<ViewId, string> = {
   overview: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   clean: '<path d="M4 20L14 10"/><path d="M16 3v3M16 12v3M19.5 7.5H22M10 7.5h2.5M18.5 5l1.5-1.5M18.5 10l1.5 1.5"/>',
-  quality: '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
   views: '<path d="M4 7h13l-3-3"/><path d="M20 17H7l3 3"/>',
   outliers: '<circle cx="6" cy="16" r="1.4"/><circle cx="10" cy="13.5" r="1.4"/><circle cx="13" cy="17.5" r="1.4"/><circle cx="8.5" cy="18.5" r="1.4"/><circle cx="18" cy="6" r="2.2"/>',

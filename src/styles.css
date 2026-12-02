@@ -14406,6 +14406,34 @@ button.qp-tile:hover {
   gap: 12px;
 }
 
+/* Clean's foot: what the Data Quality Report held, as tabs, then the exports. */
+.cl-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: 12px;
+}
+.cl-details-title {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--label-track);
+  color: var(--text-dim);
+}
+.cl-details > .qp-scope { margin-top: 0; color: var(--text-dim); }
+.cl-details .qc { margin-bottom: 0; }
+.cl-exports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding-top: 4px;
+}
+
 /* Issues */
 .qp-issues {
   display: flex;

@@ -14,7 +14,8 @@ async function openQuality(page: Page): Promise<void> {
 async function showQuality(page: Page): Promise<void> {
   await page.locator(".nav-row").waitFor();
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "Data Quality" }).click();
+  // The HTML report sits under Clean's issues, with the rest of what the report page held.
+  await page.getByRole("tab", { name: "Clean" }).click();
   await page.getByRole("button", { name: "Download HTML report" }).waitFor();
 }
 

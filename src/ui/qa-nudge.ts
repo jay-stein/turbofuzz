@@ -1,7 +1,7 @@
 /**
  * A one-off bar above the table when a freshly loaded table has problems:
- * the score, how many things need fixing or reviewing, and a way into Data
- * Quality. It counts the same issues the Data Quality page lists, shows once
+ * the score, how many things need fixing or reviewing, and a way into
+ * Clean. It counts the same issues the Clean page lists, shows once
  * per loaded table, and stays closed once closed or followed. The Table view
  * keeps its quiet look the rest of the time.
  */
@@ -23,7 +23,7 @@ export function nudgeText(input: Pick<QaNudgeInput, "score" | "fix" | "review">)
   if (input.fix <= 0) return null;
   const things = (count: number): string => `${nf.format(count)} ${count === 1 ? "thing" : "things"}`;
   const review = input.review > 0 ? ` and ${things(input.review)} worth a look` : "";
-  return `Data quality ${input.score.toFixed(1)}: ${things(input.fix)} ${input.fix === 1 ? "needs" : "need"} fixing${review}. Data Quality shows you how to fix these issues in a single click.`;
+  return `Data quality ${input.score.toFixed(1)}: ${things(input.fix)} ${input.fix === 1 ? "needs" : "need"} fixing${review}. Clean shows you how to fix these issues in a single click.`;
 }
 
 export class QaNudge {
@@ -33,7 +33,7 @@ export class QaNudge {
   private key: string | null = null;
 
   constructor(onOpen: () => void) {
-    const open = el("button", { class: "primary small", type: "button" }, ["Open Data Quality"]);
+    const open = el("button", { class: "primary small", type: "button" }, ["Open Clean"]);
     open.addEventListener("click", () => {
       this.close();
       onOpen();

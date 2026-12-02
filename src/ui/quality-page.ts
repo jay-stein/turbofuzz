@@ -11,25 +11,21 @@ import {
 import type { DatasetStats } from "../data/stats.js";
 import { cleanSteps, type DQBaseline } from "../data/dq-baseline.js";
 import { buildCompareSection, type ScoreStep } from "./quality-compare.js";
-import type { ColumnHealth, PageIssue } from "../data/dq-issues.js";
+import type { PageIssue } from "../data/dq-issues.js";
 import {
   buildCleanHero,
-  buildHero,
   buildIssuesTab,
   groupIssues,
   ISSUE_GROUPS,
   openIssueGroup,
   buildSensitiveBanner,
   buildSkeleton,
-  buildStrip,
   buildTabs,
-  buildTiles,
   type FixedEntry,
   type QualityTab,
   type RowsAffectedTile,
 } from "./quality-layout.js";
 import { clear, el } from "./dom.js";
-import { excelBox } from "./excel-box.js";
 import { chipText } from "./chips.js";
 import type { DQExportKind } from "./quality-panel.js";
 import { describeScope } from "./scope.js";
@@ -63,15 +59,6 @@ export function bandWord(band: DQScore["band"]): string {
 }
 
 export interface QualityPageCallbacks {
-  /**
-   * Which page this is: "clean" lists the issues to fix, grouped by the kind of work;
-   * "report" (the default) is the Data Quality Report with its tabs and exports.
-   */
-  mode?: "clean" | "report";
-  /** Go to the Clean page (from the report). */
-  onOpenClean?(): void;
-  /** Go to the Data Quality Report, optionally on one tab (from the Clean page). */
-  onOpenReport?(tab?: QualityTab): void;
   /** The ways to fill one column's empty cells (Fill the gaps). */
   fillChoices?(column: number): { id: string; label: string; note?: string }[];
   /** Fill one column's empty cells the chosen way (previewed, undoable). */
@@ -128,14 +115,10 @@ export interface QualityPageCallbacks {
   onExceptions?(includeRaw: boolean): Promise<void>;
   /** Columns masked in the exceptions file (sensitive-flagged, not dismissed). */
   maskedColumns?(): number[];
-  /** Open a column's profile from the health strip. */
-  onOpenColumn?(column: number, anchor: HTMLElement): void;
   /** Filter the table to the rows that fail at least one check. */
   onShowAffectedRows?(): void;
   /** Copy/download the DQ report; resolves false when the clipboard blocks. */
   onExport(kind: DQExportKind): Promise<boolean>;
-  /** Build and save the formatted Excel report of the whole file; resolves with a note to show, or "". */
-  onExcelReport?(includeRaw: boolean): Promise<string>;
   /** Current weights/bands overrides (prefills the settings). */
   config?: {
     weights?: Partial<Record<ScoreDimension, number>>;
@@ -183,8 +166,6 @@ export interface QualityPageInput {
   columnNames: readonly string[];
   /** The single ranked issue list (fix, review, info). */
   issues?: readonly PageIssue[];
-  /** One health card per column, worst first. */
-  health?: readonly ColumnHealth[];
   /** Distinct rows failing a deterministic check; undefined while still counting. */
   rowsAffected?: RowsAffectedTile | null;
   /** Changes when a new file is loaded, so "fixed this session" starts empty. */
@@ -205,13 +186,13 @@ export interface QualityPageInput {
 }
 
 /**
- * The Data Quality page (the Ataccama-style diagnostic dashboard): the score
- * with its inputs, what to fix first ranked by points gained, every check with
- * exact counts, the column × dimension matrix and the dataset facts — all
- * display-only, every number drills to the failing rows.
+ * The Clean page: the score from the raw load to now, every issue in its group of work with the
+ * points each fix adds, and below them what the Data Quality Report used to hold, as tabs: the
+ * before and after, possibly sensitive columns, rules, the score's history and every check with
+ * the weights and bands. The score itself and the Excel report lead the Overview.
  */
 export class QualityPage {
-  private tab: QualityTab = "columns";
+  private tab: QualityTab = "compare";
   private showAllIssues = false;
   private fixed: FixedEntry[] = [];
   /** Clean steps done at the last render (null before the first), to say when one finishes. */
@@ -225,10 +206,6 @@ export class QualityPage {
   private onlyIssues = false;
   private dimensionFilter: ScoreDimension | null = null;
   private settingsOpen = false;
-  /** The Excel report is being built; kept here because the page redraws while it waits (sensitive scan). */
-  private excelBusy = false;
-  /** What the last Excel build said ("Saved…", a cut-off note or an error), shown in the foot box. */
-  private excelNote = "";
   private lastInput: QualityPageInput | null = null;
   private scopeLabel = "";
   private tableScopeLabel = "";
@@ -237,18 +214,20 @@ export class QualityPage {
     private readonly root: HTMLElement,
     private readonly callbacks: QualityPageCallbacks,
   ) {
-    this.root.classList.add("quality-page");
-    if (this.isClean) this.root.classList.add("clean-page");
+    this.root.classList.add("quality-page", "clean-page");
   }
 
-  private get isClean(): boolean {
-    return this.callbacks.mode === "clean";
-  }
-
-  /** Shows one tab of the report (used when another page sends the user here). */
+  /** Shows one tab of the details at the foot of the page and brings it into view. */
   openTab(tab: QualityTab): void {
     this.tab = tab;
     this.render(this.lastInput);
+    this.root.querySelector(".cl-details")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  /** What the score is made of: All checks, with the weights and bands open. */
+  openScoreDetails(): void {
+    this.settingsOpen = true;
+    this.openTab("checks");
   }
 
   /** Re-renders from a fresh score; null shows the empty state. */
@@ -273,7 +252,7 @@ export class QualityPage {
       this.root.append(empty);
       return;
     }
-    const { score, stats, rowCount, columnNames } = input;
+    const { score, rowCount } = input;
     if (input.datasetKey !== undefined && input.datasetKey !== this.datasetKey) {
       this.datasetKey = input.datasetKey;
       this.fixed = [];
@@ -288,87 +267,27 @@ export class QualityPage {
         : "";
     const checkCount = score.dimensions.reduce((sum, dim) => sum + dim.checks.length, 0);
     const issues = input.issues ?? [];
-    const health = input.health ?? [];
     const cards = input.sensitive ?? [];
     const liveCards = cards.filter((card) => card.dismissed !== true);
-    const scanned = input.sensitiveScanned === true;
     const fixIssues = issues.filter((issue) => issue.severity === "fix");
-    const reviewIssues = issues.filter((issue) => issue.severity === "review");
     const safe = fixIssues.filter((issue) => issue.batchSafe && issue.fixes.length > 0);
-    const topWin = fixIssues.find((issue) => issue.points !== null) ?? null;
+    this.renderClean(input, issues, safe, liveCards.map((card) => card.name), checkCount);
+  }
 
-    if (this.isClean) {
-      this.renderClean(input, issues, safe, liveCards.map((card) => card.name), checkCount);
-      return;
-    }
-
-    this.root.append(
-      buildHero(
-        {
-          overall: score.overall === null ? null : Math.round(score.overall * 10) / 10,
-          band: score.band,
-          bandWord: bandWord(score.band),
-          bandReason: score.bandReason,
-          rowCount,
-          columnCount: columnNames.length,
-          checkCount,
-          topWin,
-          fixCount: fixIssues.length,
-          reviewCount: reviewIssues.length,
-          sensitiveCount: liveCards.length,
-          maskedColumns: this.callbacks.maskedColumns?.().length ?? 0,
-          excelBusy: this.excelBusy,
-          canFixTop: safe.length > 0,
-          scopeLine:
-            this.tableScopeLabel === ""
-              ? this.scopeLabel
-              : `${this.scopeLabel} · Table view: ${this.tableScopeLabel}`,
-        },
-        {
-          fixTop: () => void this.fix(safe.slice(0, 3)),
-          ...(this.callbacks.onOpenClean === undefined ? {} : { openClean: () => this.callbacks.onOpenClean?.() }),
-          copy: () => void this.callbacks.onExport("markdown"),
-          ...(this.callbacks.onExceptions === undefined
-            ? {}
-            : { exceptions: (includeRaw: boolean) => void this.callbacks.onExceptions?.(includeRaw) }),
-          html: () => void this.callbacks.onExport("html"),
-          ...(this.callbacks.onExcelReport === undefined
-            ? {}
-            : { excel: (includeRaw: boolean) => void this.runExcel(includeRaw).catch(() => undefined) }),
-          weights: () => {
-            this.tab = "checks";
-            this.settingsOpen = !this.settingsOpen;
-            this.render(this.lastInput);
-          },
-        },
-      ),
-      ...(input.baseline === undefined || input.baseline === null || input.current === undefined || input.current === null
-        ? []
-        : [
-            buildCompareSection(input.baseline, input.current, input.steps ?? [], {
-              bandFair: this.callbacks.config?.bandFair ?? 75,
-              bandGood: this.callbacks.config?.bandGood ?? 90,
-              ...(this.callbacks.onOpenClean === undefined ? {} : { openClean: () => this.callbacks.onOpenClean?.() }),
-            }),
-          ]),
-      buildTiles(
-        {
-          fix: fixIssues.length,
-          review: reviewIssues.length,
-          sensitive: scanned ? liveCards.length : null,
-          rows:
-            input.rowsAffected === undefined || input.rowsAffected === null
-              ? null
-              : {
-                  ...input.rowsAffected,
-                },
-        },
-        {
-          openIssues: () => this.callbacks.onOpenClean?.(),
-          openSensitive: () => this.select("sensitive"),
-          showAffected: () => this.callbacks.onShowAffectedRows?.(),
-        },
-      ),
+  /**
+   * What the Data Quality Report held, under the issues: the before and after, possibly sensitive
+   * columns, rules, the score's history and every check (with weights and bands), as tabs, and the
+   * copy, HTML and exceptions exports. The Excel report sits with the score on the Overview.
+   */
+  private buildDetails(input: QualityPageInput): HTMLElement {
+    const { score, columnNames } = input;
+    const cards = input.sensitive ?? [];
+    const scanned = input.sensitiveScanned === true;
+    const liveCards = cards.filter((card) => card.dismissed !== true);
+    const section = el("section", { class: "cl-details", "aria-labelledby": "cl-details-title" });
+    section.append(
+      el("h2", { class: "cl-details-title", id: "cl-details-title" }, ["Score details, sensitive columns and rules"]),
+      this.buildScopeLine(),
       buildTabs(
         this.tab,
         { sensitive: scanned ? liveCards.length : null, rules: this.callbacks.ruleCount?.() ?? 0 },
@@ -382,10 +301,17 @@ export class QualityPage {
       role: "tabpanel",
       "aria-labelledby": `qp-tab-${this.tab}`,
     });
-    if (this.tab === "columns") {
-      panel.append(
-        buildStrip(health, true, { open: (column, anchor) => this.callbacks.onOpenColumn?.(column, anchor), toggle: () => {} }, health.length),
-      );
+    if (this.tab === "compare") {
+      if (input.baseline !== undefined && input.baseline !== null && input.current !== undefined && input.current !== null) {
+        panel.append(
+          buildCompareSection(input.baseline, input.current, input.steps ?? [], {
+            bandFair: this.callbacks.config?.bandFair ?? 75,
+            bandGood: this.callbacks.config?.bandGood ?? 90,
+          }),
+        );
+      } else {
+        panel.append(buildSkeleton(3));
+      }
     } else if (this.tab === "rules") {
       const rules = this.callbacks.buildRulesPanel?.();
       if (rules !== undefined) panel.append(rules);
@@ -415,61 +341,52 @@ export class QualityPage {
         this.buildMatrix(score, columnNames),
       );
     }
-    const excelFoot = this.buildExcelFoot();
-    this.root.append(panel);
-    if (excelFoot !== null) this.root.append(excelFoot);
-    this.root.append(
-      el("footer", { class: "qp-footer" }, [
-        "Computed locally in your browser · No data leaves this tab",
-      ]),
-    );
-    void stats;
+    section.append(panel, this.buildExports(input.rowsAffected ?? null));
+    return section;
   }
 
-  /**
-   * One Excel build at a time, from either button. The page redraws while the build waits
-   * (sensitive scan results stream in), so the busy state and the result live here, not in the buttons.
-   */
-  private async runExcel(includeRaw: boolean): Promise<string> {
-    const run = this.callbacks.onExcelReport;
-    if (run === undefined) return "";
-    if (this.excelBusy) return "The report is already being built.";
-    this.excelBusy = true;
-    this.excelNote = "";
-    this.render(this.lastInput);
-    try {
-      const note = await run(includeRaw);
-      this.excelNote = note === "" ? "Saved. Check your downloads." : note;
-      return note;
-    } catch (error) {
-      this.excelNote = error instanceof Error ? error.message : "Export failed.";
-      throw error;
-    } finally {
-      this.excelBusy = false;
-      this.render(this.lastInput);
+  /** The rows that fail a check, then copy the report, the printable HTML page and the failing cells as CSV. */
+  private buildExports(rows: RowsAffectedTile | null): HTMLElement {
+    const row = el("div", { class: "cl-exports" });
+    const show = this.callbacks.onShowAffectedRows;
+    if (show !== undefined && rows !== null && rows.count > 0) {
+      const affected = el("button", { class: "ghost small", type: "button", "data-qp": "affected-rows" }, [
+        `Show the ${rows.count.toLocaleString()} of ${rows.total.toLocaleString()} rows that fail a check`,
+      ]);
+      affected.title = "Filter the table to the rows that fail at least one check";
+      affected.addEventListener("click", show);
+      row.append(affected, el("span", { class: "cl-spacer" }));
     }
-  }
-
-  /** The big Excel call to action at the foot of the page, as on the comparison report. */
-  private buildExcelFoot(): HTMLElement | null {
-    if (this.callbacks.onExcelReport === undefined) return null;
-    const masked = this.callbacks.maskedColumns?.().length ?? 0;
-    const raw = el("input", { type: "checkbox", class: "qp-raw-switch" }) as HTMLInputElement;
-    const extra =
-      masked === 0
-        ? undefined
-        : el("label", { class: "qp-raw-label qp-excel-raw" }, [
+    const copy = el("button", { class: "ghost small", type: "button", "data-qp": "copy-report" }, ["Copy report"]) as HTMLButtonElement;
+    copy.title = "Copy the full data-quality report as Markdown";
+    copy.addEventListener("click", () => {
+      void this.callbacks.onExport("markdown").then((ok) => {
+        copy.textContent = ok ? "Copied" : "Clipboard blocked";
+        window.setTimeout(() => (copy.textContent = "Copy report"), 2000);
+      });
+    });
+    const html = el("button", { class: "ghost small", type: "button", "data-qp": "html-report" }, ["Download HTML report"]);
+    html.title = "One printable page: score, top issues, columns, rules and trend. No values from flagged columns.";
+    html.addEventListener("click", () => void this.callbacks.onExport("html"));
+    row.append(copy, html);
+    const exceptions = this.callbacks.onExceptions;
+    if (exceptions !== undefined) {
+      const raw = el("input", { type: "checkbox", class: "qp-raw-switch" }) as HTMLInputElement;
+      const button = el("button", { class: "ghost small", type: "button", "data-qp": "exceptions" }, ["Download exceptions CSV"]);
+      button.title = "One row per failing cell: row, column, check, value and reason";
+      button.addEventListener("click", () => void exceptions(raw.checked));
+      row.append(button);
+      const masked = this.callbacks.maskedColumns?.().length ?? 0;
+      if (masked > 0) {
+        row.append(
+          el("label", { class: "qp-raw-label" }, [
             raw,
             ` Include raw values (${masked.toLocaleString()} sensitive ${masked === 1 ? "column is" : "columns are"} masked)`,
-          ]);
-    return excelBox({
-      title: "Get the Excel data-quality report",
-      sub: "The whole file in one formatted workbook: score and dimensions, every column profiled, findings, checks and rules, failing cells, relationships and sensitive columns. Ready to share.",
-      run: () => this.runExcel(raw.checked),
-      busy: this.excelBusy,
-      ...(this.excelNote === "" ? {} : { note: this.excelNote }),
-      ...(extra === undefined ? {} : { extra }),
-    });
+          ]),
+        );
+      }
+    }
+    return row;
   }
 
   /** Sets (or replaces) the advisory-signals section shown at the bottom of the Clean page. */
@@ -477,7 +394,7 @@ export class QualityPage {
     this.advanced?.remove();
     this.advanced = section;
     const panel = this.root.querySelector(".cl-panel");
-    if (section !== null && panel !== null && this.isClean) panel.append(section);
+    if (section !== null && panel !== null) panel.append(section);
   }
 
   /** The checks behind these issues that a fix would clear (optional columns' blanks are not defects). */
@@ -566,7 +483,7 @@ export class QualityPage {
             if (top !== null) this.openStep(top.group.id);
           },
           openStep: (id) => this.openStep(id),
-          openReport: () => this.callbacks.onOpenReport?.(),
+          openReport: () => this.openTab("compare"),
         },
       ),
     );
@@ -576,7 +493,7 @@ export class QualityPage {
         issues,
         this.fixed,
         { showAll: this.showAllIssues, checkCount, steps },
-        buildSensitiveBanner(sensitiveNames, () => this.callbacks.onOpenReport?.("sensitive")),
+        buildSensitiveBanner(sensitiveNames, () => this.openTab("sensitive")),
         {
           fixGroup: (group) => void this.fix(group),
           ...(this.callbacks.onReviewIssue === undefined ? {} : { review: (issue: PageIssue) => void this.review(issue) }),
@@ -613,7 +530,7 @@ export class QualityPage {
             this.showAllIssues = !this.showAllIssues;
             this.render(this.lastInput);
           },
-          openChecks: () => this.callbacks.onOpenReport?.("checks"),
+          openChecks: () => this.openTab("checks"),
           undo: (entry) => this.undoFixed(entry),
         },
       ),
@@ -621,6 +538,7 @@ export class QualityPage {
     if (this.advanced !== null) panel.append(this.advanced);
     this.root.append(
       panel,
+      this.buildDetails(input),
       el("footer", { class: "qp-footer" }, [
         "Points are what the score gains when an issue is fixed, worked out from the same checks the report scores · Computed locally in your browser",
       ]),

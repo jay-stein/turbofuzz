@@ -20,7 +20,7 @@ test("possibly sensitive columns appear, mask their examples and can be dismisse
     buffer: Buffer.from(lines.join(String.fromCharCode(10))),
   });
   await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("tab", { name: "Data Quality" }).click();
+  await page.getByRole("tab", { name: "Clean" }).click();
   await page.getByRole("tab", { name: /^Sensitive/ }).click();
 
   const section = page.locator(".qp-sensitive");
@@ -42,7 +42,7 @@ test("possibly sensitive columns appear, mask their examples and can be dismisse
   await expect(page.locator(".th-sensitive-dot").first()).toBeVisible();
 
   // Dismissing hides the card and the dot.
-  await page.getByRole("tab", { name: "Data Quality" }).click();
+  await page.getByRole("tab", { name: "Clean" }).click();
   await page.getByRole("tab", { name: /^Sensitive/ }).click();
   await section
     .locator(".qp-sensitive-card")
@@ -66,7 +66,7 @@ test("the export dialog mentions sensitive columns without adding a click", asyn
     buffer: Buffer.from(lines.join(String.fromCharCode(10))),
   });
   await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("tab", { name: "Data Quality" }).click();
+  await page.getByRole("tab", { name: "Clean" }).click();
   await page.getByRole("tab", { name: /^Sensitive/ }).click();
   await expect(page.locator(".qp-sensitive-card").filter({ hasText: "email" })).toBeVisible();
 
@@ -87,7 +87,7 @@ test("a flagged column can be masked from the card", async ({ page }) => {
     buffer: Buffer.from(lines.join(String.fromCharCode(10))),
   });
   await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("tab", { name: "Data Quality" }).click();
+  await page.getByRole("tab", { name: "Clean" }).click();
   await page.getByRole("tab", { name: /^Sensitive/ }).click();
   const card = page.locator(".qp-sensitive-card").filter({ hasText: "email" });
   await card.getByRole("button", { name: /Protect/ }).click();

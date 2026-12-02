@@ -14,12 +14,11 @@ function setupDom(): Window {
 }
 
 test("the keyboard hint follows the number of registered tabs", () => {
-  assert.equal(VIEW_ORDER.length, 11);
+  assert.equal(VIEW_ORDER.length, 10);
   assert.deepEqual(VIEW_ORDER, [
     "table",
     "overview",
     "clean",
-    "quality",
     "views",
     "chart",
     "timeseries",
@@ -37,14 +36,14 @@ test("the research tools are Time Series, Map, Outliers, Clusters and Relationsh
   assert.deepEqual(VIEW_ORDER.slice(-RESEARCH_VIEWS.length), RESEARCH_VIEWS);
 });
 
-test("only the first ten tabs have a number key; the eleventh has none rather than a second 1", () => {
+test("the ten tabs take keys 1–9 then 0", () => {
   const window = setupDom();
   const root = window.document.createElement("div") as unknown as HTMLElement;
   new ViewTabs(root, { onChange: () => undefined });
   const key = (id: ViewId): string | null => root.querySelector(`#view-tab-${id} .view-tab-key`)?.getAttribute("data-key") ?? null;
   assert.equal(key("table"), "1");
-  assert.equal(key("clusters"), "0");
-  assert.equal(key("relationships"), "");
+  assert.equal(key("clusters"), "9");
+  assert.equal(key("relationships"), "0");
 });
 
 test("every tab is always on the bar; the research ones sit in the green lane and say so on hover", () => {

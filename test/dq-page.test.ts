@@ -233,24 +233,37 @@ function input(metas: ColumnMeta[], issues: PageIssue[], extra: Record<string, u
     stats: stats(400),
     columnNames: metas.map((m) => m.name),
     issues,
-    health: buildColumnHealth(metas, issues, 400, new Set()),
     datasetKey: "a",
     ...extra,
   };
 }
 
-test("the report's main button goes to the Clean page", () => {
+test("under its issues, Clean keeps what the report held: before and after, sensitive, rules, history, all checks and the exports", () => {
   const metas = messy();
   const score = computeDQScore(metas, stats(400), 400);
   const issues = buildIssues({ score, metas, rowCount: 400, review: [], sensitiveColumns: new Set() });
-  let opened = 0;
-  const { host, quality } = page({ onOpenClean: () => { opened++; } });
+  const exported: string[] = [];
+  const { host, quality } = page({ onExport: async (kind) => { exported.push(kind); return true; }, onExceptions: async () => undefined });
   quality.render(input(metas, issues) as never);
-  const primary = host.querySelector(".qp-hero-actions .primary") as unknown as HTMLButtonElement;
-  assert.match(primary.textContent ?? "", /^Clean \d+ issues?$/);
-  primary.click();
-  assert.equal(opened, 1);
-  assert.equal(host.querySelector(".issue-card, .qp-group"), null, "the issues live on the Clean page");
+  const details = host.querySelector(".cl-details");
+  assert.ok(details !== null, "the details follow the issues");
+  const order = [...host.children].map((node) => node.className);
+  assert.ok(order.indexOf("cl-details") > order.indexOf("cl-panel"), "after the issue list");
+  assert.deepEqual(
+    [...details.querySelectorAll("[role='tab']")].map((tab) => tab.textContent),
+    ["Before and after", "Sensitive", "Rules", "History", "All checks"],
+  );
+  assert.equal(details.querySelector("[role='tab'][aria-selected='true']")?.textContent, "Before and after");
+  (details.querySelector("[data-qp='html-report']") as unknown as HTMLButtonElement).click();
+  assert.deepEqual(exported, ["html"]);
+  assert.ok(details.querySelector("[data-qp='exceptions']") !== null);
+  assert.ok(details.querySelector("[data-qp='copy-report']") !== null);
+  assert.equal(host.querySelector(".qp-hero2, .qp-tiles, .qp-strip"), null, "the report's header, tiles and column strip are gone");
+
+  // "How it's scored" lands on All checks with the weights and bands open.
+  quality.openScoreDetails();
+  assert.equal(host.querySelector("[role='tab'][aria-selected='true']")?.textContent, "All checks");
+  assert.ok(host.querySelector(".qp-settings:not(.hidden)") !== null);
 });
 
 test("Fix all safe on the Clean page applies via the callback, lists the fix under Fixed this session and undo restores it", async () => {
@@ -260,7 +273,6 @@ test("Fix all safe on the Clean page applies via the callback, lists the fix und
   let undone = 0;
   const seen: string[][] = [];
   const { host, quality } = page({
-    mode: "clean",
     onFixIssues: async (picked) => {
       seen.push(picked.map((issue) => issue.id));
       return { items: picked.map((issue) => ({ id: issue.id, undo: () => { undone++; } })) };
@@ -297,7 +309,7 @@ test("tabs follow the ARIA pattern and arrow keys move between them", () => {
   assert.equal(tabs.filter((tab) => tab.getAttribute("aria-selected") === "true").length, 1);
   assert.equal(tabs[0].getAttribute("tabindex"), "0");
   assert.equal(tabs[1].getAttribute("tabindex"), "-1");
-  assert.equal(host.querySelector("[role='tabpanel']")?.getAttribute("aria-labelledby"), "qp-tab-columns");
+  assert.equal(host.querySelector("[role='tabpanel']")?.getAttribute("aria-labelledby"), "qp-tab-compare");
   const KeyboardEventCtor = (globalThis as unknown as { window: Window }).window.KeyboardEvent;
   tabs[0].dispatchEvent(new KeyboardEventCtor("keydown", { key: "ArrowRight", bubbles: true }) as unknown as Event);
   const after = [...host.querySelectorAll("[role='tab']")] as unknown as HTMLButtonElement[];
@@ -307,21 +319,18 @@ test("tabs follow the ARIA pattern and arrow keys move between them", () => {
 test("clean data shows a calm empty state with a link to every check", () => {
   const column = ColumnData.create("id", rows(300, (i) => String(i)));
   const metas = [metaOf(column)];
-  const clean = page({ mode: "clean" });
+  const clean = page();
   clean.quality.render(input(metas, []) as never);
   assert.match(clean.host.querySelector(".qp-empty-state")?.textContent ?? "", /No issues found across \d+ checks/);
   assert.match(clean.host.querySelector(".cl-sub")?.textContent ?? "", /Nothing left to fix or review/);
   assert.equal(clean.host.querySelector("[data-qp='fix-all-safe']"), null);
-  const { host, quality } = page({ onOpenClean: () => undefined });
-  quality.render(input(metas, []) as never);
-  const tiles = [...host.querySelectorAll(".qp-tile-value")].map((node) => node.textContent);
-  assert.equal(tiles[0], "0");
-  assert.equal(tiles[1], "0");
-  const primary = host.querySelector(".qp-hero-actions .primary") as unknown as HTMLButtonElement;
-  assert.equal(primary.textContent, "Open Clean");
+  // "See every check" opens All checks below.
+  const every = [...clean.host.querySelectorAll(".qp-empty-state button")].find((node) => node.textContent === "See every check") as unknown as HTMLButtonElement;
+  every.click();
+  assert.equal(clean.host.querySelector("[role='tab'][aria-selected='true']")?.textContent, "All checks");
 });
 
-test("issues are grouped by the kind of work, each group a card that opens; the strip collapses after two rows of nine", () => {
+test("issues are grouped by the kind of work, each group a card that opens", () => {
   const metas = Array.from({ length: 30 }, (_, i) => metaOf(ColumnData.create(`c${i}`, rows(60, (r) => String(r)))));
   const kinds = ["variants", "variants", "placeholders", "empty", "empty", "empty", "duplicates", "other"] as const;
   const issues: PageIssue[] = kinds.map((kind, i) => ({
@@ -329,12 +338,7 @@ test("issues are grouped by the kind of work, each group a card that opens; the 
     title: `Issue ${i}`, evidence: "evidence", impact: null, points: kind === "variants" ? 1 : null, examples: [], dist: null,
     fixes: [], fixLabel: null, batchSafe: false, rows: 10 - i,
   }));
-  // The report opens on its Columns tab, every column listed.
-  const report = page();
-  report.quality.render(input(metas, issues) as never);
-  assert.equal(report.host.querySelectorAll(".qp-col").length, 30);
-  assert.equal(report.host.querySelector(".qp-strip-toggle"), null);
-  const { host, quality } = page({ mode: "clean" });
+  const { host, quality } = page();
   quality.render(input(metas, issues) as never);
   const groups = [...host.querySelectorAll(".qp-group")].map((node) => node.getAttribute("data-group"));
   // The groups with something to fix first (by rows), then review, then info.
@@ -354,18 +358,20 @@ test("issues are grouped by the kind of work, each group a card that opens; the 
   assert.equal(host.querySelectorAll(".issue-card").length, 0);
 });
 
-test("the rows-affected tile reads N of TOTAL with a percentage and filters on click", () => {
+test("the rows that fail a check read N of TOTAL and filter the table on click", () => {
   const metas = messy();
   let shown = 0;
   const { host, quality } = page({ onShowAffectedRows: () => { shown++; } });
   quality.render(input(metas, [], { rowsAffected: { count: 1045, total: 1240 } }) as never);
-  const tile = host.querySelector(".tile-rows") as unknown as HTMLButtonElement;
-  assert.match(tile.textContent ?? "", /1,045 of 1,240/);
-  assert.match(tile.textContent ?? "", /84%/);
-  tile.click();
+  const button = host.querySelector("[data-qp='affected-rows']") as unknown as HTMLButtonElement;
+  assert.match(button.textContent ?? "", /Show the 1,045 of 1,240 rows that fail a check/);
+  button.click();
   assert.equal(shown, 1);
+  // Still counting, or nothing fails: no button.
   quality.render(input(metas, [], { rowsAffected: undefined }) as never);
-  assert.ok(host.querySelector(".tile-loading"), "a skeleton-style tile while counting");
+  assert.equal(host.querySelector("[data-qp='affected-rows']"), null);
+  quality.render(input(metas, [], { rowsAffected: { count: 0, total: 1240 } }) as never);
+  assert.equal(host.querySelector("[data-qp='affected-rows']"), null);
 });
 
 test("no raw masks, internal ids or undefined appear in the visible text", () => {
@@ -402,7 +408,7 @@ test("the Clean page sets the score against the raw load and counts the kinds of
   const baseline = captureBaseline({ score, metas, rowCount: 400, rowsAffected: 80, duplicateRows: 0, groups: [...present, "duplicates", "dates"], issues: issues.length });
   assert.equal(baseline.columns.length, metas.length);
   assert.equal(baseline.emptyCells, metas.reduce((sum, meta) => sum + meta.stats.nulls, 0));
-  const { host, quality } = page({ mode: "clean", onOpenReport: () => undefined });
+  const { host, quality } = page();
   quality.render(input(metas, issues, { baseline: { ...baseline, overall: (score.overall ?? 0) - 5 } }) as never);
   assert.match(host.querySelector(".cl-score-facts")?.textContent ?? "", /Raw load \d+\.\d/);
   assert.match(host.querySelector(".cl-legend")?.textContent ?? "", /Gained by cleaning \+5\.0/);
@@ -428,7 +434,7 @@ test("Smart Deduplicate: the same record under two ids is a scored fix, spotlit 
   assert.equal(issues.filter((issue) => issue.finding?.id === finding.id).length, 1, "listed once, not again under To review");
   assert.equal(groupIssues([smart])[0]?.group.id, "duplicates");
   const removed: [number[], string, number][] = [];
-  const { host, quality } = page({ mode: "clean", onDedupe: (ignore, keep, rows) => removed.push([ignore, keep, rows]) });
+  const { host, quality } = page({ onDedupe: (ignore, keep, rows) => removed.push([ignore, keep, rows]) });
   quality.render(input(metas, issues, { score }) as never);
   assert.match(host.querySelector("[data-qp='smart-spotlight']")?.textContent ?? "", /16 rows are the same record twice/);
   (host.querySelector("[data-qp='smart-open']") as unknown as HTMLButtonElement).click();
@@ -457,7 +463,7 @@ test("finishing a step says so and names the next; finishing the last says all d
   const junk = issue("p.0", "placeholders");
   const dates = issue("d.0", "dateFormat");
   const baseline = { ...captureBaseline({ score: computeDQScore(metas, stats(400), 400), metas, rowCount: 400, rowsAffected: 10, duplicateRows: 0, groups: ["junk", "dates"], groupIssues: { junk: ["p.0"], dates: ["d.0"] }, issues: 2 }), overall: 60 };
-  const { host, quality } = page({ mode: "clean", onOpenReport: () => undefined });
+  const { host, quality } = page();
   quality.render(input(metas, [junk, dates], { baseline }) as never);
   assert.equal(host.querySelector("[data-qp='clean-flash']"), null, "nothing finished yet");
   assert.equal(host.querySelector(".cl-step.current")?.getAttribute("data-step"), "junk");
@@ -478,7 +484,6 @@ test("Fill the gaps offers the fills that suit each column, says what the chosen
   const issues = buildIssues({ score, metas, rowCount: 400, review: [], sensitiveColumns: new Set() });
   const filled: [number, string][] = [];
   const { host, quality } = page({
-    mode: "clean",
     fillChoices: () => [
       { id: "median", label: "Median", note: "The median fills every gap." },
       { id: "knn", label: "Estimate from similar rows (KNN)…", note: "Estimated from the most similar rows." },

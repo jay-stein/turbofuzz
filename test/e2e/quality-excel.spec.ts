@@ -26,8 +26,9 @@ async function loadAndShowQuality(page: Page): Promise<void> {
   await page.locator('input[type="file"]').first().setInputFiles({ name: "wine.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
   await page.locator(".nav-row").waitFor();
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "Data Quality" }).click();
-  await page.getByRole("button", { name: "Excel report ↓" }).waitFor();
+  // The Excel report sits beside the score at the top of the Overview.
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await page.locator(".overview-score").getByRole("button", { name: "Excel report ↓" }).waitFor();
 }
 
 async function workbookFrom(page: Page, click: () => Promise<void>): Promise<{ book: XLSX.WorkBook; name: string }> {
@@ -42,7 +43,7 @@ const text = (book: XLSX.WorkBook, sheet: string): string =>
     .map(String)
     .join("\n");
 
-test("the Quality page's Excel button downloads the whole-file workbook with every sheet", async ({ page }) => {
+test("the Overview's Excel button downloads the whole-file workbook with every sheet", async ({ page }) => {
   await loadAndShowQuality(page);
   const { book, name } = await workbookFrom(page, () => page.getByRole("button", { name: "Excel report ↓" }).click());
   expect(name).toBe("wine-dq-report.xlsx");
@@ -53,11 +54,12 @@ test("the Quality page's Excel button downloads the whole-file workbook with eve
   expect(text(book, "Exceptions")).toContain("abc");
 });
 
-test("the big box at the foot of the Quality page builds the same report", async ({ page }) => {
+test("the Excel button shows the green Excel mark and says when the workbook is saved", async ({ page }) => {
   await loadAndShowQuality(page);
-  const box = page.getByRole("button", { name: /Get the Excel data-quality report/ });
-  await box.scrollIntoViewIfNeeded();
-  const { book } = await workbookFrom(page, () => box.click());
+  const card = page.locator(".overview-score");
+  await expect(card.locator(".qp-ring-value")).toHaveText(/^\d+\.\d$/);
+  await expect(card.locator(".overview-excel .cmp-excel-logo")).toBeVisible();
+  const { book } = await workbookFrom(page, () => card.getByRole("button", { name: "Excel report ↓" }).click());
   expect(book.SheetNames[0]).toBe("Summary");
-  await expect(page.locator(".cmp-excel-note")).not.toHaveText("Building the workbook…");
+  await expect(card.locator(".overview-score-note")).toHaveText("Saved. Check your downloads.");
 });

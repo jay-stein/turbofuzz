@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Every corpus file must load in the real page without console or page errors,
-// and the Data Quality tab must render a score for it.
+// and the Overview must show a score for it.
 const root = join("test", "fixtures", "real-world");
 const folders = existsSync(root)
   ? readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, "data.csv")))
@@ -29,7 +29,9 @@ for (const folder of folders) {
     await expect.poll(async () => (await check.isVisible()) || (await workspace.isVisible()), { timeout: 30_000 }).toBe(true);
     if (await check.isVisible()) await check.getByRole("button", { name: "Load with these settings" }).click();
     await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("tab", { name: "Data Quality" }).click();
+    await page.getByRole("tab", { name: "Overview" }).click();
+    await expect(page.locator(".overview-score .qp-ring-value")).toHaveText(/^\d+\.\d$/);
+    await page.getByRole("tab", { name: "Clean" }).click();
     await expect(page.locator(".quality-page")).toBeVisible();
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

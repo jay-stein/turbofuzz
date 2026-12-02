@@ -47,7 +47,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         "Columns carry a logical type — Text, Category, Integer, Number, Date, Date & time, Time of day, Duration, Boolean, ID — inferred from the values and changeable from the header dropdown. Date stays a calendar date; a timestamp keeps its time-of-day (and any zone offset); ambiguous clock text such as 09:30 stays text until you choose an interpretation.",
         "Click a column name to read about it: completeness, profile, distribution, most common values and findings. Clicking only informs. Right-click a header (or press Shift+F10 on its name) for every action on the column, grouped as Fix / View / Column / Clean / Transform / Check, with submenus and a search box: type to find any action. Parameter-free cleans (Trim, UPPERCASE, lowercase, Title Case, Convert to number, Keep only numbers, Keep only text, formula escaping) apply instantly with an Undo toast; Convert to date opens the date format window (the format it guessed, every other format, or your own, with a preview), the same as changing the type to Date;configurable operations open their panel with that column (and operation) already selected. Drag the divider on a header's right edge to resize it (double-click the divider to reset).",
         "Use Export… when you are done; the dialog states exactly which rows will be written, with an optional first-N subset.",
-        "Eleven tabs, all always available: Table, Overview, Clean, Data Quality Report, Pivot View and Chart, then, after a thin green divider, the deeper tools: Time Series, Map, Outliers, Clusters and Relationships. Keys 1–9 and 0 reach the first ten.",
+        "Ten tabs, all always available: Table, Overview, Clean, Pivot View and Chart, then, after a thin green divider, the deeper tools: Time Series, Map, Outliers, Clusters and Relationships. Keys 1–9 and 0 reach them in that order.",
         "The header Theme control cycles Auto / Light / Dark — Auto follows your operating system.",
         "Help (this drawer) is searchable; the Chart tab shows a chart of the current result set and exports it as a PNG.",
       ),
@@ -62,7 +62,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         "Open “Enter a command” in the toolbar or press Ctrl/⌘+K. Start typing to filter suggestions, use the arrow keys to choose, and Enter to run. Data-changing commands ask for confirmation and land in Recipe.",
       ),
       list(
-        "Navigation — overview, table, pivot view, quality, chart, help; outliers, relationships, forecast and map open the deeper tools.",
+        "Navigation — overview, table, pivot view, quality (the score details), chart, help; outliers, relationships, forecast and map open the deeper tools.",
         "Mode — research · general · mode research.",
         "Columns — rename notes memo · type amount number · drop notes · dropempty · merge region · headercase snake.",
         "Clean — upper/lower/title/trim (or “all”), number, date, datetime, repair, replace notes \"old\" with \"new\", escape.",
@@ -111,20 +111,20 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   },
   {
     id: "data-quality",
-    title: "Clean and the Data Quality Report",
-    summary: "Clean fixes the data with the points each fix adds; the report scores it, before and after, with rules, history and exports.",
+    title: "The data-quality score and Clean",
+    summary: "The Overview shows the score and the Excel report; Clean fixes the data with the points each fix adds, then holds the before and after, sensitive columns, rules, history and every check.",
     blocks: [
       p(
-        "Two pages share one score. Clean lists what to fix, grouped by the kind of work: Standardise, Junk data, Dates, Fill the gaps, Duplicates, Unusual values and To review. The Data Quality Report (the DQ tile in the topbar, the “quality” palette command, or its tab) scores the whole dataset — not the filtered rows — across six dimensions: Completeness, Validity, Uniqueness, Consistency, Timeliness and Accuracy.",
+        "The score sits at the top of the Overview, beside the file's name, with the Excel report button (the DQ tile in the topbar takes you there). It scores the whole dataset — not the filtered rows — across six dimensions: Completeness, Validity, Uniqueness, Consistency, Timeliness and Accuracy. Clean lists what to fix, grouped by the kind of work: Standardise, Junk data, Dates, Fill the gaps, Duplicates, Unusual values and To review. Under the issues, Clean has tabs for the rest: Before and after, Sensitive, Rules, History and All checks. “How it's scored” on the Overview, or the “quality” palette command, opens All checks with the weights and bands.",
       ),
       list(
+        "Missing values and All columns on the Overview each fold to one summary line from their heading or the Minimise button; the choice is remembered in this browser.",
         "The ring shows the overall score, a weighted mean of the dimensions that apply. The band word (good, fair, poor) follows the number, but one badly broken column holds it down: a required column more than half empty, or any column with more than a fifth of its values invalid, caps the band at fair; three-quarters empty or half invalid caps it at poor. The line under the title says which column and why.",
         "Clean's bar starts at the raw load (the file as read, before any step), shows what cleaning has gained in green and what is still on the table hatched. Each group says the points it adds when all of it is fixed and the dimension it lifts most; the points are worked out exactly from the same checks the report scores.",
-        "Needs fixing and Worth reviewing on the report count the same issues Clean lists. Rows affected is the number of distinct rows failing at least one check; click it to see them.",
+        "The issue counts on the Overview are the same issues Clean lists. Under Clean's tabs, “Show the N rows that fail a check” filters the table to the distinct rows failing at least one check.",
         "Each issue card shows what is wrong with exact counts, a Now / After cleaning comparison where one applies, and a Preview before any change. Every fix lands in the Recipe and can be undone. “Fix all N…” at the top and on each group fixes everything that needs no decision from you, after one combined preview: each fix is one line there (open “Show the changes” for its values), and junk text found in several columns gets one list where unticking a value keeps it in every column. Beside the button, “+N need your choice” counts what it leaves for you to fix from the cards.",
         "Optional columns: a column named like notes, comment or middle name, or the only incomplete column in an otherwise complete table, counts its blanks at a quarter weight and never caps the band. Use “This column is optional” on its empty-cells card to change that; the choice lasts for the session.",
         "Mixed formats are flagged: a date column written two ways, a number column with $ on some values, thousands separators beside plain numbers. Impossible values are flagged for columns named age (0 to 120), percent (0 to 100) and year (1900 to next year).",
-        "Columns shows every column worst first with its own 0 to 100 score; hover for how it was worked out.",
         "Sensitive lists columns that may hold personal data. It is advice only and never changes the score. Mask, hash or drop a column from there, and the exceptions file masks flagged columns unless you tick “Include raw values”.",
         "Rules: accept suggested rules (not empty, unique, number range, one of a list, end after start) or add your own. Rules are plain data, never code. Each becomes a scored check with a severity and an allowed share of failures. Download turbofuzz-rules.json to keep them; the same columns next time offer to apply them again.",
         "History keeps a small record of each load of a file on this device: scores, row counts and fill rates, never cell values. It shows the trend and what changed since the last load. It can be switched off and cleared.",

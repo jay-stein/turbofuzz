@@ -33,30 +33,29 @@ async function openClean(page: Page): Promise<void> {
   await page.locator(".qp-expand-all").click();
 }
 
-/** The Data Quality Report. */
+/** What the Data Quality Report held: the tabs under Clean's issues. */
 async function openQuality(page: Page): Promise<void> {
   await loadCustomers(page);
-  await page.getByRole("tab", { name: "Data Quality Report" }).click();
-  await expect(page.locator(".qp-hero2")).toBeVisible();
+  await page.getByRole("tab", { name: "Clean" }).click();
+  await expect(page.locator(".cl-details")).toBeVisible();
 }
 
-test("the report: hero, four tiles, tabs from Columns, and a way to the Clean page", async ({ page }) => {
+test("the score and Excel report lead the Overview; the report's tabs sit under Clean's issues", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await openQuality(page);
 
-  await expect(page.locator(".qp-hero2")).toContainText("Data quality");
-  await expect(page.locator(".qp-hero-actions .primary")).toHaveText(/^Clean \d+ issues$/);
-  await expect(page.locator(".qp-tile")).toHaveCount(4);
-  await expect(page.locator(".tile-fix")).toContainText("Needs fixing");
-  await expect(page.locator(".tile-rows")).toContainText(/\d[\d,]* of 600/, { timeout: 15_000 });
-  await expect(page.locator(".qp-tab")).toHaveText(["Columns", /^Sensitive/, /^Rules/, "History", "All checks"]);
-  await expect(page.locator(".qp-panel .qp-col").first()).toContainText("status");
-  await expect(page.locator(".issue-card")).toHaveCount(0);
-  await expect(page.locator(".qp-footer")).toContainText("No data leaves this tab");
-  await page.locator(".qp-hero-actions .primary").click();
+  await expect(page.getByRole("tab", { name: /Data Quality/ })).toHaveCount(0);
+  await expect(page.locator(".qp-tab")).toHaveText(["Before and after", /^Sensitive/, /^Rules/, "History", "All checks"]);
+  await expect(page.locator(".qp-footer")).toContainText("Computed locally in your browser");
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(page.locator(".overview-score")).toContainText("Data quality");
+  await expect(page.locator(".overview-score").getByRole("button", { name: "Excel report ↓" })).toBeVisible();
+  // "How it's scored" opens All checks on Clean, weights and bands open.
+  await page.locator(".overview-score-details").click();
   await expect(page.getByRole("tab", { name: "Clean" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".cl-hero")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "All checks" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".qp-settings")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -174,22 +173,22 @@ test("the report sets the raw load against the cleaned data, step by step", asyn
   await expect(section.locator(".qc-sub")).toContainText("No cleaning step yet", { timeout: 15_000 });
 });
 
-test("clicking Rows affected filters the table to exactly those rows", async ({ page }) => {
+test("showing the rows that fail a check filters the table to exactly those rows", async ({ page }) => {
   await openQuality(page);
-  const tile = page.locator(".tile-rows");
-  await expect(tile).toContainText(/of 600/, { timeout: 15_000 });
-  const count = Number((await tile.locator(".qp-tile-value").textContent())!.split(" ")[0].replace(/,/g, ""));
-  await tile.click();
+  const button = page.locator("[data-qp='affected-rows']");
+  await expect(button).toContainText(/of 600 rows that fail a check/, { timeout: 15_000 });
+  const count = Number((await button.textContent())!.match(/Show the ([\d,]+) of/)![1].replace(/,/g, ""));
+  await button.click();
   await expect(page.locator(".meta, .row-count, .toolbar").first()).toBeVisible();
   await expect(page.getByText(new RegExp(`${count.toLocaleString("en-US")} rows`)).first()).toBeVisible({ timeout: 15_000 });
 });
 
 test("the tab list works from the keyboard", async ({ page }) => {
   await openQuality(page);
-  const columns = page.getByRole("tab", { name: "Columns" });
-  await expect(columns).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".qp-panel .qp-col").first()).toBeVisible();
-  await columns.focus();
+  const first = page.getByRole("tab", { name: "Before and after" });
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".cl-details .qc")).toBeVisible();
+  await first.focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: /^Sensitive/ })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("End");
@@ -201,8 +200,8 @@ async function openCsv(page: Page, name: string, text: string): Promise<void> {
   await page.goto("/");
   await page.locator('input[type="file"]').setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
   await expect(page.locator(".workspace")).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("tab", { name: "Data Quality Report" }).click();
-  await expect(page.locator(".qp-hero2")).toBeVisible();
+  await page.getByRole("tab", { name: "Clean" }).click();
+  await expect(page.locator(".cl-details")).toBeVisible();
 }
 
 function cleanCsv(): string {
@@ -220,32 +219,32 @@ function wideCsv(): string {
 
 test("a clean file shows a calm empty state, never a blank panel", async ({ page }) => {
   await openCsv(page, "clean.csv", cleanCsv());
-  await expect(page.locator(".qp-ring")).toHaveClass(/band-good/);
-  await expect(page.locator(".qp-hero-actions .primary")).toHaveText("Open Clean");
-  await page.getByRole("tab", { name: "Clean" }).click();
   await expect(page.locator(".qp-empty-state")).toContainText("No issues found across");
   await expect(page.locator(".qp-empty-state")).toContainText("nothing needs fixing");
   await expect(page.locator(".cl-sub")).toHaveText("Nothing left to fix or review.");
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(page.locator(".overview-score .qp-ring")).toHaveClass(/band-good/);
 });
 
-test("a wide file lists every column on the report's Columns tab", async ({ page }) => {
+test("a wide file lists every column on the Overview", async ({ page }) => {
   await openCsv(page, "wide.csv", wideCsv());
-  await expect(page.locator(".qp-panel .qp-col")).toHaveCount(71);
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(page.locator(".overview-column-grid .stat-card")).toHaveCount(71);
 });
 
-test("at phone width the page does not scroll sideways, and dark theme keeps the hero readable", async ({ page }) => {
+test("at phone width Clean and the Overview do not scroll sideways, and dark theme keeps the score readable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openQuality(page);
+  const cleanOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(cleanOverflow).toBeLessThanOrEqual(1);
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(page.locator(".overview-score")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
   await page.emulateMedia({ colorScheme: "dark" });
-  const color = await page.locator(".qp-hero-title").evaluate((node) => getComputedStyle(node).color);
-  const background = await page.locator(".qp-hero2").evaluate((node) => getComputedStyle(node).backgroundColor);
+  const color = await page.locator(".overview-score-title").evaluate((node) => getComputedStyle(node).color);
+  const background = await page.locator(".overview-score").evaluate((node) => getComputedStyle(node).backgroundColor);
   expect(color).not.toBe(background);
-  await page.getByRole("tab", { name: "Clean" }).click();
-  await expect(page.locator(".cl-hero")).toBeVisible();
-  const cleanOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(cleanOverflow).toBeLessThanOrEqual(1);
 });
 
 test("the exceptions CSV downloads with the header and the planted bad value", async ({ page }) => {
@@ -382,10 +381,9 @@ test("no network request leaves the machine while loading, scanning, opening eve
     if (!["127.0.0.1", "localhost"].includes(url.hostname) && !["data:", "blob:", "about:"].includes(url.protocol)) outside.push(request.url());
   });
   await openQuality(page);
-  for (const name of [/^Columns/, /^Sensitive/, /^Rules/, "History", "All checks", "Clean"]) {
+  for (const name of [/^Sensitive/, /^Rules/, "History", "All checks", "Before and after"]) {
     await page.getByRole("tab", { name }).click();
   }
-  await page.getByRole("tab", { name: "Data Quality Report" }).click();
   const download = page.waitForEvent("download");
   await page.locator('[data-qp="exceptions"]').click();
   await download;
