@@ -55,7 +55,7 @@ function bandClass(score: number | null): "good" | "fair" | "poor" | "na" {
   return score >= 90 ? "good" : score >= 75 ? "fair" : "poor";
 }
 
-function bandWord(band: DQScore["band"]): string {
+export function bandWord(band: DQScore["band"]): string {
   if (band === "good") return "good";
   if (band === "fair") return "fair";
   if (band === "poor") return "needs work";

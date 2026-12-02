@@ -15,6 +15,7 @@ import type {
 } from "../worker/protocol.js";
 import { isCategoryType, isNumericType } from "./chart-utils.js";
 import { clear, el, svgIcon } from "./dom.js";
+import { excelLogo } from "./excel-box.js";
 import { openMenu, type MenuItem } from "./menu.js";
 import { MissingnessChart } from "./missingness.js";
 import { buildColumnCard, middleEllipsis } from "./summary-band.js";
@@ -50,6 +51,69 @@ export interface OverviewCallbacks {
   onOpenOutliers?(): void;
   /** Drop columns that are empty in every row (one undoable step). */
   onDropColumns?(columns: number[]): void;
+  /** Build and save the formatted Excel data-quality report; resolves with a note to show, or "". */
+  onExcelReport?(includeRaw: boolean): Promise<string>;
+  /** How many columns the Excel report masks as sensitive (the raw-values switch shows only when some are). */
+  maskedColumnCount?(): number;
+  /** Open what the score is made of: dimensions, checks, weights and bands. */
+  onScoreDetails?(): void;
+}
+
+/** The data-quality score as the Overview shows it. */
+export interface OverviewScore {
+  overall: number | null;
+  band: "good" | "fair" | "poor" | null;
+  bandWord: string;
+  bandReason: string | null;
+}
+
+/** Sections a person can minimise; the choice is remembered in this browser. */
+type FoldId = "missing" | "columns";
+const FOLD_KEY = "turbofuzz.overview.folded";
+
+function readFolds(): Set<FoldId> {
+  if (typeof localStorage === "undefined") return new Set();
+  try {
+    const raw = JSON.parse(localStorage.getItem(FOLD_KEY) ?? "[]") as unknown;
+    return new Set(Array.isArray(raw) ? raw.filter((id): id is FoldId => id === "missing" || id === "columns") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveFolds(folds: ReadonlySet<FoldId>): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(FOLD_KEY, JSON.stringify([...folds]));
+  } catch {
+    // Best effort: the page still folds for this session.
+  }
+}
+
+/** One line for a minimised Missing values section: the overall share, then the worst columns. */
+export function missingSummary(columns: readonly ColumnMeta[], rowCount: number): string {
+  const cells = columns.length * rowCount;
+  if (cells === 0) return "No cells";
+  let missing = 0;
+  for (const meta of columns) missing += meta.stats.nulls;
+  if (missing === 0) return "No missing values";
+  const share = (missing / cells) * 100;
+  const worst = columns
+    .filter((meta) => meta.stats.nulls > 0)
+    .sort((a, b) => b.stats.nulls - a.stats.nulls)
+    .slice(0, 3)
+    .map((meta) => `${meta.name} ${((meta.stats.nulls / rowCount) * 100).toFixed(1)}%`);
+  return `${share < 0.1 ? "<0.1" : share.toFixed(1)}% of cells missing · worst: ${worst.join(", ")}`;
+}
+
+/** One line for a minimised All columns section: the type mix and how many columns have gaps. */
+export function columnsSummary(columns: readonly ColumnMeta[]): string {
+  const gaps = columns.filter((meta) => meta.stats.nulls > 0).length;
+  const parts = [`${columns.length.toLocaleString()} ${columns.length === 1 ? "column" : "columns"}`];
+  const types = typeMix(columns);
+  if (types !== "") parts.push(types);
+  parts.push(gaps === 0 ? "none with empty cells" : `${gaps.toLocaleString()} with empty cells`);
+  return parts.join(" · ");
 }
 
 export type NextStepAction =
@@ -505,6 +569,13 @@ export class Overview {
   private archetype: ArchetypeId = "general";
   private missingnessChart: MissingnessChart | null = null;
   private missingnessData: MissingnessMessage | null = null;
+  private score: OverviewScore | null = null;
+  /** One Excel build at a time; kept here because the card is rebuilt when the score moves. */
+  private excelBusy = false;
+  private excelNote = "";
+  private readonly folds: Set<FoldId> = readFolds();
+  /** Redraws each fold's state and summary line, e.g. after a fix changed the counts. */
+  private readonly foldSyncs = new Map<FoldId, () => void>();
 
   constructor(
     private readonly root: HTMLElement,
@@ -523,6 +594,7 @@ export class Overview {
     this.lastStats = loaded.stats;
     this.missingnessChart?.dispose();
     this.missingnessChart = null;
+    this.foldSyncs.clear();
     clear(this.root);
 
     const guesses = detectArchetypes(loaded.columns, loaded.stats, loaded.rowCount);
@@ -544,16 +616,153 @@ export class Overview {
     const datasetLine = this.buildDatasetLine(loaded, source);
     datasetLine.append(this.buildArchetypeLine(guesses, chosen));
 
-    // Next steps lead: they are the most actionable thing on the screen. The
-    // missingness map closes the page so it is the last thing the eye meets.
+    // The file and its score share the top row. Next steps lead the body: they are the most
+    // actionable thing on the screen. The missing-values map sits above the column cards, and
+    // either can be minimised to one line.
+    const top = el("div", { class: "overview-top" }, [datasetLine, this.buildScoreCard()]);
     this.root.append(
-      datasetLine,
+      top,
       this.buildHealthTiles(loaded.columns, loaded.stats),
       this.buildNextSteps(loaded),
+      this.buildMissingness(),
       this.buildColumns(loaded),
       this.buildActions(),
-      this.buildMissingness(),
     );
+  }
+
+  /** Shows the data-quality score in the top card (null hides the card until a score exists). */
+  setScore(score: OverviewScore | null): void {
+    this.score = score;
+    this.root.querySelector(".overview-score")?.replaceWith(this.buildScoreCard());
+  }
+
+  /** The score ring, its band and the Excel report: what the Data Quality Report page used to lead with. */
+  private buildScoreCard(): HTMLElement {
+    const score = this.score;
+    const card = el("section", { class: "overview-score", "aria-label": "Data quality score" });
+    if (score === null || score.overall === null) {
+      card.hidden = true;
+      return card;
+    }
+    const band = score.band ?? "na";
+    const value = Math.round(score.overall * 10) / 10;
+    const ring = el("div", { class: `qp-ring overview-score-ring band-${band}`, role: "img", "aria-label": `Data quality ${value.toFixed(1)} out of 100, ${score.bandWord}` });
+    ring.style.setProperty("--qp-fill", `${(score.overall / 100) * 360}deg`);
+    ring.append(
+      el("div", { class: "qp-ring-inner" }, [
+        el("span", { class: "qp-ring-value" }, [value.toFixed(1)]),
+        el("span", { class: "qp-ring-label" }, ["/ 100"]),
+      ]),
+    );
+
+    const body = el("div", { class: "overview-score-body" });
+    body.append(
+      el("div", { class: "overview-score-title" }, [
+        "Data quality",
+        el("span", { class: `qp-band-chip band-${band}` }, [score.bandWord]),
+      ]),
+    );
+    const line = el("div", { class: "overview-score-line" });
+    if (score.bandReason !== null && score.bandReason !== "") line.append(el("span", {}, [score.bandReason]));
+    if (this.callbacks.onScoreDetails !== undefined) {
+      const details = el("button", { class: "link overview-score-details", type: "button", title: "The dimensions, checks, weights and bands behind the score, on the Clean page" }, ["How it's scored"]);
+      details.addEventListener("click", () => this.callbacks.onScoreDetails?.());
+      line.append(details);
+    }
+    if (line.childNodes.length > 0) body.append(line);
+
+    const run = this.callbacks.onExcelReport;
+    if (run !== undefined) {
+      const actions = el("div", { class: "overview-score-actions" });
+      const excel = el(
+        "button",
+        {
+          class: "overview-excel",
+          type: "button",
+          "data-qp": "excel-report",
+          "aria-busy": this.excelBusy ? "true" : "false",
+          title: this.excelBusy
+            ? "Building the workbook: it waits for the sensitive-data scan and the repeated-rows count, then downloads"
+            : "A formatted workbook of the whole file: score and dimensions, every column profiled, findings, checks and rules, failing cells, relationships and sensitive columns",
+        },
+        [excelLogo(), el("span", {}, [this.excelBusy ? "Building Excel report…" : "Excel report ↓"])],
+      ) as HTMLButtonElement;
+      excel.disabled = this.excelBusy;
+      const raw = el("input", { type: "checkbox", class: "qp-raw-switch" }) as HTMLInputElement;
+      excel.addEventListener("click", () => void this.runExcel(raw.checked));
+      actions.append(excel);
+      const masked = this.callbacks.maskedColumnCount?.() ?? 0;
+      if (masked > 0) {
+        actions.append(
+          el("label", { class: "qp-raw-label" }, [
+            raw,
+            ` Include raw values (${masked.toLocaleString()} sensitive ${masked === 1 ? "column is" : "columns are"} masked)`,
+          ]),
+        );
+      }
+      body.append(actions);
+      if (this.excelNote !== "") body.append(el("div", { class: "overview-score-note", role: "status" }, [this.excelNote]));
+    }
+    card.append(ring, body);
+    return card;
+  }
+
+  private async runExcel(includeRaw: boolean): Promise<void> {
+    const run = this.callbacks.onExcelReport;
+    if (run === undefined || this.excelBusy) return;
+    this.excelBusy = true;
+    this.excelNote = "";
+    this.setScore(this.score);
+    try {
+      const note = await run(includeRaw);
+      this.excelNote = note === "" ? "Saved. Check your downloads." : note;
+    } catch (error) {
+      this.excelNote = error instanceof Error ? error.message : "Export failed.";
+    } finally {
+      this.excelBusy = false;
+      this.setScore(this.score);
+    }
+  }
+
+  /**
+   * Turns a section's heading into a fold control: the heading itself and a Minimise / Expand
+   * button both toggle it, and a minimised section shows one summary line instead of its body.
+   * Both start open; a choice is remembered in this browser.
+   */
+  private makeFoldable(section: HTMLElement, id: FoldId, summary: () => string): void {
+    const head = section.querySelector<HTMLElement>(":scope > .overview-heading-row");
+    const heading = head?.querySelector<HTMLElement>(".overview-heading");
+    if (head === null || head === undefined || heading === null || heading === undefined) return;
+    section.classList.add("overview-foldable");
+    const label = heading.textContent ?? "";
+    const toggle = el("button", { class: "overview-fold", type: "button" }, [
+      svgIcon('<path d="M6 9l6 6 6-6"/>', "overview-fold-chevron"),
+      label,
+    ]) as HTMLButtonElement;
+    clear(heading);
+    heading.append(toggle);
+    const note = el("span", { class: "overview-fold-summary" });
+    const button = el("button", { class: "ghost small overview-fold-button", type: "button" }) as HTMLButtonElement;
+    head.append(note, button);
+    const sync = (): void => {
+      const folded = this.folds.has(id);
+      section.classList.toggle("is-folded", folded);
+      toggle.setAttribute("aria-expanded", folded ? "false" : "true");
+      toggle.title = folded ? `Show ${label}` : `Minimise ${label}`;
+      button.textContent = folded ? "Expand" : "Minimise";
+      button.setAttribute("aria-label", `${folded ? "Expand" : "Minimise"} ${label}`);
+      note.textContent = folded ? summary() : "";
+    };
+    const flip = (): void => {
+      if (this.folds.has(id)) this.folds.delete(id);
+      else this.folds.add(id);
+      saveFolds(this.folds);
+      sync();
+    };
+    toggle.addEventListener("click", flip);
+    button.addEventListener("click", flip);
+    this.foldSyncs.set(id, sync);
+    sync();
   }
 
   /** "Looks like: Event log · 78% — 2 timestamps, 224k rows … [wrong? change]" */
@@ -655,6 +864,7 @@ export class Overview {
     // What the next steps offer follows what was just fixed (a code blanked, duplicates dropped).
     const steps = this.root.querySelector<HTMLElement>(".overview-next-steps");
     if (steps !== null) steps.replaceWith(this.buildNextStepsFor(columns, stats, this.rowCount));
+    for (const sync of this.foldSyncs.values()) sync();
   }
 
   private buildDatasetLine(
@@ -745,6 +955,7 @@ export class Overview {
     const section = el("section", { class: "overview-section" });
     this.missingnessChart = new MissingnessChart(section);
     if (this.missingnessData !== null) this.missingnessChart.setData(this.missingnessData);
+    this.makeFoldable(section, "missing", () => missingSummary(this.columns, this.rowCount));
     return section;
   }
 
@@ -846,8 +1057,8 @@ export class Overview {
   }
 
   private buildColumns(loaded: LoadedMessage | TransformedMessage): HTMLElement {
-    const section = el("section", { class: "overview-section" });
-    section.append(el("h2", { class: "overview-heading" }, ["All columns"]));
+    const section = el("section", { class: "overview-section overview-columns" });
+    section.append(el("div", { class: "overview-heading-row" }, [el("h2", { class: "overview-heading" }, ["All columns"])]));
     const grid = el("div", { class: "overview-column-grid" });
     loaded.columns.forEach((meta, index) => {
       let card: HTMLElement;
@@ -855,6 +1066,7 @@ export class Overview {
       grid.append(card);
     });
     section.append(grid);
+    this.makeFoldable(section, "columns", () => columnsSummary(this.columns));
     return section;
   }
 

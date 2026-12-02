@@ -225,7 +225,12 @@ test("overview renders dataset line, tiles, next steps and every column", () => 
   assert.ok(host.querySelector(".overview-actions .primary") !== null);
   assert.ok(host.querySelector(".overview-dataset .stats-report-button") !== null);
   assert.equal(host.querySelector(".overview-actions .stats-link"), null);
-  assert.equal(host.lastElementChild?.classList.contains("missingness-section"), true);
+  // The missing-values map sits right above the column cards; the page ends with the way into the table.
+  const sections = [...host.children];
+  const mapAt = sections.findIndex((node) => node.classList.contains("missingness-section"));
+  const columnsAt = sections.findIndex((node) => node.classList.contains("overview-columns"));
+  assert.ok(mapAt >= 0 && mapAt === columnsAt - 1);
+  assert.equal(host.lastElementChild?.classList.contains("overview-actions"), true);
   // Every file opens in Table, so there is no "Open in Table next time" preference.
   assert.equal(host.querySelector(".overview-actions input[type=checkbox]"), null);
 
@@ -492,4 +497,115 @@ test("countIssues totals fixable issues for the triage entry point", () => {
   // suggestions 1 + placeholder 1 + nulls 1 + similar 1 + constant 1 + duplicates 1
   assert.equal(countIssues(columns, stats({ duplicateGroups: 2, duplicateRows: 4 })), 6);
   assert.equal(countIssues([meta()], stats()), 0);
+});
+
+function overviewCallbacks(extra: Record<string, unknown> = {}) {
+  return {
+    onOpenTable: () => {},
+    onOpenChart: () => {},
+    onFilterColumn: () => {},
+    onCleanColumn: () => {},
+    onOpenCleanNulls: () => {},
+    onDedupe: () => {},
+    onOpenMerge: () => {},
+    onReviewColumn: () => {},
+    onDropColumn: () => {},
+    onOpenStats: () => {},
+    ...extra,
+  };
+}
+
+function gappyLoad(): LoadedMessage {
+  const columns = [
+    meta({ name: "notes", stats: { ...meta().stats, nulls: 80 } }),
+    meta({ name: "amount", type: "number", stats: { ...meta().stats, nulls: 10 } }),
+    meta({ name: "id", type: "number" }),
+  ];
+  return {
+    type: "loaded",
+    name: "gaps.csv",
+    rowCount: 100,
+    columnCount: 3,
+    columns,
+    stats: stats({ totalCells: 300, totalNullCells: 90, rowsWithNulls: 85 }),
+    encoding: null,
+    ingestMs: 5,
+  } as unknown as LoadedMessage;
+}
+
+test("the score card shows the score, its band and the green Excel report button", async () => {
+  const window = setupDom();
+  const host = document.createElement("div");
+  const runs: boolean[] = [];
+  let details = 0;
+  const overview = new Overview(host, overviewCallbacks({
+    onExcelReport: async (includeRaw: boolean) => {
+      runs.push(includeRaw);
+      return "";
+    },
+    maskedColumnCount: () => 2,
+    onScoreDetails: () => details++,
+  }));
+  overview.render(gappyLoad());
+  // No score yet: the card waits, hidden.
+  assert.equal(host.querySelector<HTMLElement>(".overview-score")?.hidden, true);
+
+  overview.setScore({ overall: 84.62, band: "fair", bandWord: "fair", bandReason: null });
+  const card = host.querySelector<HTMLElement>(".overview-score");
+  assert.ok(card !== null && !card.hidden);
+  assert.match(card.querySelector(".qp-ring-value")?.textContent ?? "", /^84\.6$/);
+  assert.match(card.querySelector(".qp-band-chip")?.textContent ?? "", /fair/);
+  assert.ok(card.querySelector(".overview-excel .cmp-excel-logo") !== null, "the Excel button carries the green Excel mark");
+  assert.match(card.querySelector(".qp-raw-label")?.textContent ?? "", /2 sensitive columns are masked/);
+
+  card.querySelector<HTMLButtonElement>(".overview-score-details")?.click();
+  assert.equal(details, 1);
+
+  card.querySelector<HTMLButtonElement>(".overview-excel")?.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(runs, [false]);
+  assert.match(host.querySelector(".overview-score-note")?.textContent ?? "", /Saved/);
+
+  // The score card survives a full re-render.
+  overview.render(gappyLoad());
+  assert.match(host.querySelector(".overview-score .qp-ring-value")?.textContent ?? "", /84\.6/);
+  void window;
+});
+
+test("Missing values and All columns start open, minimise to one line and are remembered", () => {
+  const window = setupDom();
+  localStorage.clear();
+  const host = document.createElement("div");
+  const overview = new Overview(host, overviewCallbacks());
+  overview.render(gappyLoad());
+
+  const missing = host.querySelector<HTMLElement>(".missingness-section");
+  const columns = host.querySelector<HTMLElement>(".overview-columns");
+  assert.ok(missing !== null && columns !== null);
+  for (const section of [missing, columns]) {
+    assert.equal(section.classList.contains("is-folded"), false);
+    assert.equal(section.querySelector(".overview-fold")?.getAttribute("aria-expanded"), "true");
+  }
+
+  missing.querySelector<HTMLButtonElement>(".overview-fold-button")?.click();
+  assert.equal(missing.classList.contains("is-folded"), true);
+  assert.equal(missing.querySelector(".overview-fold")?.getAttribute("aria-expanded"), "false");
+  assert.match(missing.querySelector(".overview-fold-summary")?.textContent ?? "", /30\.0% of cells missing · worst: notes 80\.0%, amount 10\.0%/);
+
+  columns.querySelector<HTMLButtonElement>(".overview-fold")?.click();
+  assert.match(columns.querySelector(".overview-fold-summary")?.textContent ?? "", /3 columns · .* · 2 with empty cells/);
+
+  // A new page (or the next file) keeps both minimised; expanding one is remembered too.
+  const again = document.createElement("div");
+  const next = new Overview(again, overviewCallbacks());
+  next.render(gappyLoad());
+  assert.equal(again.querySelector(".missingness-section")?.classList.contains("is-folded"), true);
+  assert.equal(again.querySelector(".overview-columns")?.classList.contains("is-folded"), true);
+  again.querySelector<HTMLButtonElement>(".missingness-section .overview-fold-button")?.click();
+  const third = document.createElement("div");
+  new Overview(third, overviewCallbacks()).render(gappyLoad());
+  assert.equal(third.querySelector(".missingness-section")?.classList.contains("is-folded"), false);
+  assert.equal(third.querySelector(".overview-columns")?.classList.contains("is-folded"), true);
+  localStorage.clear();
+  void window;
 });

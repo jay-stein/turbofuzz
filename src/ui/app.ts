@@ -176,6 +176,7 @@ import type { DQExportKind } from "./quality-panel.js";
 import { advanceTrail, captureBaseline, trailLabel, type DQBaseline, type TrailEntry } from "../data/dq-baseline.js";
 import { buildAdvancedSection, groupIssues } from "./quality-layout.js";
 import {
+  bandWord,
   QualityPage,
   type QualityPageCallbacks,
   type FreshnessColumn,
@@ -1660,6 +1661,12 @@ export class App {
       onOpenTriage: () => this.openTriage(),
       onOpenQuality: () => this.setView("clean"),
       issueSummary: () => this.issueSummary(),
+      onExcelReport: (includeRaw) => this.downloadQualityWorkbook(includeRaw),
+      maskedColumnCount: () => this.maskedColumns().length,
+      onScoreDetails: () => {
+        this.setView("quality");
+        this.qualityPage?.openTab("checks");
+      },
     });
     const body = el("div", { class: "workspace-body" }, [sidebar, results]);
     workspace.append(navRow, this.overviewHost, body);
@@ -5332,6 +5339,7 @@ export class App {
     if (stats === null || this.metas.length === 0) {
       this.dqScore = null;
       this.scoreTile.classList.add("hidden");
+      this.overview?.setScore(null);
       return;
     }
     const previous = baselineReset ? null : (this.dqScore?.overall ?? null);
@@ -5352,6 +5360,11 @@ export class App {
   /** Score tile: number + band colour + delta versus the previous step. */
   private syncScoreTile(delta: number | null): void {
     const score = this.dqScore;
+    this.overview?.setScore(
+      score === null
+        ? null
+        : { overall: score.overall, band: score.band, bandWord: bandWord(score.band), bandReason: score.bandReason ?? null },
+    );
     if (score === null || score.overall === null) {
       this.scoreTile.classList.add("hidden");
       return;
