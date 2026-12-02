@@ -23,6 +23,9 @@ import type { ChartSeriesTarget, ChartCardConfig, ChartSource } from "./chart-ca
 import { DEFAULT_BIN_COUNT } from "./chart-card-types.js";
 import { cropToXRange, userXRange } from "./chart-axes.js";
 
+/** Rows a split chart (period or category × group) asks for; past it the note says what was left out. */
+const SPLIT_ROW_LIMIT = 100_000;
+
 /** The chart's numbers as a table: a chart split into series reads across, one column per series. */
 export function dataDrawerRows(card: ChartCard): string[][] {
   if (relLineOn(card)) return relLineRows(card);
@@ -339,7 +342,10 @@ export function valueViewDef(card: ChartCard): ViewDef | null {
       line || overTime || histogram
         ? { key: "dim0", dir: "asc" }
         : { key: "m0", dir: "desc" },
-    limit: 5000,
+    // A split gives one row per period and group: 326 months × 135 airlines is ~16,000 rows, and at
+    // 5,000 in date order the chart stopped in 2009. The engine counts every group either way; this
+    // only caps how many come back.
+    limit: split ? SPLIT_ROW_LIMIT : 5000,
     respectFilters: card.config.respectFilters !== false,
     filterColumn: card.config.filterColumn ?? -1,
     filterCode: card.config.filterCode ?? -1,

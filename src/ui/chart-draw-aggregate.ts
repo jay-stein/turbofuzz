@@ -694,6 +694,10 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
       ? `the ${buckets.length} largest of ${axisTotal.toLocaleString()} ${result.dimensionNames[0] ?? "groups"}`
       : `${result.dimensionNames[0] ?? "group"} advances left to right`
   }`;
+  // More pairs than the request returns: never a silently shorter chart.
+  if (result.truncated) {
+    card.noteEl.textContent += ` · only the first ${result.groupCount.toLocaleString()} of ${result.totalGroups.toLocaleString()} ${result.dimensionNames[0] ?? "period"} × ${result.dimensionNames[1] ?? "group"} pairs fit; the rest are left out`;
+  }
 }
 
 /**
