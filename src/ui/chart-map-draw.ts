@@ -20,6 +20,7 @@ import { buildMapHtml, downloadHtml, roundRing, type MapHtmlLegend, type MapHtml
 import type { ChartCard } from "./chart-card.js";
 import type { MapViewport, MapBrushSelection, Frame, RegionRequests } from "./chart-card-types.js";
 import { fitMapView, BORDER_DARKER, BORDER_ALPHA, MAP_COLOR_AGG_NAMES } from "./chart-card-types.js";
+import { legendOn } from "./chart-legend.js";
 
 export function mapExtract(card: ChartCard, facts: [string, string][], table: (name: string, rows: string[][]) => void): void {
   const colorMeta = card.meta(card.config.colorColumn);
@@ -679,7 +680,8 @@ export function frameBox(card: ChartCard, box: MapViewport): MapViewport {
 export function drawMap(card: ChartCard, ctx: CanvasRenderingContext2D, frame: Frame): void {
   card.mapLegend = null;
   card.drawMapLayers(ctx, frame);
-  (card.mapLegend as (() => void) | null)?.();
+  // Its keys (colour scale, dot sizes, regions, values) are the legend: the Legend switch hides them.
+  if (legendOn(card)) (card.mapLegend as (() => void) | null)?.();
   card.mapLegend = null;
 }
 
@@ -1204,6 +1206,9 @@ export function syncDotControls(card: ChartCard, mapKind: boolean, scatterKind =
   card.dotSettings.classList.toggle("hidden", (!mapKind && !scatterKind) || (mapKind && heat));
   card.fitWrap.classList.toggle("hidden", !scatterKind);
   card.dotShapeSelect.value = card.config.markerShape ?? "circle";
+  // Outline-only dots are a scatter's: a map draws its markers its own way.
+  card.dotFillWrap.classList.toggle("hidden", !scatterKind);
+  card.dotFillInput.checked = card.config.markerFill !== false;
   if (scatterKind) {
     // A scatter: one shape, size and opacity for every dot. The size is only the person's to set when no column sizes the dots.
     const sized = card.config.sizeColumn >= 0;

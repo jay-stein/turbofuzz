@@ -15,7 +15,9 @@ import { syncAnimationOptions, frameWidths, syncFrameOptions, refreshAnimation, 
 import { drawReferenceLines, syncRefLines, type RefAxis } from "./chart-ref-lines.js";
 import { syncMarkReset } from "./chart-mark-colors.js";
 import { afterPaint, cancelGrow } from "./chart-grow-in.js";
-import { drawPlotMessage, emptySeriesMessage, subtitle, drawChart, drawSplitAggregate, drawRankedBars, drawViewAggregate, drawSeries, drawCountAxis, lineUnitLabel, drawGroupedHistogram, drawGroupedLines, syncLegend } from "./chart-draw-aggregate.js";
+import { drawPlotMessage, emptySeriesMessage, subtitle, drawChart, drawSplitAggregate, drawRankedBars, drawViewAggregate, drawSeries, drawCountAxis, lineUnitLabel, drawGroupedHistogram, drawGroupedLines } from "./chart-draw-aggregate.js";
+import { legendOn, syncLegend } from "./chart-legend.js";
+import { LINE_LABEL_ROOM, lineLabelsOn } from "./chart-line-labels.js";
 import { mapExtract, regionOptions, setMapMode, syncRegionAxes, refreshMapGrid, placeFrame, beginMapBrush, endMapBrush, zoomMap, exportMapHtml, mapHtmlPayload, mapViewShown, mapViewOrAuto, dataViewOrNull, resetMapZoom, fitMapAll, markerBox, frameBox, drawMap, drawMapLayers, drawMapClusters, drawMapBody, syncDotControls, mapLabelColumn, mapDotLines, drawMapSizeLegend, mapRadii } from "./chart-map-draw.js";
 import { errorBarExtract, errorBarBlock, syncErrorBarControls, refreshErrorBars, cancelErrorBars, showErrorBarProgress, hideErrorBarProgress, errorBarAt, drawWhisker, appendErrorBarNote } from "./chart-error-bars.js";
 import type { ChartBins } from "../data/chart-bins.js";
@@ -138,6 +140,21 @@ export class ChartCard {
   relLineGeneration = 0;
   lineMarkersInput!: HTMLInputElement;
   lineMarkersWrap!: HTMLElement;
+  /** A line's marker shape, size and fill, shown while its markers are on (chart-line-markers.ts). */
+  lineMarkerOptions!: HTMLElement;
+  /** The Markers switch and its options, in a row of their own. */
+  lineMarkerRow!: HTMLElement;
+  lineMarkerShape!: HTMLSelectElement;
+  lineMarkerSize!: HTMLInputElement;
+  lineMarkerFill!: HTMLInputElement;
+  /** Format's Legend switch, and its "Name each line at its end" (lines only); chart-legend.ts. */
+  legendRow!: HTMLElement;
+  legendInput!: HTMLInputElement;
+  lineLabelsInput!: HTMLInputElement;
+  lineLabelsWrap!: HTMLElement;
+  /** A scatter's dots filled or outline only. */
+  dotFillInput!: HTMLInputElement;
+  dotFillWrap!: HTMLElement;
   /** Set on a panel copy (chart-panels.ts): its text scale, drawn small inside its card's grid. */
   panelUi: number | null = null;
   /** A panel copy's heading, drawn in place of the title and subtitle. */
@@ -2115,9 +2132,12 @@ export class ChartCard {
     // (Its legends and zoom buttons sit inside the plot; exports keep their framed layout.)
     const bareMap = this.config.kind === "map" && this.panelUi === null && !forExport;
     const left = bareMap ? 6 * ui : Math.max(baseLeft, tickW + 8) + labelPad;
-    const right = (bareMap ? 6 : 18) * ui;
+    // Lines named at their ends keep room for the names right of the plot (never in a small multiple).
+    const right = (bareMap ? 6 : lineLabelsOn(this) ? LINE_LABEL_ROOM : 18) * ui;
     const drawnTitle = this.config.title.trim() !== "" && this.options.titleOutside !== true;
-    const top = (this.panelUi !== null ? 24 : this.plotHasHeadline ? (drawnTitle ? 40 : bareMap ? 6 : 28) : 58) * ui;
+    // A heatmap's colour key sits above its grid, in room of its own, so it covers no cell.
+    const keyRoom = this.config.kind === "heatmap" && this.panelUi === null && legendOn(this) ? 26 : 0;
+    const top = ((this.panelUi !== null ? 24 : this.plotHasHeadline ? (drawnTitle ? 40 : bareMap ? 6 : 28) : 58) + keyRoom) * ui;
     const bottom = (this.panelUi !== null ? 26 : bareMap ? 6 : 40 + (xTitle ? 14 : 0)) * ui;
     return {
       ui,

@@ -9,17 +9,19 @@ import { measuresToSeries } from "../data/pivot-chart.js";
 import { smoothSeries } from "../data/kde.js";
 import { TYPE_LABELS } from "../types.js";
 import type { AggregateMessage } from "../worker/protocol.js";
-import { axisKindFor, type AxisFormat, formatChartNumber, formatCompact, fillTimeAxis, formatCount, formatTick, isGroupable, isNumericType, niceTicks, plainMeasureName } from "./chart-utils.js";
+import { axisKindFor, type AxisFormat, darkerColor, formatChartNumber, formatCompact, fillTimeAxis, formatCount, formatTick, hexToRgb, isGroupable, isNumericType, niceTicks, plainMeasureName } from "./chart-utils.js";
 import { el } from "./dom.js";
-import { syncMapKey } from "./map-categories.js";
+import { OTHER_GREY } from "./map-categories.js";
 import type { ChartCard } from "./chart-card.js";
 import type { Frame } from "./chart-card-types.js";
 import { refAxisTop, setRefAxis, setRefX } from "./chart-ref-lines.js";
 import { axesSet, axisLo, axisTicks, clipToPlot, dateTicks, drawTickMark, stepTicks, userDateTicks, userXRange, userXStep, valueTop, valueY } from "./chart-axes.js";
-import { barFill, markColor, markKey, markLabelled, openSeriesColours } from "./chart-mark-colors.js";
+import { barFill, markColor, markKey, markLabelled } from "./chart-mark-colors.js";
 import { RANKED_BARS_ABOVE, SPLIT_AXIS_LIMIT, GROUP_LINE_LIMIT, KDE_SIGMA_BINS } from "./chart-card-types.js";
 import { disposePanels, drawPanelGrid, panelsOn } from "./chart-panels.js";
 import { drawRelLine, relLineOn } from "./chart-rel-line.js";
+import { drawLineMarkers, lineMarkerStyle } from "./chart-line-markers.js";
+import { drawLineEndLabels, type LineEnd, lineLabelsOn } from "./chart-line-labels.js";
 
 /** Wrapped message drawn inside the empty plot area. */
 export function drawPlotMessage(card: ChartCard, ctx: CanvasRenderingContext2D, frame: Frame, message: string): void {
@@ -296,6 +298,12 @@ export function drawChart(card: ChartCard, ctx: CanvasRenderingContext2D, width:
   }
 }
 
+/** A colour with almost no hue (a grey), which would be taken for Other's grey. */
+function greyish(color: string): boolean {
+  const [r, g, b] = hexToRgb(color);
+  return Math.max(r, g, b) - Math.min(r, g, b) < 24;
+}
+
 /**
  * Split-by series: a line/bar card whose aggregate carries a second (group)
  * dimension draws one colored series per group value. The top 8 groups by
@@ -401,6 +409,18 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
     }
     shown = [...shown, other];
   }
+  // Palette colours go to the series shown, in the order they first appear: numbered among every
+  // series, the top 11 of 87 airlines landed on four shared colours. Other is grey, as on a map;
+  // beside it a grey from the palette (tab10's eighth) would read as Other too, so those are skipped.
+  // Past the palette's own colours a series takes a darker shade of one, never the same colour again.
+  const isOther = (series: SplitSeries): boolean => series.label === "Other" && series.first === byGroup.size;
+  const pool = [...new Set(card.paletteColors(12))];
+  const coloured = shown.some(isOther) ? pool.filter((color) => !greyish(color)) : pool;
+  const palette = coloured.length >= 2 ? coloured : pool;
+  [...shown].sort((a, b) => a.first - b.first).forEach((series, index) => {
+    const base = palette[index % palette.length] ?? card.groupColor(index);
+    series.color = isOther(series) ? OTHER_GREY : index < palette.length ? base : darkerColor(base);
+  });
   // Lines and the legend take the series' own colour; a bar inside it starts from the palette colour.
   for (const series of shown) {
     series.base = series.color;
@@ -497,12 +517,18 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
     ctx.save();
     clipToPlot(ctx, frame);
   }
+  // Each line's name at its last point, drawn right of the plot once the clip is lifted.
+  const lineEnds: LineEnd[] = [];
   if (lineCard) {
+    const markers = lineMarkerStyle(card.config);
     for (const series of shown) {
+      let endY: number | null = null;
       ctx.strokeStyle = series.color;
       ctx.lineWidth = 2;
       ctx.beginPath();
       let started = false;
+      // Whole periods only: a part period keeps its own hollow ring.
+      const marked: [number, number][] = [];
       // A period with a gap on both sides has no line to belong to: it is drawn as a dot,
       // so a series of scattered periods is never an empty chart.
       const lone: [number, number][] = [];
@@ -523,6 +549,8 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
         const x = frame.left + (b + 0.5) * slot;
         const y = valueY(frame, value, lo, top);
         const partial = series.partial[b] === 1;
+        endY = y;
+        if (!partial) marked.push([x, y]);
         if (partial || previousPartial) {
           if (previous !== null) dashes.push([previous[0], previous[1], x, y]);
           if (partial) {
@@ -543,12 +571,15 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
         previousPartial = partial;
       }
       ctx.stroke();
+      if (endY !== null) lineEnds.push({ label: series.label, color: series.color, y: endY });
       ctx.fillStyle = series.color;
-      for (const [x, y] of lone) {
-        ctx.beginPath();
-        ctx.arc(x, y, 1.75 * ui, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      if (markers !== null) drawLineMarkers(ctx, marked, series.color, markers, ui);
+      else
+        for (const [x, y] of lone) {
+          ctx.beginPath();
+          ctx.arc(x, y, 1.75 * ui, 0, Math.PI * 2);
+          ctx.fill();
+        }
       if (dashes.length > 0 || hollow.length > 0) {
         ctx.save();
         ctx.setLineDash([5 * ui, 4 * ui]);
@@ -625,6 +656,7 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
     });
   }
   if (clipped) ctx.restore();
+  if (lineLabelsOn(card)) drawLineEndLabels(card, ctx, frame, lineEnds);
 
   ctx.fillStyle = frame.dim;
   card.font(ctx, ui, 10);
@@ -866,12 +898,17 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
     ctx.save();
     clipToPlot(ctx, frame);
   }
+  // Where the line ends, for its name right of the plot.
+  let lineEndY: number | null = null;
   if (isTime) {
     // A missing period (NaN) breaks the line; it is never drawn as a zero.
     const base = frame.top + frame.plotH;
     let segment: { x: number; y: number }[] = [];
+    const markers = lineMarkerStyle(card.config);
+    const marked: [number, number][] = [];
     const flush = (): void => {
       if (segment.length === 0) return;
+      if (markers !== null) for (const point of segment) marked.push([point.x, point.y]);
       ctx.beginPath();
       segment.forEach((point, k) => (k === 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y)));
       ctx.lineWidth = 2;
@@ -952,6 +989,7 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
         continue;
       }
       const point = { x: frame.left + (i + 0.5) * slot, y: base - share(value) * frame.plotH };
+      lineEndY = point.y;
       if (partials?.[i] === true) {
         const previous = segment[segment.length - 1];
         flush();
@@ -972,6 +1010,7 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
       segment.push(point);
     }
     flush();
+    if (markers !== null) drawLineMarkers(ctx, marked, card.primaryColor(), markers, ui);
   } else {
     // A few bars get air between them and their value on top; many stay a solid profile.
     const roomy = n <= RANKED_BARS_ABOVE && card.options.docked === true;
@@ -1002,6 +1041,9 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
     ctx.globalAlpha = 1;
   }
   if (clipped) ctx.restore();
+  if (lineEndY !== null && lineLabelsOn(card)) {
+    drawLineEndLabels(card, ctx, frame, [{ label: plainMeasureName(result.measureNames[0] ?? "value"), color: card.primaryColor(), y: lineEndY }]);
+  }
 
   // Incomplete edge periods are hatched so the truncated period is visible.
   const partials = result.partials ?? null;
@@ -1288,6 +1330,12 @@ export function drawSeries(card: ChartCard, ctx: CanvasRenderingContext2D, frame
     ctx.fillStyle = card.primaryColor();
     ctx.fill();
     ctx.globalAlpha = 1;
+    const markers = lineMarkerStyle(card.config);
+    if (markers !== null) {
+      const at: [number, number][] = [];
+      for (let i = 0; i < bins.length; i++) at.push([frame.left + (i + 0.5) * slotW, frame.top + frame.plotH - tall(bins[i])]);
+      drawLineMarkers(ctx, at, card.primaryColor(), markers, ui);
+    }
   }
 
   if (kind === "histogram" && card.config.kde && bins.length >= 4) {
@@ -1312,6 +1360,9 @@ export function drawSeries(card: ChartCard, ctx: CanvasRenderingContext2D, frame
     ctx.globalAlpha = 1;
   }
   if (clipped) ctx.restore();
+  if (kind === "line" && bins.length > 0 && lineLabelsOn(card)) {
+    drawLineEndLabels(card, ctx, frame, [{ label: "Rows", color: card.primaryColor(), y: frame.top + frame.plotH - tall(bins[bins.length - 1]) }]);
+  }
 
   if (
     kind === "histogram" &&
@@ -1679,7 +1730,18 @@ export function drawGroupedLines(card: ChartCard, ctx: CanvasRenderingContext2D,
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  const groupMarkers = lineMarkerStyle(card.config);
+  if (groupMarkers !== null) {
+    for (const entry of visible) {
+      const at: [number, number][] = [];
+      for (let i = 0; i < binCount; i++) at.push([frame.left + (i + 0.5) * slotW, valueY(frame, entry.bins[i] ?? 0, lo, maxCount)]);
+      drawLineMarkers(ctx, at, card.groupColor(entry.index), groupMarkers, ui);
+    }
+  }
   if (clipped) ctx.restore();
+  if (lineLabelsOn(card) && binCount > 0) {
+    drawLineEndLabels(card, ctx, frame, visible.map((entry) => ({ label: result.labels[entry.index] ?? "", color: card.groupColor(entry.index), y: valueY(frame, entry.bins[binCount - 1] ?? 0, lo, maxCount) })));
+  }
 
   ctx.fillStyle = frame.dim;
   card.font(ctx, ui, 10);
@@ -1706,14 +1768,16 @@ export function drawGroupedLines(card: ChartCard, ctx: CanvasRenderingContext2D,
   const columnName = card.meta(card.config.column)?.name ?? "Period";
   const binStep = (max - min) / binCount;
   for (let i = 0; i < binCount; i++) {
-    const lo = min + i * binStep;
-    const hi = i === binCount - 1 ? max : lo + binStep;
-    const period = `${formatTick(lo, lineTickKind, lineTickSpan)} – ${formatTick(hi, lineTickKind, lineTickSpan)}`;
+    // The bin's own edges, named apart from `lo` (the value axis's floor): reusing that name put the
+    // hover ring at the bin's date read as a count, far off the line.
+    const binLo = min + i * binStep;
+    const binHi = i === binCount - 1 ? max : binLo + binStep;
+    const period = `${formatTick(binLo, lineTickKind, lineTickSpan)} – ${formatTick(binHi, lineTickKind, lineTickSpan)}`;
     const points: LinePoint[] = visible.map((entry) => ({
       y: valueY(frame, entry.bins[i] ?? 0, lo, maxCount),
       color: card.groupColor(entry.index),
       lines: [result.labels[entry.index] ?? "", `${columnName}: ${period}`, `Rows: ${(entry.bins[i] ?? 0).toLocaleString()}`],
-      actions: [{ kind: "range", column: card.config.column, min: lo, max: hi }],
+      actions: [{ kind: "range", column: card.config.column, min: binLo, max: binHi }],
     }));
     card.hitRegions.push(...nearestLineRegions({ x: frame.left + i * slotW, w: slotW, top: frame.top, bottom: frame.top + frame.plotH }, points));
   }
@@ -1731,86 +1795,4 @@ export function drawGroupedLines(card: ChartCard, ctx: CanvasRenderingContext2D,
   card.noteEl.textContent = notes.join(" · ");
 }
 
-/** Clickable legend under grouped time series; entries toggle line visibility. */
-export function syncLegend(card: ChartCard): void {
-  if (card.config.kind === "map") {
-    // A map's key: its colour and shape values, each one shown or hidden and recoloured from here.
-    const points = card.placeFrame() ?? card.seriesResult;
-    syncMapKey(card, points?.mode === "points" ? points : null);
-    return;
-  }
-  card.legendEl.classList.remove("map-key");
-  const result = card.groupResult;
-  const bubbleGroups =
-    card.config.kind === "bubble"
-      ? (card.bubbleResult?.groups ?? card.animationResult?.bubble?.groups ?? null)
-      : null;
-  const entries =
-    bubbleGroups !== null
-      ? bubbleGroups.map((group) => ({ label: group.label, code: group.code }))
-      : (card.config.kind === "line" || card.config.kind === "histogram") && result !== null
-        ? result.labels.map((label, index) => ({
-            label,
-            code: result.codes[index] ?? index,
-          }))
-        : null;
-  if (card.splitLegend !== null && (card.usesAggregate() || relLineOn(card))) {
-    card.legendEl.classList.remove("hidden");
-    card.legendEl.replaceChildren();
-    for (const { label, color } of card.splitLegend) {
-      const off = card.hiddenSplit.has(label);
-      const item = el(
-        "button",
-        { class: "chart-legend-item", type: "button", "aria-pressed": off ? "false" : "true", title: off ? `Show ${label}` : `Hide ${label}` },
-        [label],
-      ) as HTMLButtonElement;
-      // The swatch is its own button: it picks the series' colour, the name shows or hides it.
-      const swatch = el("button", { class: "chart-legend-swatch chart-legend-colour", type: "button", title: `Colour of ${label}`, "aria-label": `Colour of ${label}` }) as HTMLButtonElement;
-      swatch.style.background = color;
-      swatch.addEventListener("click", () => openSeriesColours(card, label));
-      item.classList.toggle("off", off);
-      item.addEventListener("click", () => {
-        if (card.hiddenSplit.has(label)) card.hiddenSplit.delete(label);
-        else card.hiddenSplit.add(label);
-        card.render();
-      });
-      card.legendEl.append(el("span", { class: "chart-legend-entry" }, [swatch, item]));
-    }
-    return;
-  }
-  card.legendEl.classList.toggle("hidden", entries === null);
-  card.legendEl.replaceChildren();
-  if (entries === null) return;
-  entries.forEach(({ label, code }, index) => {
-    const off = card.hiddenGroups.has(code);
-    const item = el(
-      "button",
-      {
-        class: "chart-legend-item",
-        type: "button",
-        "aria-pressed": off ? "false" : "true",
-        title: off ? `Show ${label}` : `Hide ${label}`,
-      },
-      [label],
-    ) as HTMLButtonElement;
-    const swatch = el("span", { class: "chart-legend-swatch" });
-    swatch.style.background = card.groupColor(index);
-    item.prepend(swatch);
-    item.classList.toggle("off", off);
-    item.addEventListener("click", () => {
-      if (card.hiddenGroups.has(code)) card.hiddenGroups.delete(code);
-      else card.hiddenGroups.add(code);
-      card.render();
-    });
-    item.addEventListener("contextmenu", (event) => {
-      const groupColumn = card.config.groupColumn;
-      if (groupColumn < 0) return;
-      event.preventDefault();
-      card.openExclusionMenu(
-        [{ kind: "values", column: groupColumn, code: card.legendCodeToGroupCode(code) }],
-        { x: event.clientX, y: event.clientY },
-      );
-    });
-    card.legendEl.append(item);
-  });
-}
+// The legend above the plot (syncLegend) is in chart-legend.ts, with the one drawn into exports.

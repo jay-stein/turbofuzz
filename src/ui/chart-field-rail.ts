@@ -26,6 +26,29 @@ const GLYPHS: Partial<Record<ColumnMeta["type"], string>> = {
   identifier: "ID",
 };
 
+/** The field list's width: dragged between these, remembered. */
+const RAIL_DEFAULT = 188;
+const RAIL_MIN = 140;
+const RAIL_MAX = 480;
+const RAIL_KEY = "turbofuzz.charts.railWidth";
+
+function readRailWidth(): number {
+  try {
+    const saved = Number(localStorage.getItem(RAIL_KEY));
+    return Number.isFinite(saved) && saved > 0 ? saved : RAIL_DEFAULT;
+  } catch {
+    return RAIL_DEFAULT;
+  }
+}
+
+function writeRailWidth(width: number): void {
+  try {
+    localStorage.setItem(RAIL_KEY, String(width));
+  } catch {
+    // Not remembered: the default next time.
+  }
+}
+
 /** Long enough that scanning stops working and a search earns its place. */
 const SEARCH_ABOVE = 8;
 
@@ -108,7 +131,71 @@ export class ChartFieldRail {
       this.title,
       this.search,
       this.list,
+      this.resizeHandle(),
     ]);
+    this.applyWidth(readRailWidth());
+  }
+
+  /** The width now, set on the page's grid so the chart beside the rail gives up the room. */
+  private width = RAIL_DEFAULT;
+
+  private applyWidth(width: number): void {
+    this.width = Math.round(Math.min(RAIL_MAX, Math.max(RAIL_MIN, width)));
+    // On the page's root: the Charts grid reads it wherever the rail is placed.
+    document.documentElement.style.setProperty("--chart-rail-w", `${this.width}px`);
+    this.handle?.setAttribute("aria-valuenow", String(this.width));
+  }
+
+  private handle: HTMLElement | null = null;
+
+  /**
+   * The rail's right edge drags wider or narrower, so long field names can be read whole. Arrow keys
+   * move it too; a double-click puts it back. The width is remembered for next time.
+   */
+  private resizeHandle(): HTMLElement {
+    const handle = el("div", {
+      class: "chart-rail-resize",
+      role: "separator",
+      tabindex: "0",
+      "aria-orientation": "vertical",
+      "aria-label": "Field list width",
+      "aria-valuemin": String(RAIL_MIN),
+      "aria-valuemax": String(RAIL_MAX),
+      title: "Drag to widen the field list; double-click to reset",
+    });
+    this.handle = handle;
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const startX = event.clientX;
+      const startW = this.width;
+      handle.setPointerCapture(event.pointerId);
+      handle.classList.add("active");
+      const move = (next: PointerEvent): void => this.applyWidth(startW + next.clientX - startX);
+      const end = (): void => {
+        handle.classList.remove("active");
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", end);
+        handle.removeEventListener("pointercancel", end);
+        writeRailWidth(this.width);
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", end);
+      handle.addEventListener("pointercancel", end);
+    });
+    handle.addEventListener("dblclick", () => {
+      this.applyWidth(RAIL_DEFAULT);
+      writeRailWidth(this.width);
+    });
+    handle.addEventListener("keydown", (event) => {
+      const step = event.shiftKey ? 40 : 12;
+      const delta = event.key === "ArrowRight" ? step : event.key === "ArrowLeft" ? -step : 0;
+      if (delta === 0) return;
+      event.preventDefault();
+      this.applyWidth(this.width + delta);
+      writeRailWidth(this.width);
+    });
+    return handle;
   }
 
   setColumns(columns: readonly ColumnMeta[]): void {

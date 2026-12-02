@@ -8,7 +8,8 @@ import { drawFrameWatermark } from "./chart-draw-animated.js";
 import { cssVar } from "./chart-card-parts.js";
 import { correlationHitRegions, heatmapHitRegions } from "./chart-hit-regions.js";
 import { NO_CODE, type SeriesGrid, type SeriesPoints } from "../data/chart-series.js";
-import { categoricalColour, categoryColours, NO_VALUE_GREY } from "./map-categories.js";
+import { categoricalColour, categoryColours, NO_VALUE_GREY, visibleOf } from "./map-categories.js";
+import { legendOn } from "./chart-legend.js";
 import { contourLevels, marchingSquares, smoothGrid } from "../data/kde.js";
 import { robustRange } from "../data/dot-size.js";
 import { DEFAULT_PALETTE, isRampPalette } from "../data/palettes.js";
@@ -547,6 +548,8 @@ export function colorBuckets(card: ChartCard, result: SeriesPoints): {
 
 /** One compact gradient legend used by every numeric colour path. */
 export function drawColorBar(card: ChartCard, ctx: CanvasRenderingContext2D, frame: Frame, colors: readonly string[], domain: ReturnType<typeof resolveColorDomain>, aboveBottom?: number): void {
+  // A colour scale is a legend: the Legend switch in Format hides it with the rest.
+  if (!legendOn(card)) return;
   const ui = frame.ui;
   const barW = Math.min(150 * ui, frame.plotW * 0.42);
   const barH = 6 * ui;
@@ -587,6 +590,9 @@ export function colorNote(card: ChartCard, result: SeriesPoints): string | null 
   if (meta === undefined || card.config.colorColumn < 0) return null;
   if (result.colorCodes !== null) {
     const count = card.seriesLabels?.length ?? 0;
+    // Past the top values the rest share Other's colour: say so, not "11 values" of 87.
+    const total = meta.categories?.labels.length ?? count;
+    if (categoricalColour(card, result) && total > count) return `colour: ${meta.name} (top ${(count - 1).toLocaleString()} of ${total.toLocaleString()} values, the rest as Other)`;
     return `colour: ${meta.name} (${count.toLocaleString()} values)`;
   }
   if (result.colorValues !== null) {
@@ -628,8 +634,10 @@ function pointHitRegions(card: ChartCard, frame: Frame, result: SeriesPoints, xM
   const xScale = frame.plotW / (result.xMax - result.xMin);
   const yScale = frame.plotH / (result.yMax - result.yMin);
   const colorMeta = card.config.colorColumn >= 0 ? card.meta(card.config.colorColumn) : undefined;
-  const labels = colorMeta?.categories?.labels;
+  // The names the worker coded the colours by: its top values and Other, not the column's whole list.
+  const labels = card.seriesLabels ?? colorMeta?.categories?.labels;
   const sizeMeta = card.config.sizeColumn >= 0 ? card.meta(card.config.sizeColumn) : undefined;
+  const visible = visibleOf(card, result);
   // Many points: one hover per 4px cell, the point drawn on top there, saying how many share it.
   // That bounds the hover list by the plot's area, not the row count.
   const crowded = result.shown > 5000;
@@ -642,6 +650,8 @@ function pointHitRegions(card: ChartCard, frame: Frame, result: SeriesPoints, xM
     const x = frame.left + (result.x[i]! - result.xMin) * xScale;
     const y = frame.top + frame.plotH - (result.y[i]! - result.yMin) * yScale;
     if (!(x >= frame.left && x <= frame.left + frame.plotW && y >= frame.top && y <= frame.top + frame.plotH)) continue;
+    // A value hidden in the legend is neither drawn nor hovered.
+    if (visible !== null && !visible(i)) continue;
     if (!crowded) {
       order.push(i);
       continue;
@@ -709,11 +719,14 @@ export function drawPoints(card: ChartCard, ctx: CanvasRenderingContext2D, frame
   const sizes = card.pointSizes(result, frame.ui);
   const buckets = card.colorBuckets(result);
   const radius = (card.config.dotMinRadius ?? 2.2) * frame.ui;
-  const alpha = card.config.dotOpacity ?? 0.55;
+  // Outline only: no fill, and the ring in the dot's own colour (a darker edge alone reads as grey).
+  const hollow = card.config.markerFill === false;
+  const alpha = hollow ? 0 : (card.config.dotOpacity ?? 0.55);
+  const edge = (color: string): string => (hollow ? color : darkerColor(color, BORDER_DARKER));
   const shape = card.config.markerShape ?? "circle";
   // Up to 5,000 points each gets an outline; past that they are filled in one batch per colour, still the chosen shape.
   const detailed = result.shown <= 5000;
-  ctx.lineWidth = Math.max(0.9, 1 * frame.ui);
+  ctx.lineWidth = hollow ? Math.max(1.2, 1.4 * frame.ui) : Math.max(0.9, 1 * frame.ui);
 
   const drawAt = (index: number): void => {
     const r = Math.max(0.5, sizes === null ? radius : sizes[index]);
@@ -739,7 +752,7 @@ export function drawPoints(card: ChartCard, ctx: CanvasRenderingContext2D, frame
   ctx.globalAlpha = alpha;
   if (buckets === null) {
     ctx.fillStyle = card.primaryColor();
-    ctx.strokeStyle = darkerColor(card.primaryColor(), BORDER_DARKER);
+    ctx.strokeStyle = edge(card.primaryColor());
     if (!detailed) ctx.beginPath();
     for (let i = 0; i < result.shown; i++) drawAt(i);
     if (!detailed) {
@@ -749,12 +762,14 @@ export function drawPoints(card: ChartCard, ctx: CanvasRenderingContext2D, frame
       ctx.stroke();
     }
   } else {
+    // Values switched off in the legend are not drawn.
+    const visible = visibleOf(card, result);
     for (let bucket = 0; bucket < buckets.colors.length; bucket++) {
       ctx.fillStyle = buckets.colors[bucket];
-      ctx.strokeStyle = darkerColor(buckets.colors[bucket]!, BORDER_DARKER);
+      ctx.strokeStyle = edge(buckets.colors[bucket]!);
       if (!detailed) ctx.beginPath();
       for (let i = 0; i < result.shown; i++) {
-        if (buckets.buckets[i] === bucket) drawAt(i);
+        if (buckets.buckets[i] === bucket && (visible === null || visible(i))) drawAt(i);
       }
       if (!detailed) {
         ctx.globalAlpha = alpha;
@@ -1457,6 +1472,9 @@ export function drawHeatmap(card: ChartCard, ctx: CanvasRenderingContext2D, fram
       }
     }
   }
+  // The names in their own colour: left as they were, they took the last cell's fill, and an empty
+  // last cell is nearly transparent, so every name came out barely visible.
+  ctx.fillStyle = frame.dim;
   ctx.textAlign = "center";
   xLabels.forEach((label, x) => {
     ctx.fillText(
@@ -1474,6 +1492,13 @@ export function drawHeatmap(card: ChartCard, ctx: CanvasRenderingContext2D, fram
     );
   });
   ctx.textAlign = "left";
+  if (max > 0) {
+    // The key: rows from 0 to the busiest cell, shaded as the cells are. It sits in the room the
+    // frame keeps above the grid for it (chart-card.ts frame), so it covers no cell.
+    const stops = Array.from({ length: 16 }, (_, k) => `rgba(${r}, ${g}, ${b}, ${(0.1 + 0.8 * Math.sqrt(k / 15)).toFixed(3)})`);
+    const lift = frame.top >= 40 * ui ? 32 * ui : 0;
+    card.drawColorBar(ctx, { ...frame, top: frame.top - lift }, stops, resolveColorDomain({ autoMin: 0, autoMax: max }));
+  }
 
   const notes = [
     `${xCount}×${yCount} cells`,

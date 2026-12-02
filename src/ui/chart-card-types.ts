@@ -591,8 +591,19 @@ export interface ChartCardConfig {
   fitR2?: boolean;
   /** The line's equation in the column names (on unless switched off). */
   fitEquation?: boolean;
-  /** A Line of numbers or categories: a dot at each point (unset: when there are few enough to read). */
+  /**
+   * Markers at each point of a line (shape from markerShape). Unset: a Line of numbers or categories
+   * has them when there are few enough points to read; a line over dates has none.
+   */
   lineMarkers?: boolean;
+  /** Markers on a line: radius in pixels (3 unless set). */
+  markerSize?: number;
+  /** Markers on a line or dots on a scatter: filled (unset or true) or outline only. */
+  markerFill?: boolean;
+  /** The legend (key) naming each colour, on screen and in exported pictures: on unless switched off. */
+  legend?: boolean;
+  /** Each line's name written at its right-hand end, in its colour: off unless switched on. */
+  lineLabels?: boolean;
   /** A scatter split into small multiples, one panel per value of this column (-1 or absent: one plot). */
   facetColumn?: number;
   /** Card width in the grid: normal cell or the whole row. */

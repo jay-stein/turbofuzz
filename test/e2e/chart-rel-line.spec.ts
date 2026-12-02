@@ -47,7 +47,7 @@ test("a Line without dates draws y at each x with a 95% band and one line per gr
   // The band can be turned off or changed; the dots follow the few points.
   const band = page.getByLabel("Error bars", { exact: true }).first();
   await expect(band).toBeChecked();
-  await expect(page.getByLabel("Dots at the points")).toBeChecked();
+  await expect(page.getByLabel("Markers at the points")).toBeChecked();
   await page.getByLabel("Error bar type").selectOption("sd");
   await expect(note).toContainText("band: Standard deviation");
   await band.uncheck();

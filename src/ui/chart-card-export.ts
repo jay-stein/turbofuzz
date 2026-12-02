@@ -20,6 +20,7 @@ import type { ChartCard } from "./chart-card.js";
 import { KDE_SIGMA_BINS } from "./chart-card-types.js";
 import { openChartHtmlDialog } from "./chart-html-export.js";
 import { downloadHtml } from "./map-html-export.js";
+import { drawExportLegend, exportLegendHeight } from "./chart-legend.js";
 
 /** Hidden file picker for importing a previously downloaded ChartSpec. */
 export function importChartSpecFile(card: ChartCard): void {
@@ -80,8 +81,14 @@ export function withExportTheme<T>(theme: ExportTheme, draw: () => T): T {
  */
 function drawForExport(card: ChartCard, ctx: CanvasRenderingContext2D, width: number, height: number, theme: ExportTheme): void {
   withExportTheme(theme, () => {
-    card.drawChart(ctx, width, height, true);
+    // The legend goes under the chart, which is drawn that much shorter: on top, it would shift the
+    // marks' hover boxes the web page export keeps. A legend over 40% of the picture is left out.
+    const ui = card.textScale(height, true);
+    const legend = exportLegendHeight(card, ctx, width, ui);
+    const chartHeight = legend > 0 && legend <= height * 0.4 ? Math.round(height - legend) : height;
+    card.drawChart(ctx, width, chartHeight, true);
     card.drawReferenceLines(ctx);
+    if (chartHeight < height) drawExportLegend(card, ctx, width, chartHeight, ui);
     ctx.save();
     ctx.globalCompositeOperation = "destination-over";
     ctx.fillStyle = card.plateColor();

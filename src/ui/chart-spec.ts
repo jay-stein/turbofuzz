@@ -88,6 +88,11 @@ export interface ChartSpec {
     dotScale?: ChartCardConfig["dotScale"];
     dotOpacity?: number;
     markerShape?: ChartCardConfig["markerShape"];
+    lineMarkers?: boolean;
+    markerSize?: number;
+    markerFill?: boolean;
+    legend?: boolean;
+    lineLabels?: boolean;
     refLines?: ChartCardConfig["refLines"];
     /** Colours, highlight and labels given to single marks, by what they stand for (display only). */
     markColors?: ChartCardConfig["markColors"];
@@ -237,6 +242,11 @@ export function chartSpecFromConfig(
       ...(config.dotScale === undefined ? {} : { dotScale: config.dotScale }),
       ...(config.dotOpacity === undefined ? {} : { dotOpacity: config.dotOpacity }),
       ...(config.markerShape === undefined ? {} : { markerShape: config.markerShape }),
+      ...(config.lineMarkers === undefined ? {} : { lineMarkers: config.lineMarkers }),
+      ...(config.markerSize === undefined ? {} : { markerSize: config.markerSize }),
+      ...(config.markerFill === undefined ? {} : { markerFill: config.markerFill }),
+      ...(config.legend === undefined ? {} : { legend: config.legend }),
+      ...(config.lineLabels === undefined ? {} : { lineLabels: config.lineLabels }),
       ...(config.refLines === undefined || config.refLines.length === 0 ? {} : { refLines: config.refLines }),
       ...(config.markColors === undefined ? {} : { markColors: { ...config.markColors } }),
       ...(config.markHighlight === undefined ? {} : { markHighlight: config.markHighlight }),
@@ -355,6 +365,11 @@ export function chartSpecToConfig(
   if (spec.presentation.dotScale !== undefined) config.dotScale = spec.presentation.dotScale;
   if (spec.presentation.dotOpacity !== undefined) config.dotOpacity = spec.presentation.dotOpacity;
   if (spec.presentation.markerShape !== undefined) config.markerShape = spec.presentation.markerShape;
+  if (typeof spec.presentation.lineMarkers === "boolean") config.lineMarkers = spec.presentation.lineMarkers;
+  if (typeof spec.presentation.markerSize === "number" && Number.isFinite(spec.presentation.markerSize)) config.markerSize = Math.min(12, Math.max(1, spec.presentation.markerSize));
+  if (typeof spec.presentation.markerFill === "boolean") config.markerFill = spec.presentation.markerFill;
+  if (typeof spec.presentation.legend === "boolean") config.legend = spec.presentation.legend;
+  if (typeof spec.presentation.lineLabels === "boolean") config.lineLabels = spec.presentation.lineLabels;
   if (spec.presentation.refLines !== undefined) {
     const lines = refLinesFromSpec(spec.presentation.refLines);
     if (lines.length > 0) config.refLines = lines;

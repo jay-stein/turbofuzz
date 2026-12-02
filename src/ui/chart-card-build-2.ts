@@ -12,6 +12,7 @@ import { MapRegions } from "./map-regions.js";import type { ChartCard } from "./
 import type { MarkerShape } from "./chart-card-types.js";
 import { applyShapeChoice } from "./map-categories.js";
 import { MARKER_SHAPES, MORE_PALETTES, HEX } from "./chart-card-types.js";
+import { MARKER_SIZE_MAX, MARKER_SIZE_MIN } from "./chart-line-markers.js";
 
 export function buildPart4(card: ChartCard, head: HTMLElement, more: HTMLButtonElement) {
     card.sidebarToggle.addEventListener("click", () => card.toggleSidebar());
@@ -101,18 +102,68 @@ export function buildPart4(card: ChartCard, head: HTMLElement, more: HTMLButtonE
       card.render();
     });
     card.errorBarHint = el("span", { class: "chart-field-hint chart-error-hint" });
-    // A Line of numbers or categories: a dot at each point (chart-rel-line.ts).
-    card.lineMarkersInput = el("input", { type: "checkbox", "aria-label": "Dots at the points" }) as HTMLInputElement;
+    // Markers at each point of any line: on or off, then their shape, size and fill (chart-line-markers.ts).
+    card.lineMarkersInput = el("input", { type: "checkbox", "aria-label": "Markers at the points" }) as HTMLInputElement;
     card.lineMarkersInput.addEventListener("change", () => {
       card.config.lineMarkers = card.lineMarkersInput.checked;
+      card.syncErrorBarControls();
       card.render();
     });
-    card.lineMarkersWrap = el("label", { class: "control check clean-check chart-check hidden", title: "A dot at each point of the line" }, [card.lineMarkersInput, "Dots"]);
+    card.lineMarkersWrap = el("label", { class: "control check clean-check chart-check", title: "A marker at each point of the line" }, [card.lineMarkersInput, "Markers"]);
+    card.lineMarkerShape = el("select", { class: "chart-picker chart-picker-small", "aria-label": "Marker shape", title: "The shape of each marker" }) as HTMLSelectElement;
+    for (const shape of MARKER_SHAPES) card.lineMarkerShape.append(el("option", { value: shape.id }, [shape.label]) as HTMLOptionElement);
+    card.lineMarkerShape.addEventListener("change", () => {
+      card.config.markerShape = card.lineMarkerShape.value as MarkerShape;
+      card.render();
+    });
+    card.lineMarkerSize = el("input", {
+      class: "chart-number chart-marker-size",
+      type: "number",
+      min: String(MARKER_SIZE_MIN),
+      max: String(MARKER_SIZE_MAX),
+      step: "0.5",
+      "aria-label": "Marker size",
+      title: `Marker size in pixels (${MARKER_SIZE_MIN}–${MARKER_SIZE_MAX})`,
+    }) as HTMLInputElement;
+    card.lineMarkerSize.addEventListener("input", () => {
+      const size = Number(card.lineMarkerSize.value);
+      if (card.lineMarkerSize.value === "" || !Number.isFinite(size)) return;
+      card.config.markerSize = Math.min(MARKER_SIZE_MAX, Math.max(MARKER_SIZE_MIN, size));
+      card.render();
+    });
+    card.lineMarkerFill = el("input", { type: "checkbox", "aria-label": "Filled markers" }) as HTMLInputElement;
+    card.lineMarkerFill.addEventListener("change", () => {
+      card.config.markerFill = card.lineMarkerFill.checked;
+      card.render();
+    });
+    card.lineMarkerOptions = el("span", { class: "chart-marker-options hidden" }, [
+      card.lineMarkerShape,
+      el("label", { class: "chart-marker-size-label", title: "Marker size in pixels" }, ["Size ", card.lineMarkerSize]),
+      el("label", { class: "control check clean-check chart-check", title: "Filled, or an outline only" }, [card.lineMarkerFill, "Filled"]),
+    ]);
     card.errorBarRow = el("div", { class: "chart-settings chart-error-row" }, [
       el("label", { class: "control check clean-check chart-check" }, [card.errorBarInput, "Error bars"]),
       card.errorBarSelect,
-      card.lineMarkersWrap,
       card.errorBarHint,
+    ]);
+    // How the line looks, so it sits with titles and colours under Format, not with the error bars.
+    card.lineMarkerRow = el("div", { class: "chart-settings chart-error-row chart-marker-row hidden" }, [card.lineMarkersWrap, card.lineMarkerOptions]);
+    // The legend on or off (on screen and in pictures), and lines named at their ends (chart-legend.ts).
+    card.legendInput = el("input", { type: "checkbox", "aria-label": "Show the legend" }) as HTMLInputElement;
+    card.legendInput.checked = true;
+    card.legendInput.addEventListener("change", () => {
+      card.config.legend = card.legendInput.checked;
+      card.render();
+    });
+    card.lineLabelsInput = el("input", { type: "checkbox", "aria-label": "Name each line at its end" }) as HTMLInputElement;
+    card.lineLabelsInput.addEventListener("change", () => {
+      card.config.lineLabels = card.lineLabelsInput.checked;
+      card.render();
+    });
+    card.lineLabelsWrap = el("label", { class: "control check clean-check chart-check hidden", title: "Each line's name right of the chart, level with where it ends" }, [card.lineLabelsInput, "Name lines at their ends"]);
+    card.legendRow = el("div", { class: "chart-settings chart-error-row chart-legend-row" }, [
+      el("label", { class: "control check clean-check chart-check", title: "The key that names each colour, above the chart and in downloaded pictures" }, [card.legendInput, "Legend"]),
+      card.lineLabelsWrap,
     ]);
     card.histogramSettings = el("div", { class: "chart-settings" }, [
       field("Start", card.minInput),
@@ -395,6 +446,12 @@ export function buildPart5(card: ChartCard, field: (label: string, input: HTMLEl
     card.dotShapeSelect = el("select", { class: "chart-picker chart-picker-small", "aria-label": "Dot shape", title: "The shape of each dot" }) as HTMLSelectElement;
     for (const shape of MARKER_SHAPES) card.dotShapeSelect.append(el("option", { value: shape.id }, [shape.label]) as HTMLOptionElement);
     card.dotShapeWrap = dotField("Shape", [card.dotShapeSelect], "The shape of each dot");
+    card.dotFillInput = el("input", { type: "checkbox", "aria-label": "Filled dots" }) as HTMLInputElement;
+    card.dotFillInput.addEventListener("change", () => {
+      card.config.markerFill = card.dotFillInput.checked;
+      card.render();
+    });
+    card.dotFillWrap = el("label", { class: "chart-check", title: "Filled dots, or an outline only (easier to read where dots crowd)" }, [card.dotFillInput, " Filled"]);
     card.fitLineInput = el("input", { type: "checkbox", "aria-label": "Line of best fit" }) as HTMLInputElement;
     card.fitR2Input = el("input", { type: "checkbox", "aria-label": "Show R squared" }) as HTMLInputElement;
     card.fitEquationInput = el("input", { type: "checkbox", "aria-label": "Show the line's equation" }) as HTMLInputElement;
@@ -428,6 +485,7 @@ export function buildPart5(card: ChartCard, field: (label: string, input: HTMLEl
     card.dotSettings = el("div", { class: "chart-bubble-settings chart-dot-settings hidden" }, [
       el("span", { class: "chart-animate-title" }, ["Dots"]),
       card.dotShapeWrap,
+      card.dotFillWrap,
       dotRadiusField,
       card.dotValuesWrap,
       card.dotScaleWrap,

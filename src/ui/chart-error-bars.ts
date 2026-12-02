@@ -11,6 +11,7 @@ import type { ErrorBarsProgressMessage } from "../worker/protocol.js";
 import type { AggregateMessage } from "../worker/protocol.js";
 import { el } from "./dom.js";
 import { refreshRelLine, relLineMarkers, relLineOn } from "./chart-rel-line.js";
+import { lineMarkerStyle } from "./chart-line-markers.js";
 import type { ChartCard } from "./chart-card.js";
 import type { Frame } from "./chart-card-types.js";
 import { ERROR_BAR_KINDS, ERROR_BARS_ASK_CERTAINTY, TIME_SERIES_WARNING } from "./chart-card-types.js";
@@ -68,6 +69,7 @@ export function errorBarBlock(card: ChartCard): string | null {
 }
 
 export function syncErrorBarControls(card: ChartCard): void {
+  syncLineMarkerControls(card);
   const relevant = ERROR_BAR_KINDS.has(card.config.kind);
   card.errorBarRow.classList.toggle("hidden", !relevant);
   if (!relevant) return;
@@ -78,8 +80,6 @@ export function syncErrorBarControls(card: ChartCard): void {
   const rel = relLineOn(card);
   card.errorBarInput.checked = (card.config.errorBars ?? rel) === true && block === null;
   card.errorBarInput.parentElement!.lastChild!.textContent = rel ? "Band" : "Error bars";
-  card.lineMarkersWrap.classList.toggle("hidden", !rel);
-  if (rel) card.lineMarkersInput.checked = relLineMarkers(card);
   card.errorBarInput.parentElement!.title = block ?? "Show how uncertain or how varied each value is";
   const on = card.errorBarInput.checked;
   card.errorBarSelect.classList.toggle("hidden", !on);
@@ -93,6 +93,20 @@ export function syncErrorBarControls(card: ChartCard): void {
   card.errorBarSelect.value = kind;
   card.errorBarHint.textContent = block ?? (on ? (INTERVAL_KINDS.find((item) => item.id === kind)?.asks ?? "") : "");
   card.errorBarHint.classList.toggle("hidden", card.errorBarHint.textContent === "");
+}
+
+/** Every line can have markers; a Line of numbers or categories has them by itself when its points are few. */
+function syncLineMarkerControls(card: ChartCard): void {
+  const line = card.config.kind === "line";
+  card.lineMarkerRow.classList.toggle("hidden", !line);
+  if (!line) return;
+  card.lineMarkersInput.checked = relLineOn(card) ? relLineMarkers(card) : card.config.lineMarkers === true;
+  const markers = lineMarkerStyle({ ...card.config, lineMarkers: card.lineMarkersInput.checked });
+  card.lineMarkerOptions.classList.toggle("hidden", markers === null);
+  if (markers === null) return;
+  card.lineMarkerShape.value = markers.shape;
+  if (document.activeElement !== card.lineMarkerSize) card.lineMarkerSize.value = String(markers.size);
+  card.lineMarkerFill.checked = markers.fill;
 }
 
 /** Fetches the bars; only one job runs at a time, and a new one stops the last. */

@@ -116,6 +116,35 @@ test("a web page export shows each bar's details on hover, with the lines the an
   await view.close();
 });
 
+test("a line of rows over dates split by group puts the hover ring on the line it names", async ({ page }) => {
+  await chart(page, ["date", "region"], "Line");
+  await page.waitForTimeout(300);
+  const canvas = page.locator(".chart-card:not(.hidden) canvas").first();
+  const box = (await canvas.boundingBox())!;
+  const dot = page.locator(".chart-card:not(.hidden) .chart-hover-dot");
+  let checked = 0;
+  for (const share of [0.3, 0.5, 0.7]) {
+    await page.mouse.move(box.x + box.width * share, box.y + box.height * 0.6);
+    await expect(dot).toBeVisible();
+    const ring = (await dot.boundingBox())!;
+    // The canvas under the ring's centre has the line's own colour within a few pixels.
+    const near = await canvas.evaluate((node, at) => {
+      const c = node as HTMLCanvasElement;
+      const r = c.getBoundingClientRect();
+      const sx = c.width / r.width, sy = c.height / r.height;
+      const data = c.getContext("2d")!.getImageData(Math.round((at.x - r.left) * sx) - 4, Math.round((at.y - r.top) * sy) - 4, 9, 9).data;
+      const want = at.color.match(/\d+/g)!.map(Number);
+      for (let i = 0; i < data.length; i += 4) {
+        if (Math.abs(data[i]! - want[0]!) + Math.abs(data[i + 1]! - want[1]!) + Math.abs(data[i + 2]! - want[2]!) < 60) return true;
+      }
+      return false;
+    }, { x: ring.x + ring.width / 2, y: ring.y + ring.height / 2, color: await dot.evaluate((node) => getComputedStyle(node).borderTopColor) });
+    expect(near, `ring at ${share} of the width sits on its line`).toBe(true);
+    checked++;
+  }
+  expect(checked).toBe(3);
+});
+
 test("a line split by group hovers every line's value on screen and in the web page", async ({ page, browser }) => {
   await chart(page, ["date", "sales", "region"], "Line");
   await page.waitForTimeout(300);

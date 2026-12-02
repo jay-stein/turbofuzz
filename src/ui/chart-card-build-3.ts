@@ -86,6 +86,8 @@ export function buildPart7(card: ChartCard, field: (label: string, input: HTMLEl
       card.histogramSettings,
       card.barSettings,
       card.correlationSettings,
+      card.lineMarkerRow,
+      card.legendRow,
       lookRow,
     ]);
     card.settingsBody = settingsBody;

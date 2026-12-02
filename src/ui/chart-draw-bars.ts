@@ -84,6 +84,8 @@ export function refreshSeries(card: ChartCard): void {
       colorColumn: card.config.colorColumn,
       // A map colours any text column by its most common values, and can draw one as shapes.
       ...(map ? { colorTop: MAP_COLOR_TOP, shapeColumn: card.config.shapeColumn ?? -1 } : {}),
+      // A scatter too: its top values and Other, each with its own colour and a line in the legend.
+      ...(card.config.kind === "scatter" ? { colorTop: MAP_COLOR_TOP } : {}),
       sizeColumn: card.config.sizeColumn,
       ...(card.config.kind === "scatter" && (card.config.facetColumn ?? -1) >= 0 ? { facetColumn: card.config.facetColumn } : {}),
       mode,

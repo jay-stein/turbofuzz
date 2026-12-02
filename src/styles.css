@@ -5258,6 +5258,30 @@ mark {
   max-width: 100%;
 }
 
+/* A line's markers: shape, size and fill in one row under the Markers switch. */
+.chart-marker-options {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.chart-error-row .chart-marker-options select {
+  flex: 0 1 auto;
+  width: auto;
+}
+.chart-marker-options.hidden { display: none; }
+.chart-marker-size-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.chart-marker-size {
+  width: 4.5em;
+}
+
 .chart-settings .chart-error-hint {
   flex: 1 1 100%;
   min-width: 0;
@@ -8676,6 +8700,13 @@ details.outliers-landscape-explain > summary { cursor: pointer; color: var(--acc
 
 /* A split chart's legend: the swatch picks the series colour, the name shows or hides it. */
 .chart-legend-entry { display: inline-flex; align-items: center; gap: 2px; }
+/* The column the colours stand for, then the names; a hint, or Show all once any is hidden. */
+.chart-legend-title { font-weight: 600; color: var(--text); margin-right: 2px; }
+.chart-legend-item { color: var(--text); }
+.chart-legend-item:focus-visible { border-color: var(--accent); outline: none; }
+.chart-legend-hint { font-size: var(--fs-xs); color: var(--text-dim); opacity: 0.8; }
+.chart-legend-show-all { padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.chart-legend-show-all:hover { border-color: var(--accent); }
 .chart-legend-colour { padding: 0; border: 1px solid transparent; cursor: pointer; }
 .chart-legend-colour:hover, .chart-legend-colour:focus-visible { border-color: var(--text); }
 
@@ -8999,10 +9030,39 @@ select.chart-number {
 /* The workspace: fields on the left, the chart in the middle, settings on the right. */
 .charts-body {
   display: grid;
-  grid-template-columns: 188px minmax(0, 1fr);
+  grid-template-columns: var(--chart-rail-w, 188px) minmax(0, 1fr);
   gap: 10px;
   align-items: start;
 }
+
+/* The field list's right edge: drag it wider to read long names whole. */
+.chart-rail-resize {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  right: -7px;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.chart-rail-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+  transition: background var(--dur, 120ms);
+}
+.chart-rail-resize:hover::after,
+.chart-rail-resize.active::after,
+.chart-rail-resize:focus-visible::after {
+  background: var(--accent);
+}
+.chart-rail-resize:focus-visible { outline: none; }
 
 .charts-body.drafting,
 .charts-body:has(> .chart-rail.hidden) {

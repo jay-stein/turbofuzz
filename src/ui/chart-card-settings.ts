@@ -72,7 +72,7 @@ export function groupSettings(card: ChartCard): void {
     card.sidebar.querySelector(".chart-side-ref"),
   ]);
   const axes = group("axes", "Axes", "range, ticks, date labels", [buildAxesSettings(card)]);
-  const format = group("format", "Format", "titles and colours", [settings]);
+  const format = group("format", "Format", "titles, colours and markers", [settings]);
   card.sidebar.append(calc, refine, axes, format);
 }
 

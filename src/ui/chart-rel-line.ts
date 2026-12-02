@@ -16,6 +16,8 @@ import { formatChartNumber, formatCompact, isGroupable, isNumericType, plainMeas
 import { axisTicks } from "./chart-axes.js";
 import { markColor } from "./chart-mark-colors.js";
 import { refAxisRange, setRefAxis } from "./chart-ref-lines.js";
+import { drawLineMarkers, lineMarkerStyle } from "./chart-line-markers.js";
+import { drawLineEndLabels, type LineEnd, lineLabelsOn } from "./chart-line-labels.js";
 
 /** Lines drawn at most; more Group by values are counted in the note. */
 const MAX_HUES = 8;
@@ -204,7 +206,7 @@ export function drawRelLine(card: ChartCard, ctx: CanvasRenderingContext2D, fram
   ctx.textAlign = "left";
 
   // Bands under the lines, then the lines, then the dots.
-  const markers = relLineMarkers(card);
+  const markers = lineMarkerStyle({ ...card.config, lineMarkers: relLineMarkers(card) });
   const colors = shown.map(({ series, base: color }) => markColor(card, color, null, series.label === "" ? null : series.label));
   shown.forEach(({ series }, s) => {
     const color = colors[s]!;
@@ -241,17 +243,28 @@ export function drawRelLine(card: ChartCard, ctx: CanvasRenderingContext2D, fram
       open = true;
     }
     ctx.stroke();
-    if (markers) {
-      ctx.fillStyle = color;
+    if (markers !== null) {
+      const at: [number, number][] = [];
       for (let i = 0; i < n; i++) {
         const value = series.center[i]!;
-        if (!Number.isFinite(value)) continue;
-        ctx.beginPath();
-        ctx.arc(x(i), yAt(value), 3 * ui, 0, Math.PI * 2);
-        ctx.fill();
+        if (Number.isFinite(value)) at.push([x(i), yAt(value)]);
       }
+      drawLineMarkers(ctx, at, color, markers, ui);
     }
   });
+  if (lineLabelsOn(card)) {
+    const ends: LineEnd[] = [];
+    shown.forEach(({ series }, s) => {
+      if (series.label === "") return;
+      for (let i = n - 1; i >= 0; i--) {
+        const value = series.center[i]!;
+        if (!Number.isFinite(value)) continue;
+        ends.push({ label: series.label, color: colors[s]!, y: yAt(value) });
+        return;
+      }
+    });
+    drawLineEndLabels(card, ctx, frame, ends);
+  }
 
   // Hover: one strip per x, naming every line's value there.
   const rowOrder = card.config.column === ROW_ORDER;

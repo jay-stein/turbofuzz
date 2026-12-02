@@ -155,9 +155,9 @@ export function applyShapeChoice(card: ChartCard, value: string): void {
   card.render();
 }
 
-/** The map colours its values (a text column) rather than shading a number. */
+/** A map or a scatter colours its values (a text column: top values and Other) rather than shading a number. */
 export function categoricalColour(card: ChartCard, result: SeriesPoints): boolean {
-  return card.config.kind === "map" && result.colorCodes !== null && card.seriesLabels !== null;
+  return (card.config.kind === "map" || card.config.kind === "scatter") && result.colorCodes !== null && card.seriesLabels !== null;
 }
 
 /** "Other" is the folded rest only when the column had more values than get colours. */
