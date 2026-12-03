@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { axisTicks, cropToXRange, dateBoundaries, dateTicks, formatDateTick, periodGrain, stepTicks, userDateTicks, userXRange, valueTop, valueY, type ChartAxes } from "../src/ui/chart-axes.js";
+import { axisLo, axisTicks, cropToXRange, dateBoundaries, dateTicks, formatDateTick, niceCeil, periodGrain, stepTicks, userDateTicks, userXRange, valueBase, valueTop, valueY, type ChartAxes } from "../src/ui/chart-axes.js";
 import type { ChartCard } from "../src/ui/chart-card.js";
+import type { ChartCardConfig } from "../src/ui/chart-card-types.js";
+import { calcIsShare, percentText } from "../src/ui/chart-calc.js";
 
 /** Just what the axis helpers read from a card. */
 function card(axes: ChartAxes | undefined): ChartCard {
@@ -28,6 +30,32 @@ test("a Y range the person set maps its min to the plot's bottom and its max to 
   assert.equal(valueY(frame, 200, 200, 400), 110);
   assert.equal(valueY(frame, 400, 200, 400), 10);
   assert.equal(valueY(frame, 300, 200, 400), 60);
+});
+
+test("a value axis reaches a round number below its lowest negative value; zero stays the bottom otherwise", () => {
+  assert.equal(axisLo(card({}), [5, 10]), 0);
+  assert.equal(axisLo(card({}), [0.6, -0.42, Number.NaN]), -0.5);
+  assert.equal(axisLo(card({}), [-1300, 200]), -2000);
+  assert.equal(axisLo(card({}), [-0.2]), -0.2);
+  assert.equal(axisLo(card({}), [-23]), -25);
+  assert.equal(axisLo(card({ yMin: -0.1 }), [-0.42]), -0.1, "a Y min the person set wins");
+  assert.equal(axisLo(card({})), 0);
+  assert.equal(niceCeil(0.42), 0.5);
+  assert.equal(niceCeil(7), 10);
+  // Bars and the area under a line start at zero, or at the axis's end when zero is off it.
+  assert.equal(valueBase(-0.5, 0.6), 0);
+  assert.equal(valueBase(200, 400), 200);
+  assert.equal(valueBase(-50, -10), -10);
+});
+
+test("shares read as percentages: short on the axis, one decimal in a tooltip", () => {
+  assert.equal(percentText(0.25, true), "25%");
+  assert.equal(percentText(-0.4, true), "-40%");
+  assert.equal(percentText(0.015, true), "1.5%");
+  assert.equal(percentText(1.234, true), "123%");
+  assert.equal(percentText(0.12345, false), "12.3%");
+  assert.equal(calcIsShare({ valueCalc: "pctChange" } as ChartCardConfig), true);
+  assert.equal(calcIsShare({ valueCalc: "diff" } as ChartCardConfig), false);
 });
 
 test("date ticks every N months, quarters or years, labelled as chosen", () => {

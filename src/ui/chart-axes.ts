@@ -3,8 +3,9 @@
  * labels them. Anything left unset stays automatic.
  *
  * The drawing code asks this module, so every chart type reads the same settings:
- * - Y: `axisLo` / `valueTop` / `valueY` for value axes that start at zero (bars, lines over
- *   time, histograms), and `refAxisRange` in chart-ref-lines.ts for axes that need not.
+ * - Y: `axisLo` / `valueTop` / `valueY` for value axes that start at zero, or below it when a
+ *   value is negative (bars, lines over time, histograms), and `refAxisRange` in
+ *   chart-ref-lines.ts for axes that need not.
  * - X: `cropToXRange` narrows a chart of periods to the dates asked for; numeric X axes
  *   (scatter, a line over numbers) go through `refAxisRange` too.
  * - Ticks: `axisTicks` (numbers, every N) and `dateTicks` (every N days … years, and a label format).
@@ -68,11 +69,30 @@ export function userXRange(card: ChartCard): { min: number | null; max: number |
   return { min, max };
 }
 
-/** The bottom of a value axis that otherwise starts at zero: the person's Y min, or 0. */
-export function axisLo(card: ChartCard): number {
+/**
+ * The bottom of a value axis that otherwise starts at zero: the person's Y min; else 0, or a
+ * round number below the lowest of `values` when any is negative (a difference, a % change, a
+ * mean temperature), so nothing is drawn under the plot.
+ */
+export function axisLo(card: ChartCard, values?: Iterable<number>): number {
   card.axisYUsed = true;
   const lo = finite(axesOf(card).yMin);
-  return lo ?? 0;
+  if (lo !== null) return lo;
+  let lowest = 0;
+  if (values !== undefined) for (const value of values) if (Number.isFinite(value) && value < lowest) lowest = value;
+  return lowest < 0 ? -niceCeil(-lowest) : 0;
+}
+
+/** The smallest of 1, 2, 2.5, 5 or 10 × a power of ten at or above `value` (> 0). */
+export function niceCeil(value: number): number {
+  const magnitude = 10 ** Math.floor(Math.log10(value));
+  for (const step of [1, 2, 2.5, 5, 10]) if (step * magnitude >= value * (1 - 1e-9)) return step * magnitude;
+  return 10 * magnitude;
+}
+
+/** Where bars start and the area under a line closes: zero, kept inside the axis. */
+export function valueBase(lo: number, top: number): number {
+  return Math.min(Math.max(0, lo), top);
 }
 
 /** The top of a value axis: the person's Y max when set above the bottom, else the chart's own. */

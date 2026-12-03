@@ -117,6 +117,46 @@ test("a rolling window takes any size and statistic, and % change any look-back,
   await expect.poll(() => ink(page)).toBeGreaterThan(200);
 });
 
+test("a % change goes below zero on a % axis, inside the plot, and its first periods are explained, not called missing", async ({ page }) => {
+  // Every label drawn on a canvas, with its height, so the axis and the note can be read.
+  await page.addInitScript(() => {
+    const drawn: { text: string; y: number }[] = [];
+    (window as unknown as { drawn: typeof drawn }).drawn = drawn;
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text: string, x: number, y: number, ...rest: [number?]) {
+      drawn.push({ text: String(text), y });
+      return fillText.call(this, text, x, y, ...rest);
+    };
+  });
+  await load(page);
+  await page.getByRole("tab", { name: "Chart", exact: true }).click();
+  await field(page, "week").click();
+  await field(page, "amount").click();
+  await page.locator(".chart-add-recs .chart-add-tile").first().click();
+  await select(page, "Bucket").selectOption({ label: "Week" });
+  const drawn = (): Promise<string[]> =>
+    page.evaluate(() => {
+      const all = (window as unknown as { drawn: { text: string }[] }).drawn;
+      const texts = all.map((entry) => entry.text);
+      all.length = 0;
+      return texts;
+    });
+  await select(page, "Chart calculation").selectOption({ label: "% change" });
+  const lagInput = card(page).getByRole("spinbutton", { name: "Compare with this many periods back" });
+  await drawn();
+  await lagInput.fill("2");
+  await lagInput.press("Enter");
+  await expect(card(page)).toContainText("% change from 2 weeks before");
+  await page.waitForTimeout(300);
+  const texts = await drawn();
+  // The axis reads in percent and reaches below zero; no tick is a bare fraction.
+  expect(texts.some((text) => /^-\d+(\.\d+)?%$/.test(text))).toBe(true);
+  expect(texts).toContain("0%");
+  expect(texts.some((text) => /^0\.\d+$/.test(text))).toBe(false);
+  expect(texts.some((text) => text.includes("first 2 weeks: nothing earlier to compare with"))).toBe(true);
+  expect(texts.some((text) => /no data/.test(text))).toBe(false);
+});
+
 test("changing the chart type never leaves a chart split by the field it is laid out by", async ({ page }) => {
   await load(page);
   await page.getByRole("tab", { name: "Chart", exact: true }).click();

@@ -45,9 +45,9 @@ import type { ErrorBarsMessage, ErrorBarsProgressMessage } from "../worker/proto
 import { type LintNote } from "./chart-recommender.js";
 import { resolveColorDomain } from "./color-scale.js";
 import type { AggregateMessage, ColumnMeta, PivotMessage, GroupedBinsMessage, RelLineMessage, TextProfileMessage } from "../worker/protocol.js";
-import { type AxisFormat, type CategoryBar, CHART_KIND_LABELS, type ChartCardKind, DEFAULT_MAP_MODE, formatChartNumber, describeStep, isGroupable, isIdLikeColumn, isNumericType, isPairKind, looksLikeIdName, VALUE_AGGREGATE_KINDS } from "./chart-utils.js";
+import { type AxisFormat, type CategoryBar, CHART_KIND_LABELS, type ChartCardKind, DEFAULT_MAP_MODE, formatChartNumber, formatCompact, describeStep, isGroupable, isIdLikeColumn, isNumericType, isPairKind, looksLikeIdName, VALUE_AGGREGATE_KINDS } from "./chart-utils.js";
 import { el } from "./dom.js";
-import { calcLabel, calcLag, calcWindow } from "./chart-calc.js";
+import { calcIsShare, calcLabel, calcLag, calcWindow, percentText } from "./chart-calc.js";
 import { openConfirm } from "./dialog.js";
 import { MapRegions, type MapRegionsOptions } from "./map-regions.js";
 import { type MapHtmlPayload } from "./map-html-export.js";
@@ -883,6 +883,16 @@ export class ChartCard {
     const grain = this.resolvedGrain();
     if (this.everyFor(grain) >= 2) return one ? "period" : "periods";
     return one ? grain : `${grain}s`;
+  }
+
+  /** A value on the value axis, short: "1.2k", or "25%" when the Calc makes shares. */
+  axisText(value: number): string {
+    return calcIsShare(this.config) ? percentText(value, true) : formatCompact(value);
+  }
+
+  /** A value in a tooltip: "1,234.5", or "25.0%" when the Calc makes shares. */
+  valueText(value: number): string {
+    return calcIsShare(this.config) ? percentText(value, false) : formatChartNumber(value);
   }
 
   /** The Calc in words: "Rolling sum of 4 weeks", "% change from the previous month". */

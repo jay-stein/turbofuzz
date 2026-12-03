@@ -45,6 +45,19 @@ export function calcLag(config: ChartCardConfig): number {
   return config.valueCalcLag ?? 1;
 }
 
+/** Calcs whose values are shares (0.25 = 25%), so the chart reads them as percentages. */
+export function calcIsShare(config: ChartCardConfig): boolean {
+  const calc = config.valueCalc;
+  return calc === "pctChange" || calc === "pctTotal" || calc === "pctRows" || calc === "yoy";
+}
+
+/** A share as a percentage: compact ("25%", "1.5%", "-120%") for axes and labels, else one decimal. */
+export function percentText(share: number, compact: boolean): string {
+  const pct = share * 100;
+  if (!compact) return `${pct.toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  return `${Math.abs(pct) >= 100 ? Math.round(pct).toLocaleString("en") : Number(pct.toPrecision(3)).toLocaleString("en")}%`;
+}
+
 /** The engine step for the card's Calc, or undefined for none. */
 export function calcPost(config: ChartCardConfig): PostOp | undefined {
   switch (config.valueCalc) {

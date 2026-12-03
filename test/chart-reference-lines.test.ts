@@ -249,7 +249,10 @@ test("a % of total chart reads 15% as 0.15", async () => {
     { requestAggregate: async () => aggregate(["a", "b"], [0.6, 0.4]) },
   );
   assert.equal(strokes.length, 1);
-  assert.equal(strokes[0]!.points[0]![1], expectedY(card, 0.15, 1), "0.6 rounds the axis up to 1 (Math.max(1, max))");
+  // Shares are not pushed up to a 100% axis: it fits the largest bar.
+  const top = card.refAxis!.y.max;
+  assert.ok(top >= 0.6 && top < 1, `the axis top ${top} fits 60%`);
+  assert.equal(strokes[0]!.points[0]![1], expectedY(card, 0.15, top));
   card.dispose();
 });
 

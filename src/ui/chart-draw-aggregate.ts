@@ -15,7 +15,8 @@ import { OTHER_GREY } from "./map-categories.js";
 import type { ChartCard } from "./chart-card.js";
 import type { Frame } from "./chart-card-types.js";
 import { refAxisTop, setRefAxis, setRefX } from "./chart-ref-lines.js";
-import { axesSet, axisLo, axisTicks, clipToPlot, dateTicks, drawTickMark, stepTicks, userDateTicks, userXRange, userXStep, valueTop, valueY } from "./chart-axes.js";
+import { axesSet, axisLo, axisTicks, clipToPlot, dateTicks, drawTickMark, stepTicks, userDateTicks, userXRange, userXStep, valueBase, valueTop, valueY } from "./chart-axes.js";
+import { calcIsShare } from "./chart-calc.js";
 import { barFill, markColor, markKey, markLabelled } from "./chart-mark-colors.js";
 import { RANKED_BARS_ABOVE, SPLIT_AXIS_LIMIT, GROUP_LINE_LIMIT, KDE_SIGMA_BINS } from "./chart-card-types.js";
 import { disposePanels, drawPanelGrid, panelsOn } from "./chart-panels.js";
@@ -304,6 +305,20 @@ function greyish(color: string): boolean {
   return Math.max(r, g, b) - Math.min(r, g, b) < 24;
 }
 
+/** With values below zero, zero is a solid line across the plot, so above and below read at a glance. */
+function drawZeroLine(ctx: CanvasRenderingContext2D, frame: Frame, lo: number, zeroY: number): void {
+  if (!(lo < 0) || zeroY <= frame.top) return;
+  ctx.save();
+  ctx.strokeStyle = frame.dim;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(frame.left, Math.round(zeroY) + 0.5);
+  ctx.lineTo(frame.left + frame.plotW, Math.round(zeroY) + 0.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
 /**
  * Split-by series: a line/bar card whose aggregate carries a second (group)
  * dimension draws one colored series per group value. The top 8 groups by
@@ -474,16 +489,20 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
       }
     }
   }
-  const lo = axisLo(card);
-  const top = valueTop(card, refAxisTop(card, Math.max(1, max)), lo);
-  setRefAxis(card, frame, lo, top, shown.flatMap((series) => Array.from(series.values)));
-  /** A value's share of the axis, from its bottom (0 unless the person set Y min). */
+  const allValues = shown.flatMap((series) => Array.from(series.values));
+  // Stacks leave negative values out, so only lines and side-by-side bars reach below zero.
+  const lo = axisLo(card, stacked ? undefined : allValues);
+  const floor = calcIsShare(card.config) ? 1e-9 : 1;
+  const top = valueTop(card, refAxisTop(card, Math.max(floor, max)), lo);
+  setRefAxis(card, frame, lo, top, allValues);
+  /** A value's share of the axis, from its bottom (0, or below it for negative values, unless the person set Y min). */
   const share = (value: number): number => (value - lo) / (top - lo);
+  const zeroY = valueY(frame, valueBase(lo, top), lo, top);
 
   // Shared y grid and baseline (same shape as the single-series bars).
   const yTicks = axisTicks(card, "y", lo, top, 4).filter(
     (value, index, list) =>
-      index === 0 || formatChartNumber(value) !== formatChartNumber(list[index - 1]),
+      index === 0 || card.axisText(value) !== card.axisText(list[index - 1]),
   );
   ctx.strokeStyle = frame.border;
   ctx.lineWidth = 1;
@@ -498,13 +517,14 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(formatCompact(value), frame.left - 6 * ui, y + 3 * ui);
+    ctx.fillText(card.axisText(value), frame.left - 6 * ui, y + 3 * ui);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
   ctx.moveTo(frame.left, frame.top + frame.plotH + 0.5);
   ctx.lineTo(frame.left + frame.plotW, frame.top + frame.plotH + 0.5);
   ctx.stroke();
+  drawZeroLine(ctx, frame, lo, zeroY);
 
   const slot = frame.plotW / Math.max(1, buckets.length);
   // Periods draw as lines, except on a Bar chart, where each period is its bar.
@@ -611,7 +631,7 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
         points.push({
           y: valueY(frame, value, lo, top),
           color: series.color,
-          lines: [series.label, `${periodName}: ${buckets[b] ?? ""}${series.partial[b] === 1 ? " (part period)" : ""}`, `${lineMeasure}: ${formatChartNumber(value)}`],
+          lines: [series.label, `${periodName}: ${buckets[b] ?? ""}${series.partial[b] === 1 ? " (part period)" : ""}`, `${lineMeasure}: ${card.valueText(value)}`],
           actions: [],
         });
       }
@@ -643,13 +663,16 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
       ctx.globalAlpha = 0.85;
       for (let b = 0; b < buckets.length; b++) {
         const value = series.values[b] ?? Number.NaN;
-        if (!Number.isFinite(value) || value <= 0) continue;
-        const height = share(value) * frame.plotH;
+        if (!Number.isFinite(value) || value === 0) continue;
+        // Each bar runs from zero: up for a positive value, down for a negative one.
+        const end = valueY(frame, Math.min(top, Math.max(lo, value)), lo, top);
+        const height = Math.abs(zeroY - end);
         if (height <= 0) continue;
         ctx.fillStyle = markColor(card, series.base ?? series.color, buckets[b] ?? "", series.label);
         const x = frame.left + b * slot + slot * 0.1 + s * barW;
-        const y = frame.top + frame.plotH - height;
-        card.fillTopRounded(ctx, x, y, Math.max(1, barW - 1), height, 2 * ui);
+        const y = Math.min(end, zeroY);
+        if (end > zeroY) ctx.fillRect(x, y, Math.max(1, barW - 1), height);
+        else card.fillTopRounded(ctx, x, y, Math.max(1, barW - 1), height, 2 * ui);
         splitMarks.push({ x, y, w: Math.max(1, barW - 1), h: height, bucket: buckets[b] ?? "", series: series.label, value });
       }
       ctx.globalAlpha = 1;
@@ -692,18 +715,21 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
         y: frame.top,
         w: Math.max(1, slot),
         h: frame.plotH,
-        lines: [`${buckets[b] ?? ""} · ${measureName}`, ...here.map((series) => `${series.label}: ${formatChartNumber(series.values[b]!)}`)],
+        lines: [`${buckets[b] ?? ""} · ${measureName}`, ...here.map((series) => `${series.label}: ${card.valueText(series.values[b]!)}`)],
         actions: [],
       });
     }
   }
   for (const mark of splitMarks) {
-    if (!thin) card.hitRegions.push({ x: mark.x, y: mark.y, w: mark.w, h: mark.h, lines: [`${mark.bucket} · ${mark.series}`, `${measureName}: ${formatChartNumber(mark.value)}`], actions: [], mark: markKey(mark.bucket, mark.series) });
+    if (!thin) card.hitRegions.push({ x: mark.x, y: mark.y, w: mark.w, h: mark.h, lines: [`${mark.bucket} · ${mark.series}`, `${measureName}: ${card.valueText(mark.value)}`], actions: [], mark: markKey(mark.bucket, mark.series) });
     if (markLabelled(card, mark.bucket, mark.series)) {
       card.font(ctx, ui, 10);
       ctx.textAlign = "center";
       ctx.fillStyle = frame.text;
-      ctx.fillText(formatCompact(mark.value), mark.x + mark.w / 2, Math.max(frame.top + 10 * ui, mark.y - 4 * ui));
+      const labelY = mark.value < 0
+        ? Math.min(frame.top + frame.plotH - 2 * ui, mark.y + mark.h + 12 * ui)
+        : Math.max(frame.top + 10 * ui, mark.y - 4 * ui);
+      ctx.fillText(card.axisText(mark.value), mark.x + mark.w / 2, labelY);
       ctx.textAlign = "left";
     }
   }
@@ -858,13 +884,17 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
   for (let i = 0; i < n; i++) max = Math.max(max, card.errorBarAt(result, i)?.high ?? 0);
   // Room above the tallest bar for its value label, clear of any whisker.
   const labelled = result.dimensionIsTime[0] !== true && n <= RANKED_BARS_ABOVE && card.options.docked === true;
-  const lo = axisLo(card);
-  const top = valueTop(card, refAxisTop(card, Math.max(1, labelled ? max * 1.1 : max)), lo);
+  const lo = axisLo(card, values);
+  // A share (a % change) can stay below 1 throughout: its top is not pushed up to 1.
+  const floor = calcIsShare(card.config) ? 1e-9 : 1;
+  const top = valueTop(card, refAxisTop(card, Math.max(floor, labelled ? max * 1.1 : max)), lo);
   setRefAxis(card, frame, lo, top, values);
-  /** A value's share of the axis, from its bottom (0 unless the person set Y min). */
+  /** A value's share of the axis, from its bottom (0, or below it for negative values, unless the person set Y min). */
   const share = (value: number): number => (value - lo) / (top - lo);
+  /** Where bars start and the area under the line closes: zero, kept inside the axis. */
+  const zeroY = valueY(frame, valueBase(lo, top), lo, top);
 
-  const yTicks = axisTicks(card, "y", lo, top, 4).filter((value, index, all) => index === 0 || formatChartNumber(value) !== formatChartNumber(all[index - 1]));
+  const yTicks = axisTicks(card, "y", lo, top, 4).filter((value, index, all) => index === 0 || card.axisText(value) !== card.axisText(all[index - 1]));
   ctx.strokeStyle = frame.border;
   ctx.lineWidth = 1;
   ctx.fillStyle = frame.dim;
@@ -878,13 +908,14 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(formatCompact(value), frame.left - 6 * ui, y + 3 * ui);
+    ctx.fillText(card.axisText(value), frame.left - 6 * ui, y + 3 * ui);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
   ctx.moveTo(frame.left, frame.top + frame.plotH + 0.5);
   ctx.lineTo(frame.left + frame.plotW, frame.top + frame.plotH + 0.5);
   ctx.stroke();
+  drawZeroLine(ctx, frame, lo, zeroY);
 
   const slot = frame.plotW / Math.max(1, n);
   // Periods draw as a line, except on a Bar chart, where each period is its bar.
@@ -892,6 +923,8 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
   ctx.strokeStyle = card.primaryColor();
   ctx.fillStyle = card.primaryColor();
   let gapPeriods = 0;
+  /** Leading periods the Calc leaves blank (see the line drawing below). */
+  let calcLead = 0;
   // A range the person set can cut marks off: they stop at the plot's edge.
   const clipped = axesSet(card.config.axes);
   if (clipped) {
@@ -918,8 +951,9 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
         ctx.arc(segment[0]!.x, segment[0]!.y, 2.5 * ui, 0, Math.PI * 2);
         ctx.fill();
       } else if (card.errorBarResult === null) {
-        ctx.lineTo(segment[segment.length - 1]!.x, base);
-        ctx.lineTo(segment[0]!.x, base);
+        // The area runs to zero, so a dip below it is shaded below the zero line.
+        ctx.lineTo(segment[segment.length - 1]!.x, zeroY);
+        ctx.lineTo(segment[0]!.x, zeroY);
         ctx.closePath();
         ctx.globalAlpha = 0.18;
         ctx.fill();
@@ -974,8 +1008,13 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
       ctx.restore();
     };
     let afterPartial: { x: number; y: number } | null = null;
+    // The first periods have data (the axis starts at the first date), so blanks there come from
+    // the Calc: a rolling sum before its window fills, a change with nothing earlier to compare
+    // with. They are said as such, not shaded as missing data.
+    if (card.config.valueCalc !== undefined) while (calcLead < n && !Number.isFinite(values[calcLead])) calcLead++;
     for (let i = 0; i < n; i++) {
       const value = values[i];
+      if (i < calcLead) continue;
       if (!Number.isFinite(value)) {
         gapPeriods++;
         // Shade the empty period so the gap is visible, not just absent.
@@ -1016,25 +1055,35 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
     const roomy = n <= RANKED_BARS_ABOVE && card.options.docked === true;
     const barW = roomy ? Math.max(1, slot * 0.8) : Math.max(1, slot - 1);
     const inset = roomy ? (slot - barW) / 2 : 0;
+    const atY = (value: number): number => valueY(frame, Math.min(top, Math.max(lo, value)), lo, top);
     for (let i = 0; i < n; i++) {
-      const height = share(values[i] || 0) * frame.plotH;
+      const value = values[i] ?? Number.NaN;
+      if (!Number.isFinite(value)) continue;
+      // Each bar runs from zero: up for a positive value, down for a negative one.
+      const y = atY(value);
+      const height = Math.abs(zeroY - y);
       if (height <= 0) continue;
+      const below = y > zeroY;
+      const x = frame.left + i * slot + inset;
       ctx.globalAlpha = 0.85;
-      ctx.fillStyle = markColor(card, barFill(card, i, values[i] ?? 0, top), result.labels[i] ?? "");
-      card.fillTopRounded(ctx, frame.left + i * slot + inset, frame.top + frame.plotH - height, barW, height, 3 * ui);
+      ctx.fillStyle = markColor(card, barFill(card, i, value, top), result.labels[i] ?? "");
+      if (below) ctx.fillRect(x, zeroY, barW, height);
+      else card.fillTopRounded(ctx, x, y, barW, height, 3 * ui);
       ctx.globalAlpha = 1;
       const bar = card.errorBarAt(result, i);
-      const base = frame.top + frame.plotH;
-      const barTop = bar === null ? base - height : base - share(Math.max(lo, bar.high)) * frame.plotH;
+      const barTop = bar === null ? y : atY(bar.high);
       if (bar !== null) {
-        const x = frame.left + (i + 0.5) * slot;
-        card.drawWhisker(ctx, frame, x, base - share(Math.max(lo, bar.low)) * frame.plotH, x, barTop);
+        const center = frame.left + (i + 0.5) * slot;
+        card.drawWhisker(ctx, frame, center, atY(bar.low), center, barTop);
       }
       if (roomy || markLabelled(card, result.labels[i] ?? "")) {
         card.font(ctx, ui, 10);
         ctx.textAlign = "center";
         ctx.fillStyle = frame.text;
-        ctx.fillText(formatCompact(values[i] ?? 0), frame.left + (i + 0.5) * slot, Math.max(frame.top + 10 * ui, Math.min(base - height, barTop) - 4 * ui));
+        const labelY = below
+          ? Math.min(frame.top + frame.plotH - 2 * ui, y + 12 * ui)
+          : Math.max(frame.top + 10 * ui, Math.min(y, barTop) - 4 * ui);
+        ctx.fillText(card.axisText(value), frame.left + (i + 0.5) * slot, labelY);
         ctx.textAlign = "left";
       }
     }
@@ -1098,13 +1147,15 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
   ctx.textAlign = "left";
   const measure = plainMeasureName(result.measureNames[0] ?? "value");
   ctx.fillText(measure, frame.left, frame.top - 6 * ui);
-  if (gapPeriods > 0) {
+  const gapNotes: string[] = [];
+  if (calcLead > 0) {
+    const first = `first ${calcLead === 1 ? card.calcUnit(1) : `${calcLead} ${card.calcUnit(calcLead)}`}`;
+    gapNotes.push(card.config.valueCalc === "rolling7" ? `${first}: window not full yet` : `${first}: nothing earlier to compare with`);
+  }
+  if (gapPeriods > 0) gapNotes.push(`${gapPeriods} ${gapPeriods === 1 ? "period has" : "periods have"} no data`);
+  if (gapNotes.length > 0) {
     ctx.textAlign = "right";
-    ctx.fillText(
-      `${gapPeriods} ${gapPeriods === 1 ? "period has" : "periods have"} no data`,
-      frame.left + frame.plotW,
-      frame.top - 6 * ui,
-    );
+    ctx.fillText(gapNotes.join(" · "), frame.left + frame.plotW, frame.top - 6 * ui);
     ctx.textAlign = "left";
   }
 
@@ -1144,7 +1195,7 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
       h: frame.plotH,
       lines: [
         label === "" ? "(blank)" : label,
-        `${measure}: ${value !== undefined && Number.isFinite(value) ? formatChartNumber(value) : "—"}`,
+        `${measure}: ${value !== undefined && Number.isFinite(value) ? card.valueText(value) : "—"}`,
         ...card.errorBarLine(result, i),
       ],
       actions,
@@ -1160,6 +1211,8 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
     card.config.source === "" &&
     dimensionColumn >= 0 &&
     (card.config.valueCalc ?? "") === "" &&
+    // The highlighted share of a mark is drawn up from the plot's bottom, which must be zero.
+    lo === 0 &&
     (valueAgg === "sum" || valueAgg === "mean" || valueAgg === "min" || valueAgg === "max" || valueAgg === "count") &&
     (card.config.valueColumn ?? -1) >= 0
   ) {
