@@ -157,6 +157,27 @@ test("a % change goes below zero on a % axis, inside the plot, and its first per
   expect(texts.some((text) => /no data/.test(text))).toBe(false);
 });
 
+test("monthly readings are drawn by month on Auto, so a Difference is month on month, not a sawtooth of empty weeks", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await page.goto("/");
+  const lines = ["month,amount"];
+  for (let i = 0; i < 18; i++) lines.push(`${2023 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-15,${100 + i * 10}`);
+  await page.locator('input[type="file"]').setInputFiles({ name: "monthly.csv", mimeType: "text/csv", buffer: Buffer.from(lines.join("\n")) });
+  await page.locator(".nav-row").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Chart", exact: true }).click();
+  await field(page, "month").click();
+  await field(page, "amount").click();
+  await page.locator(".chart-add-recs .chart-add-tile").first().click();
+  await expect(select(page, "Bucket").locator("option").first()).toHaveText("Auto (month)");
+  // A count of rows draws month-wide bins too, not 75 weekly ones.
+  await expect(card(page)).toContainText(/1[78] bins/);
+  await select(page, "Value column").selectOption({ label: "amount (Integer)" });
+  await expect(card(page)).toContainText("18 groups");
+  await select(page, "Chart calculation").selectOption({ label: "Difference" });
+  await expect(card(page)).toContainText("Difference from the previous month");
+});
+
 test("changing the chart type never leaves a chart split by the field it is laid out by", async ({ page }) => {
   await load(page);
   await page.getByRole("tab", { name: "Chart", exact: true }).click();

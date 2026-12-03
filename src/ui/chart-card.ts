@@ -4,6 +4,7 @@ import { buildPart1, buildPart2, buildPart3 } from "./chart-card-build-1.js";
 import { dataDrawerRows, undo, restoreConfig, setColumns, setSources, refreshView, aggregateResult, valueViewDef, refreshValue, syncScope, syncNote, lintNote, syncSummaryText, issueColumns, syncDataIssues, fieldsInUse, setKind, dropSettingsTheNewKindCannotUse, refreshForConfig, setPrimaryColumn, applyColumnDefaults, defaultStepFor, defaultTitle, seriesTarget, resetBinRange, commitBinOptions, refreshBins, xZoomBase, chartScope, canvasLabel, boundFormatter, canDraw } from "./chart-card-data.js";
 import { groupSettings, dock, fieldSlots, toggleSidebar, bindSettingsDismiss, renderSourceOptions, syncSourceControls, syncFieldVisibility, toggleExtraValue, syncExtraValues, setViewShape, pivotRailItems, syncViewShapeOptions, syncPivotOptions, allowsPrimary, syncValueAggOptions, syncOptions, syncChartFilterControls, fillColumnSelect, renderControls, fillPaletteOptions, syncPalette, applyPalette, forgetSettingsDisclosure } from "./chart-card-settings.js";
 import { syncAxesSettings } from "./chart-axes-settings.js";
+import { GRAIN_DAYS, spacingGrain } from "./chart-card-data.js";
 import type { DateTickUnit } from "./chart-axes.js";
 import { type ExportTheme, exportHtml, importChartSpecFile, exportPng, openStats, chartExtract, drawnBins, histogramExtract, exportCsv, chartCsvRows, gridCsvRows, syncDeepDive, openCardMenu, toggleFocus, closeFocus, openExportMenu, downloadChartSpec, downloadChartCode, downloadBlob } from "./chart-card-export.js";
 import { openKindPicker, selectRegion, drawSelection, queuePointer, showTooltipAtPointer, hideHoverDot, emitHighlight, setLinkedHighlight, cancelSliceFetch, sliceRegions, sliceEntries, scheduleSliceFetch, scheduleSlicePoints, drawSlicePoints, drawLinkedOverlay, drawSliceShare, handleCanvasClick, finishBrush, timeSlotBrush, drawBrushOverlay, onWheel, withoutExcludedBins, syncExclusions, handleCanvasContextMenu, dataPointAt, openExclusionMenu, excludeFromTable, applyHitAction } from "./chart-interaction.js";
@@ -1489,11 +1490,22 @@ export class ChartCard {
     const day = 86_400_000;
     const clamp = (count: number): number => Math.max(2, Math.min(256, count));
     if (!(spanMs > 0)) return 48;
-    if (spanMs <= 2 * day) return clamp(Math.ceil(spanMs / (30 * 60_000)) + 1);
-    if (spanMs <= 14 * day) return clamp(Math.ceil(spanMs / (6 * 3_600_000)) + 1);
-    if (spanMs <= 120 * day) return clamp(Math.ceil(spanMs / day) + 1);
-    if (spanMs <= 900 * day) return clamp(Math.ceil(spanMs / (7 * day)) + 1);
-    return clamp(Math.ceil(spanMs / (30 * day)) + 1);
+    // Never narrower than the dates are apart (as the value line's Auto): monthly readings get
+    // month-wide bins, not weekly ones that are mostly empty.
+    const meta = this.meta(this.config.column);
+    const fullMin = meta?.stats.min;
+    const fullMax = meta?.stats.max;
+    const grain =
+      typeof fullMin === "number" && typeof fullMax === "number"
+        ? spacingGrain((fullMax - fullMin) / day, meta?.stats.distinct ?? 0)
+        : "day";
+    const widest = Math.max(2, Math.ceil(spanMs / (GRAIN_DAYS[grain] * day)) + 1);
+    const bins = (count: number): number => clamp(Math.min(count, widest));
+    if (spanMs <= 2 * day) return bins(Math.ceil(spanMs / (30 * 60_000)) + 1);
+    if (spanMs <= 14 * day) return bins(Math.ceil(spanMs / (6 * 3_600_000)) + 1);
+    if (spanMs <= 120 * day) return bins(Math.ceil(spanMs / day) + 1);
+    if (spanMs <= 900 * day) return bins(Math.ceil(spanMs / (7 * day)) + 1);
+    return bins(Math.ceil(spanMs / (30 * day)) + 1);
   }
 
   refreshBins(): void {

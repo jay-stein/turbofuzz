@@ -915,7 +915,9 @@ export function applyColumnDefaults(card: ChartCard): void {
 
 /**
  * Automatic bucket for a date column: a short span of timestamps gets minutes
- * or half-hours (about sixty points), longer ones day, week or month.
+ * or half-hours (about sixty points), longer ones day, week or month. Never finer than the
+ * dates are apart: eighteen monthly readings are drawn by month, not as eighteen weeks with
+ * data among seventy-odd empty ones.
  */
 export function defaultStepFor(card: ChartCard, column: number): { grain: TimeGrain; every: number } {
   const meta = card.meta(column);
@@ -926,9 +928,28 @@ export function defaultStepFor(card: ChartCard, column: number): { grain: TimeGr
   if (days <= 2) {
     return meta?.type === "date" ? { grain: "day", every: 1 } : autoShortStep(max - min);
   }
-  if (days <= 120) return { grain: "day", every: 1 };
-  if (days <= 840) return { grain: "week", every: 1 };
-  return { grain: "month", every: 1 };
+  const bySpan: TimeGrain = days <= 120 ? "day" : days <= 840 ? "week" : "month";
+  const bySpacing = spacingGrain(days, meta?.stats.distinct ?? 0);
+  return { grain: GRAIN_ORDER.indexOf(bySpacing) > GRAIN_ORDER.indexOf(bySpan) ? bySpacing : bySpan, every: 1 };
+}
+
+const GRAIN_ORDER: readonly TimeGrain[] = ["day", "week", "month", "quarter", "year"];
+
+/** Average length of each bucket spacingGrain picks, in days. */
+export const GRAIN_DAYS: Record<"day" | "week" | "month" | "quarter" | "year", number> = { day: 1, week: 7, month: 30.44, quarter: 91.31, year: 365.25 };
+
+/**
+ * The finest calendar bucket that the dates' average spacing fills: a reading every ~30 days
+ * is monthly data, every ~91 quarterly, every ~365 yearly, every 5-8 weekly. Day otherwise.
+ */
+export function spacingGrain(spanDays: number, distinctDates: number): keyof typeof GRAIN_DAYS {
+  if (distinctDates < 2) return "day";
+  const spacing = spanDays / (distinctDates - 1);
+  if (spacing >= 300) return "year";
+  if (spacing >= 80) return "quarter";
+  if (spacing >= 25) return "month";
+  if (spacing >= 5) return "week";
+  return "day";
 }
 
 export function defaultTitle(card: ChartCard): string {
