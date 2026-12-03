@@ -12,7 +12,7 @@ import { type IntervalKind } from "../data/error-bars.js";
 import { type DotScale } from "../data/dot-size.js";
 import type { ChartAxes } from "./chart-axes.js";
 import type { ColumnSuggestion } from "../data/suggestions.js";
-import type { DatePart, TimeGrain, ViewDef } from "../data/aggregate.js";
+import type { DatePart, RollingStat, TimeGrain, ViewDef } from "../data/aggregate.js";
 import { type FrameStep } from "../data/chart-frames.js";
 import type { ColumnFilter } from "../search/query-engine.js";
 import type { ErrorBarsMessage, ErrorBarsProgressMessage, GetRelLineRequest, RelLineMessage } from "../worker/protocol.js";
@@ -521,7 +521,10 @@ export interface ChartCardConfig {
   valueWeekStart?: 0 | 1;
   /** 2-12: the fiscal year starts in this month; undefined or 1 is the calendar year. */
   valueFiscalStart?: number;
-  /** Non-destructive post-aggregation calculation for the card's measure. */
+  /**
+   * Non-destructive post-aggregation calculation for the card's measure. "rolling7" is the
+   * rolling window (named when it was fixed at 7; its size is now `valueCalcWindow`).
+   */
   valueCalc?:
     | "rolling7"
     | "cumulative"
@@ -531,6 +534,12 @@ export interface ChartCardConfig {
     | "pctRows"
     | "rank"
     | "yoy";
+  /** Rolling window size in periods (2-1000); undefined is 7. */
+  valueCalcWindow?: number;
+  /** What the rolling window works out; undefined is the mean. */
+  valueCalcStat?: RollingStat;
+  /** Difference and % change compare with the period this many back (1-1000); undefined is 1. */
+  valueCalcLag?: number;
   /** Chart-scoped category filter; -1/undefined means no chart filter. */
   filterColumn?: number;
   filterCode?: number;

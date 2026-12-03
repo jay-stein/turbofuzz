@@ -812,14 +812,18 @@ function polarsAggregateLines(
         case "cumulative":
           lines.push(`# post-aggregation: ${key} = cum_sum(${column})`);
           break;
-        case "rolling":
-          lines.push(`# post-aggregation: ${key} = rolling_mean(${column}, window_size=${post.window})`);
+        case "rolling": {
+          // As the app: a sum waits for a full window, the other statistics start from the first period.
+          const stat = post.stat ?? "mean";
+          const minPeriods = stat === "sum" ? "" : ", min_samples=1";
+          lines.push(`# post-aggregation: ${key} = ${column}.rolling_${stat}(window_size=${post.window}${minPeriods})`);
           break;
+        }
         case "diff":
-          lines.push(`# post-aggregation: ${key} = diff(${column})`);
+          lines.push(`# post-aggregation: ${key} = ${column}.diff(${post.lag ?? 1})`);
           break;
         case "pctChange":
-          lines.push(`# post-aggregation: ${key} = pct_change(${column})`);
+          lines.push(`# post-aggregation: ${key} = ${column}.pct_change(${post.lag ?? 1})`);
           break;
         case "pctTotal":
           lines.push(`# post-aggregation: ${key} = ${column} / ${column}.sum()`);

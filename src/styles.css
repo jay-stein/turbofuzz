@@ -9706,7 +9706,8 @@ select.chart-number {
   flex: 0 1 130px;
 }
 
-.chart-card .chart-every-input {
+.chart-card .chart-every-input,
+.chart-card .chart-calc-periods {
   flex: 0 0 64px;
   width: 64px;
 }
@@ -9751,6 +9752,13 @@ select.chart-number {
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+/* "weeks", "months back": the unit after a Calc window or look-back. */
+.chart-tag-unit {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  white-space: nowrap;
 }
 
 /* Axis controls get their own bordered group so they read as "what is

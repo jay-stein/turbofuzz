@@ -122,6 +122,26 @@ test("spec compile is lossless for supported config fields", () => {
   assert.deepEqual(compiled.config, original);
 });
 
+test("a rolling window's size and statistic, and a look-back, survive the spec and reach the pandas code", () => {
+  const rolling = config({ valueCalc: "rolling7", valueCalcWindow: 4, valueCalcStat: "sum" });
+  const spec = chartSpecFromConfig(rolling, columns);
+  assert.equal(spec.aggregation.calcWindow, 4);
+  assert.equal(spec.aggregation.calcStat, "sum");
+  const compiled = parseChartSpec(chartSpecJson(spec), columns).config;
+  assert.equal(compiled?.valueCalc, "rolling7");
+  assert.equal(compiled?.valueCalcWindow, 4);
+  assert.equal(compiled?.valueCalcStat, "sum");
+  assert.match(chartSpecToPandas(spec).code, /\.rolling\(4\)\.sum\(\)/);
+
+  const median = chartSpecFromConfig(config({ valueCalc: "rolling7", valueCalcStat: "median" }), columns);
+  assert.match(chartSpecToPandas(median).code, /\.rolling\(7, min_periods=1\)\.median\(\)/);
+
+  const lagged = chartSpecFromConfig(config({ valueCalc: "pctChange", valueCalcLag: 12 }), columns);
+  assert.equal(lagged.aggregation.calcLag, 12);
+  assert.deepEqual(chartSpecToConfig(lagged, columns).config?.valueCalcLag, 12);
+  assert.match(chartSpecToPandas(lagged).code, /\.pct_change\(12\)/);
+});
+
 test("invalid imports explain every problem and never compile", () => {
   const bad = { ...chartSpecFromConfig(config(), columns), kind: "unknown" };
   const parsed = parseChartSpec(JSON.stringify(bad), columns);

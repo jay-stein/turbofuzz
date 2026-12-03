@@ -1,7 +1,7 @@
 import type { IntervalKind } from "../data/error-bars.js";
 import { markStylesFromSpec } from "./chart-mark-colors.js";
 import type { ChartBinOptions } from "../data/chart-bins.js";
-import type { TimeGrain } from "../data/aggregate.js";
+import type { RollingStat, TimeGrain } from "../data/aggregate.js";
 import type { ColumnMeta } from "../worker/protocol.js";
 import type { ChartCardConfig } from "./chart-card-types.js";
 import { defaultChartConfig } from "./chart-builder.js";
@@ -46,6 +46,10 @@ export interface ChartSpec {
     fiscalStart?: number;
     /** Bucket width in grain units (15 with minute = every 15 minutes); absent means 1. */
     every?: number;
+    /** Rolling window in periods (absent: 7), what it works out (absent: mean), and how far back Difference and % change look (absent: 1). */
+    calcWindow?: number;
+    calcStat?: RollingStat;
+    calcLag?: number;
   };
   filter: {
     column: string | null;
@@ -201,6 +205,9 @@ export function chartSpecFromConfig(
       ...(config.valueWeekStart === undefined ? {} : { weekStart: config.valueWeekStart }),
       ...(config.valueFiscalStart === undefined ? {} : { fiscalStart: config.valueFiscalStart }),
       ...(config.valueEvery === undefined || config.valueEvery < 2 ? {} : { every: config.valueEvery }),
+      ...(config.valueCalcWindow === undefined ? {} : { calcWindow: config.valueCalcWindow }),
+      ...(config.valueCalcStat === undefined ? {} : { calcStat: config.valueCalcStat }),
+      ...(config.valueCalcLag === undefined ? {} : { calcLag: config.valueCalcLag }),
     },
     filter: {
       column: filterMeta?.name ?? null,
@@ -329,6 +336,9 @@ export function chartSpecToConfig(
   if (spec.aggregation.weekStart !== undefined) config.valueWeekStart = spec.aggregation.weekStart;
   if (spec.aggregation.fiscalStart !== undefined) config.valueFiscalStart = spec.aggregation.fiscalStart;
   if (spec.aggregation.every !== undefined) config.valueEvery = spec.aggregation.every;
+  if (spec.aggregation.calcWindow !== undefined) config.valueCalcWindow = spec.aggregation.calcWindow;
+  if (spec.aggregation.calcStat !== undefined) config.valueCalcStat = spec.aggregation.calcStat;
+  if (spec.aggregation.calcLag !== undefined) config.valueCalcLag = spec.aggregation.calcLag;
   config.binOptions = copyBins(spec.binning);
   config.mode = spec.presentation.mode;
   config.densityStyle = spec.presentation.densityStyle;
@@ -676,15 +686,21 @@ function pandasAgg(spec: ChartSpec): { call: string; alias: string } {
 function pandasCalc(spec: ChartSpec): string[] {
   const calc = spec.aggregation.calculation;
   if (calc === null) return [];
+  const lag = spec.aggregation.calcLag ?? 1;
+  const lagArg = lag === 1 ? "" : String(lag);
   switch (calc) {
-    case "rolling7":
-      return [".rolling(7).mean()"];
+    case "rolling7": {
+      // As the chart: a sum waits for a full window, the other statistics start from the first period.
+      const stat = spec.aggregation.calcStat ?? "mean";
+      const window = spec.aggregation.calcWindow ?? 7;
+      return [stat === "sum" ? `.rolling(${window}).sum()` : `.rolling(${window}, min_periods=1).${stat}()`];
+    }
     case "cumulative":
       return [".cumsum()"];
     case "diff":
-      return [".diff()"];
+      return [`.diff(${lagArg})`];
     case "pctChange":
-      return [".pct_change()"];
+      return [`.pct_change(${lagArg})`];
     case "pctTotal":
       return [".pipe(lambda s: s / s.sum() * 100)"];
     case "rank":

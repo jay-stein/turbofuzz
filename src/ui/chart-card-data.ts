@@ -9,6 +9,7 @@ import { sanitizeExclusions, type ChartExclusion } from "../data/chart-exclusion
 import type { ColumnSuggestion } from "../data/suggestions.js";
 import type { Aggregate, DatePart, MeasureSpec, TimeGrain, ViewDef } from "../data/aggregate.js";
 import { REPEATING_PARTS } from "./chart-card-build-1.js";
+import { calcPost } from "./chart-calc.js";
 import { chartConfigWithDefaults } from "./chart-builder.js";
 import { lint, type LintNote, type RecColumn } from "./chart-recommender.js";
 import type { AggregateMessage, ColumnMeta } from "../worker/protocol.js";
@@ -270,13 +271,8 @@ export function valueViewDef(card: ChartCard): ViewDef | null {
     1,
     Math.min(256, Math.floor(card.config.binOptions?.binCount ?? DEFAULT_BIN_COUNT) || 32),
   );
-  const calc = card.config.valueCalc;
-  const post =
-    calc === undefined
-      ? undefined
-      : calc === "rolling7"
-        ? ([{ op: "rolling", window: 7 }] as const)
-        : ([{ op: calc }] as const);
+  const postOp = calcPost(card.config);
+  const post = postOp === undefined ? undefined : [postOp];
   const valueAgg = card.config.valueAgg ?? "mean";
   const fillPolicy = card.fillPolicy();
   const measure: MeasureSpec = countRows
@@ -414,12 +410,9 @@ export function syncScope(card: ChartCard): void {
     filterLabel === undefined
       ? ""
       : ` · chart: ${card.meta(filterColumn)?.name ?? "value"} = ${filterLabel}`;
-  const calc =
-    card.config.valueCalc === undefined
-      ? ""
-      : ` · calc: ${card.valueCalcSelect.selectedOptions[0]?.textContent ?? card.config.valueCalc}`;
+  // The Calc is named in the headline beside this ("… with Rolling sum of 4 weeks"), not again here.
   card.scopeEl.textContent =
-    (view === undefined ? `Table · ${scope}` : scope) + chartFilter + calc;
+    (view === undefined ? `Table · ${scope}` : scope) + chartFilter;
   card.scopeEl.classList.toggle("hidden", total === 0 && card.rowCount === 0);
   card.syncSummary();
 }
@@ -533,7 +526,7 @@ export function syncSummaryText(card: ChartCard): void {
   const calc =
     card.config.valueCalc === undefined
       ? ""
-      : ` with ${card.valueCalcSelect.selectedOptions[0]?.textContent ?? card.config.valueCalc}`;
+      : ` with ${card.calcLabel()}`;
   // Docked, the scope sits beside this line and already names the source.
   card.summaryEl.textContent = `${kind}: ${agg}${by}${group}${calc}${card.options.docked === true ? "" : ` from ${source}`}`;
 }

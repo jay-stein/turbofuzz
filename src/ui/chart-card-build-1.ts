@@ -9,7 +9,8 @@ import { CHART_KIND_LABELS, type ChartCardKind, DEFAULT_MAP_MODE, SPLIT_KINDS } 
 import { el } from "./dom.js";
 import type { ChartCard } from "./chart-card.js";
 import type { DensityStyle, ChartCardConfig } from "./chart-card-types.js";
-import type { DatePart } from "../data/aggregate.js";
+import type { DatePart, RollingStat } from "../data/aggregate.js";
+import { CALC_OPTIONS, cleanPeriods, DEFAULT_CALC_WINDOW, MAX_CALC_PERIODS, ROLLING_STATS } from "./chart-calc.js";
 
 /** Recurring parts of a date for bars, from the longest cycle to the shortest (as the Pivot offers them). */
 export const REPEATING_PARTS: readonly (readonly [DatePart, string])[] = [
@@ -250,30 +251,76 @@ export function buildPart2(card: ChartCard) {
       "chart-picker chart-picker-small",
       "Chart calculation",
     );
-    (
-      [
-        ["", "None"],
-        ["rolling7", "Rolling mean (7)"],
-        ["cumulative", "Cumulative"],
-        ["diff", "Difference"],
-        ["pctChange", "% change"],
-        ["pctTotal", "% of total"],
-        ["pctRows", "% of rows"],
-        ["rank", "Rank"],
-        ["yoy", "Year-over-year %"],
-      ] as const
-    ).forEach(([value, label]) => {
+    CALC_OPTIONS.forEach(([value, label]) => {
       card.valueCalcSelect.append(el("option", { value }, [label]) as HTMLOptionElement);
     });
-    card.valueCalcSelect.addEventListener("change", () => {
-      card.config.valueCalc =
-        (card.valueCalcSelect.value as ChartCardConfig["valueCalc"]) || undefined;
+    const calcChanged = (): void => {
       card.generation++;
+      card.syncCalcOptions();
       card.refreshValue();
       card.syncScope();
       card.render();
+    };
+    card.valueCalcSelect.addEventListener("change", () => {
+      card.config.valueCalc =
+        (card.valueCalcSelect.value as ChartCardConfig["valueCalc"]) || undefined;
+      calcChanged();
     });
     card.valueCalcWrap = card.tagged("Calc", card.valueCalcSelect).wrap;
+
+    // Rolling: how many periods the window spans and what it works out.
+    const periodsInput = (label: string, title: string): HTMLInputElement =>
+      el("input", {
+        class: "chart-picker chart-picker-small chart-calc-periods",
+        type: "number",
+        min: "1",
+        max: String(MAX_CALC_PERIODS),
+        step: "1",
+        inputmode: "numeric",
+        "aria-label": label,
+        title,
+      }) as HTMLInputElement;
+    card.calcWindowInput = periodsInput(
+      "Rolling window, in periods",
+      "How many periods each point covers: the period itself and the ones just before it.",
+    );
+    card.calcWindowInput.min = "2";
+    card.calcWindowInput.addEventListener("change", () => {
+      card.config.valueCalcWindow = cleanPeriods(card.calcWindowInput.value, 2, DEFAULT_CALC_WINDOW);
+      calcChanged();
+    });
+    card.calcWindowUnit = el("span", { class: "chart-tag-unit" });
+    card.calcWindowWrap = el("label", { class: "chart-tag" }, [
+      el("span", { class: "chart-tag-label" }, ["Window"]),
+      card.calcWindowInput,
+      card.calcWindowUnit,
+    ]);
+    card.calcStatSelect = card.buildSelect("chart-picker chart-picker-small", "Rolling statistic");
+    ROLLING_STATS.forEach(([value, label]) => {
+      card.calcStatSelect.append(el("option", { value }, [label]) as HTMLOptionElement);
+    });
+    card.calcStatSelect.addEventListener("change", () => {
+      const stat = card.calcStatSelect.value as RollingStat;
+      card.config.valueCalcStat = stat === "mean" ? undefined : stat;
+      calcChanged();
+    });
+    card.calcStatWrap = card.tagged("Rolling", card.calcStatSelect).wrap;
+
+    // Difference and % change: how many periods back they compare with.
+    card.calcLagInput = periodsInput(
+      "Compare with this many periods back",
+      "1 compares each period with the one before; 4 with weekly data compares with 4 weeks earlier.",
+    );
+    card.calcLagInput.addEventListener("change", () => {
+      card.config.valueCalcLag = cleanPeriods(card.calcLagInput.value, 1, 1);
+      calcChanged();
+    });
+    card.calcLagUnit = el("span", { class: "chart-tag-unit" });
+    card.calcLagWrap = el("label", { class: "chart-tag" }, [
+      el("span", { class: "chart-tag-label" }, ["Compare with"]),
+      card.calcLagInput,
+      card.calcLagUnit,
+    ]);
 
     card.sortSelect = card.buildSelect(
       "chart-picker chart-picker-small",

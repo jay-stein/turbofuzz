@@ -47,6 +47,7 @@ import { resolveColorDomain } from "./color-scale.js";
 import type { AggregateMessage, ColumnMeta, PivotMessage, GroupedBinsMessage, RelLineMessage, TextProfileMessage } from "../worker/protocol.js";
 import { type AxisFormat, type CategoryBar, CHART_KIND_LABELS, type ChartCardKind, DEFAULT_MAP_MODE, formatChartNumber, describeStep, isGroupable, isIdLikeColumn, isNumericType, isPairKind, looksLikeIdName, VALUE_AGGREGATE_KINDS } from "./chart-utils.js";
 import { el } from "./dom.js";
+import { calcLabel, calcLag, calcWindow } from "./chart-calc.js";
 import { openConfirm } from "./dialog.js";
 import { MapRegions, type MapRegionsOptions } from "./map-regions.js";
 import { type MapHtmlPayload } from "./map-html-export.js";
@@ -369,6 +370,14 @@ export class ChartCard {
   readonly hiddenSplit = new Set<string>();
   valueCalcSelect!: HTMLSelectElement;
   valueCalcWrap!: HTMLElement;
+  calcWindowInput!: HTMLInputElement;
+  calcWindowUnit!: HTMLElement;
+  calcWindowWrap!: HTMLElement;
+  calcStatSelect!: HTMLSelectElement;
+  calcStatWrap!: HTMLElement;
+  calcLagInput!: HTMLInputElement;
+  calcLagUnit!: HTMLElement;
+  calcLagWrap!: HTMLElement;
   sortSelect!: HTMLSelectElement;
   sortWrap!: HTMLElement;
   filterColumnSelect!: HTMLSelectElement;
@@ -865,6 +874,38 @@ export class ChartCard {
   stepNoun(plural = false): string {
     const grain = this.resolvedGrain();
     return describeStep(grain, this.everyFor(grain), plural);
+  }
+
+  /** n of the chart's periods in words: "week"/"weeks", "periods" for 15-minute buckets, "bars" for weekday bars. */
+  calcUnit(n: number): string {
+    const one = n === 1;
+    if (this.config.valuePart !== undefined) return one ? "bar" : "bars";
+    const grain = this.resolvedGrain();
+    if (this.everyFor(grain) >= 2) return one ? "period" : "periods";
+    return one ? grain : `${grain}s`;
+  }
+
+  /** The Calc in words: "Rolling sum of 4 weeks", "% change from the previous month". */
+  calcLabel(): string {
+    return calcLabel(this.config, (n) => this.calcUnit(n));
+  }
+
+  /** Shows the window, statistic and look-back that go with the chosen Calc, filled from the config. */
+  syncCalcOptions(): void {
+    const calc = this.config.valueCalc;
+    const shown = !this.valueCalcWrap.classList.contains("hidden");
+    const rolling = shown && calc === "rolling7";
+    const lagged = shown && (calc === "diff" || calc === "pctChange");
+    this.calcWindowWrap.classList.toggle("hidden", !rolling);
+    this.calcStatWrap.classList.toggle("hidden", !rolling);
+    this.calcLagWrap.classList.toggle("hidden", !lagged);
+    const window = calcWindow(this.config);
+    const lag = calcLag(this.config);
+    this.calcWindowInput.value = String(window);
+    this.calcWindowUnit.textContent = this.calcUnit(window);
+    this.calcStatSelect.value = this.config.valueCalcStat ?? "mean";
+    this.calcLagInput.value = String(lag);
+    this.calcLagUnit.textContent = `${this.calcUnit(lag)} back`;
   }
 
   valueViewDef(): ViewDef | null {

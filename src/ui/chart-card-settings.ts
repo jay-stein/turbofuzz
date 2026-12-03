@@ -53,7 +53,12 @@ export function groupSettings(card: ChartCard): void {
   const settings = card.sidebar.querySelector(".chart-side-settings");
   settings?.querySelector(".chart-side-title")?.remove();
   // Calc is used most of all: always in view, above the folds.
-  const calc = el("div", { class: "chart-side-section chart-side-calc" }, [card.valueCalcWrap]);
+  const calc = el("div", { class: "chart-side-section chart-side-calc" }, [
+    card.valueCalcWrap,
+    card.calcWindowWrap,
+    card.calcStatWrap,
+    card.calcLagWrap,
+  ]);
   const refine = group("refine", "Refine", "missing periods, top N, filter, reference lines", [
     el("div", { class: "chart-side-section" }, [
       card.valueEveryWrap,
@@ -365,6 +370,7 @@ export function syncFieldVisibility(card: ChartCard): void {
   card.weekStartWrap.classList.toggle("hidden", bound || !grainKinds || !valueOn || part || card.resolvedGrain() !== "week");
   card.fiscalWrap.classList.toggle("hidden", bound || !grainKinds || !valueOn || part || (card.resolvedGrain() !== "quarter" && card.resolvedGrain() !== "year"));
   card.valueCalcWrap.classList.toggle("hidden", bound || !valueOn || kind === "treemap");
+  card.syncCalcOptions();
   card.syncExtraValues();
   // Regions matched by name need no coordinates, so a map of them hides X and Y too.
   const noAxes = bound || !pair || (card.regionsOn() && card.regions?.usesCoordinates !== true);
@@ -708,6 +714,7 @@ export function syncOptions(card: ChartCard): void {
     option.hidden = dateOnly && (grain === "minute" || grain === "hour" || grain === "second");
   }
   card.valueCalcSelect.value = card.config.valueCalc ?? "";
+  card.syncCalcOptions();
   card.barStackInput.checked = (card.config.barLayout ?? "group") === "stack";
 
   const xAllowed = card.allowedIndexes((meta) => card.allowsX(meta));

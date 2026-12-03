@@ -86,6 +86,37 @@ test("weekly data drawn by day and split into series still draws its lines, with
   await expect.poll(() => ink(page)).toBeGreaterThan(200);
 });
 
+test("a rolling window takes any size and statistic, and % change any look-back, named in the chart's own units", async ({ page }) => {
+  await load(page);
+  await page.getByRole("tab", { name: "Chart", exact: true }).click();
+  await field(page, "week").click();
+  await field(page, "amount").click();
+  await page.locator(".chart-add-recs .chart-add-tile").first().click();
+  await select(page, "Bucket").selectOption({ label: "Week" });
+  const windowInput = card(page).getByRole("spinbutton", { name: "Rolling window, in periods" });
+  const lagInput = card(page).getByRole("spinbutton", { name: "Compare with this many periods back" });
+  await expect(windowInput).toBeHidden();
+
+  await select(page, "Chart calculation").selectOption({ label: "Rolling" });
+  await expect(windowInput).toHaveValue("7");
+  await expect(card(page)).toContainText("Rolling mean of 7 weeks");
+  await windowInput.fill("4");
+  await windowInput.press("Enter");
+  await select(page, "Rolling statistic").selectOption({ label: "Sum" });
+  await expect(card(page)).toContainText("Rolling sum of 4 weeks");
+  await expect.poll(() => ink(page)).toBeGreaterThan(200);
+  await expect(lagInput).toBeHidden();
+
+  await select(page, "Chart calculation").selectOption({ label: "% change" });
+  await expect(windowInput).toBeHidden();
+  await expect(card(page)).toContainText("% change from the previous week");
+  await lagInput.fill("4");
+  await lagInput.press("Enter");
+  await expect(card(page)).toContainText("% change from 4 weeks before");
+  await expect(card(page).locator(".chart-tag-unit", { hasText: "weeks back" })).toBeVisible();
+  await expect.poll(() => ink(page)).toBeGreaterThan(200);
+});
+
 test("changing the chart type never leaves a chart split by the field it is laid out by", async ({ page }) => {
   await load(page);
   await page.getByRole("tab", { name: "Chart", exact: true }).click();

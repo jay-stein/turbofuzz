@@ -534,14 +534,18 @@ export function viewPandasLines(
         case "cumulative":
           lines.push(`# post-aggregation: ${column} = ${column}.cumsum()`);
           break;
-        case "rolling":
-          lines.push(`# post-aggregation: ${column} = ${column}.rolling(${post.window}).mean()`);
+        case "rolling": {
+          // As the app: a sum waits for a full window, the other statistics start from the first period.
+          const stat = post.stat ?? "mean";
+          const call = stat === "sum" ? `rolling(${post.window}).sum()` : `rolling(${post.window}, min_periods=1).${stat}()`;
+          lines.push(`# post-aggregation: ${column} = ${column}.${call}`);
           break;
+        }
         case "diff":
-          lines.push(`# post-aggregation: ${column} = ${column}.diff()`);
+          lines.push(`# post-aggregation: ${column} = ${column}.diff(${(post.lag ?? 1) === 1 ? "" : post.lag})`);
           break;
         case "pctChange":
-          lines.push(`# post-aggregation: ${column} = ${column}.pct_change()`);
+          lines.push(`# post-aggregation: ${column} = ${column}.pct_change(${(post.lag ?? 1) === 1 ? "" : post.lag})`);
           break;
         case "pctTotal":
           lines.push(`# post-aggregation: ${column} = ${column} / ${column}.sum()`);

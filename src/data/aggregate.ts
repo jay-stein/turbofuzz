@@ -99,11 +99,16 @@ export type Aggregate =
   | "expr"
   | `p${number}`;
 
+/** What a rolling window works out over its periods. */
+export type RollingStat = "mean" | "sum" | "median" | "min" | "max";
+
 export type PostOp =
-  | { op: "rolling"; window: number }
+  /** Trailing window over the last `window` periods (the current one included); mean when `stat` is unset. */
+  | { op: "rolling"; window: number; stat?: RollingStat }
   | { op: "cumulative" }
-  | { op: "diff" }
-  | { op: "pctChange" }
+  /** Against the period `lag` places back (1, the one before, when unset). */
+  | { op: "diff"; lag?: number }
+  | { op: "pctChange"; lag?: number }
   | { op: "pctTotal" }
   | { op: "pctRows" }
   | { op: "rank" }
@@ -819,6 +824,53 @@ function previousYear(ms: number): number {
   return target * DAY;
 }
 
+function postLag(lag: number | undefined): number {
+  return Math.max(1, Math.floor(lag ?? 1) || 1);
+}
+
+/**
+ * Trailing window ending at each period, skipping missing values. A mean, median, min or max
+ * shows from the first period on (over what the window holds so far); a sum waits for a full
+ * window, since a part-window total would read as a dip.
+ */
+function rollingWindow(out: Float64Array, next: Float64Array, window: number, stat: RollingStat): void {
+  if (stat === "mean" || stat === "sum") {
+    let running = 0;
+    let count = 0;
+    for (let i = 0; i < out.length; i++) {
+      if (Number.isFinite(out[i])) {
+        running += out[i];
+        count++;
+      }
+      if (i >= window) {
+        const drop = out[i - window];
+        if (Number.isFinite(drop)) {
+          running -= drop;
+          count--;
+        }
+      }
+      next[i] = count === 0 || (stat === "sum" && i < window - 1) ? NaN : stat === "sum" ? running : running / count;
+    }
+    return;
+  }
+  const held: number[] = [];
+  for (let i = 0; i < out.length; i++) {
+    held.length = 0;
+    for (let j = Math.max(0, i - window + 1); j <= i; j++) if (Number.isFinite(out[j])) held.push(out[j]);
+    if (held.length === 0) {
+      next[i] = NaN;
+    } else if (stat === "min") {
+      next[i] = Math.min(...held);
+    } else if (stat === "max") {
+      next[i] = Math.max(...held);
+    } else {
+      held.sort((a, b) => a - b);
+      const mid = held.length >> 1;
+      next[i] = held.length % 2 === 1 ? held[mid] : (held[mid - 1] + held[mid]) / 2;
+    }
+  }
+}
+
 function applyPost(
   values: Float64Array,
   post: readonly PostOp[],
@@ -840,38 +892,24 @@ function applyPost(
         break;
       }
       case "rolling": {
-        const window = Math.max(1, Math.floor(op.window));
-        let running = 0;
-        let count = 0;
-        for (let i = 0; i < out.length; i++) {
-          if (Number.isFinite(out[i])) {
-            running += out[i];
-            count++;
-          }
-          if (i >= window) {
-            const drop = out[i - window];
-            if (Number.isFinite(drop)) {
-              running -= drop;
-              count--;
-            }
-          }
-          next[i] = count === 0 ? NaN : running / count;
-        }
+        rollingWindow(out, next, Math.max(1, Math.floor(op.window)), op.stat ?? "mean");
         break;
       }
       case "diff": {
+        const lag = postLag(op.lag);
         for (let i = 0; i < out.length; i++) {
-          next[i] = i === 0 ? NaN : out[i] - out[i - 1];
+          next[i] = i < lag ? NaN : out[i] - out[i - lag];
         }
         break;
       }
       case "pctChange": {
+        const lag = postLag(op.lag);
         for (let i = 0; i < out.length; i++) {
-          if (i === 0) {
+          if (i < lag) {
             next[i] = NaN;
             continue;
           }
-          const previous = out[i - 1];
+          const previous = out[i - lag];
           next[i] = previous === 0 || !Number.isFinite(previous) ? NaN : (out[i] - previous) / previous;
         }
         break;

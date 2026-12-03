@@ -160,6 +160,39 @@ test("rolling mean and % change treat gaps as zero values", () => {
   assert.ok(Number.isNaN(result.measures[1][2]), "a change from zero is undefined");
 });
 
+test("rolling sum, median, min and max over a chosen window; difference and % change over a chosen lag", () => {
+  const rows = [10, 40, 20, 30, 0, 50].map((value, i) => [`2024-0${i + 1}-01`, String(value)]);
+  const dates = buildDataset("sales", ["month", "value"], rows);
+  const result = computeAggregate(
+    view({
+      dimensions: [{ column: 0, by: { time: "month" } }],
+      measures: [
+        { column: 1, agg: "sum", post: [{ op: "rolling", window: 3, stat: "sum" }] },
+        { column: 1, agg: "sum", post: [{ op: "rolling", window: 3, stat: "median" }] },
+        { column: 1, agg: "sum", post: [{ op: "rolling", window: 3, stat: "min" }] },
+        { column: 1, agg: "sum", post: [{ op: "rolling", window: 3, stat: "max" }] },
+        { column: 1, agg: "sum", post: [{ op: "rolling", window: 3 }] },
+        { column: 1, agg: "sum", post: [{ op: "diff", lag: 2 }] },
+        { column: 1, agg: "sum", post: [{ op: "pctChange", lag: 3 }] },
+      ],
+      sort: { key: "dim0", dir: "asc" },
+    }),
+    dates.columns,
+    dates.rowCount,
+    allIds(dates.rowCount),
+  );
+  const values = (index: number): (number | null)[] =>
+    [...result.measures[index]].map((value) => (Number.isNaN(value) ? null : Math.round(value * 1000) / 1000));
+  // A sum waits for a full window; the other statistics start from the first period.
+  assert.deepEqual(values(0), [null, null, 70, 90, 50, 80]);
+  assert.deepEqual(values(1), [10, 25, 20, 30, 20, 30]);
+  assert.deepEqual(values(2), [10, 10, 10, 20, 0, 0]);
+  assert.deepEqual(values(3), [10, 40, 40, 40, 30, 50]);
+  assert.deepEqual(values(4), [10, 25, 23.333, 30, 16.667, 26.667], "the mean is unchanged when no statistic is given");
+  assert.deepEqual(values(5), [null, null, 10, -10, -20, 20]);
+  assert.deepEqual(values(6), [null, null, null, 2, -1, 1.5]);
+});
+
 test("two dimensions join their labels and truncation is reported", () => {
   const ds = buildDataset("t", ["a", "b", "n"], [
     ["x", "1", "10"],
