@@ -236,6 +236,7 @@ import {
   OutliersPanel,
   type OutliersPanelOptions,
 } from "./outliers-panel.js";
+import { RelationshipsPage } from "./relationships-page.js";
 import { createTimeSeriesPage, type TimeSeriesPageHandle, type TsPreset } from "./timeseries-page.js";
 import type { GrainId } from "../data/timeseries/base.js";
 import { timeDimension, type TsViewSource } from "../data/timeseries/view-source.js";
@@ -836,7 +837,7 @@ export class App {
   private advancedLoading = false;
   private advancedToken = 0;
   private outliersPanel: OutliersPanel | null = null;
-  private relationshipsPanel: OutliersPanel | null = null;
+  private relationshipsPanel: RelationshipsPage | null = null;
   private clusters: ClustersPage | null = null;
   private clustersHost!: HTMLElement;
   private triage: TriagePanelHandle | null = null;
@@ -5126,11 +5127,7 @@ export class App {
       this.relationshipsPanel.setData(this.metas, stats, this.rowCount, this.resultCount);
       return;
     }
-    this.relationshipsPanel = new OutliersPanel(
-      this.relationshipsHost,
-      this.outliersPanelOptions(),
-      "relationships",
-    );
+    this.relationshipsPanel = new RelationshipsPage(this.relationshipsHost, this.outliersPanelOptions());
     this.relationshipsPanel.setData(this.metas, stats, this.rowCount, this.resultCount);
   }
 

@@ -6729,6 +6729,20 @@ tr.views-drop-after > td {
   gap: 12px;
 }
 
+/* The Relationships page: its new sections, then the previous panel as a fold for analysts. */
+.relationships-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rel-main { display: flex; flex-direction: column; gap: 28px; }
+.rel-main:empty { display: none; }
+.rel-analysts > summary { cursor: pointer; font-weight: 600; color: var(--text-dim); padding: 6px 0; }
+.rel-analysts > summary:hover { color: var(--text); }
+.rel-analysts-body > .outliers-panel { max-width: none; }
+
 .outliers-content,
 .outliers-outliers,
 .outliers-relationships {

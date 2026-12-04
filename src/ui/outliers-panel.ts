@@ -362,13 +362,16 @@ export class OutliersPanel {
     index: number;
   }[] = [];
 
+  /** withHead false: the Relationships page draws its own heading and holds this panel inside it. */
   constructor(
     private readonly root: HTMLElement,
     private readonly options: OutliersPanelOptions,
     private readonly page: OutliersPage = "outliers",
+    withHead = true,
   ) {
     this.root.classList.add("outliers-panel");
     this.contentEl = el("div", { class: "outliers-content" });
+    if (!withHead) { this.root.append(this.contentEl); return; }
     const head =
       page === "outliers"
         ? pageHead("Outliers", "Rows that look unlike the rest. Check each one before you change anything.")
