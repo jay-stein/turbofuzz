@@ -100,15 +100,20 @@ export function setup(s: Series, freq: FreqName, H: number): Setup | { skip: str
 }
 
 /** MASE of every model, the Auto pick and the combinations on one series; or why it could not run. */
-export function runSeries(s: Series, freq: FreqName, H: number): { mase: Record<Key, number>; auto: ModelKey; cover: { n: number; in80: number; in95: number; winkler80: number } } | { skip: string } {
+/**
+ * round: score whole-number forecasts, as the archive does for its count datasets (its integer_conversion; see
+ * ROUNDED in monash.ts). On mostly-zero data this matters a lot: a 0.3 forecast rounds to 0 and matches every zero.
+ */
+export function runSeries(s: Series, freq: FreqName, H: number, round = false): { mase: Record<Key, number>; auto: ModelKey; cover: { n: number; in80: number; in95: number; winkler80: number } } | { skip: string } {
   const r = setup(s, freq, H);
   if ("skip" in r) return r;
   const { snap, train, test, fq } = r, F = snap.futures!, M = snap.models as Exclude<typeof snap.models, { error: string }>;
+  const sc = (f: ArrayLike<number>): number => mase(train, test, round ? Array.from(f, (v) => Math.round(v)) : f, fq.season);
   const out = {} as Record<Key, number>;
-  for (const k of MODEL_KEYS) out[k] = mase(train, test, F[k].F, fq.season);
-  out.auto = mase(train, test, F[M.best].F, fq.season);
-  out.et = mase(train, test, Array.from({ length: H }, (_, h) => (F.ets.F[h]! + F.theta.F[h]!) / 2), fq.season);
-  out.eth = mase(train, test, Array.from({ length: H }, (_, h) => (F.ets.F[h]! + F.theta.F[h]! + F.hw.F[h]!) / 3), fq.season);
+  for (const k of MODEL_KEYS) out[k] = sc(F[k].F);
+  out.auto = sc(F[M.best].F);
+  out.et = sc(Array.from({ length: H }, (_, h) => (F.ets.F[h]! + F.theta.F[h]!) / 2));
+  out.eth = sc(Array.from({ length: H }, (_, h) => (F.ets.F[h]! + F.theta.F[h]! + F.hw.F[h]!) / 3));
   // How often the held-out actuals fell inside the Auto forecast's bands (the 80% and 95% ones the page draws).
   const fb = F[M.best], cover = { n: 0, in80: 0, in95: 0, winkler80: 0 };
   // The scale of the Winkler score (fpp3 5.9): the training data's mean seasonal naive error, as for MASE.

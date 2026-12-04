@@ -54,27 +54,39 @@ const HORIZON: Record<string, number> = {
   tourism_yearly_dataset: 4, tourism_quarterly_dataset: 8, tourism_monthly_dataset: 24, m4_hourly_dataset: 48, m4_weekly_dataset: 13,
 };
 
+/**
+ * Datasets the archive scores with whole-number forecasts (integer_conversion = TRUE in its experiments/fixed_horizon.R).
+ * Our scores are rounded the same way, or they are not comparable: on car parts plain SES scores 1.07 unrounded and
+ * 0.89 rounded, against the archive's 0.897.
+ */
+const ROUNDED = new Set(["car_parts_dataset_with_missing_values", "covid_deaths_dataset", "electricity_hourly_dataset", "electricity_weekly_dataset",
+  "hospital_dataset", "kaggle_web_traffic_dataset_with_missing_values", "kaggle_web_traffic_weekly_dataset", "pedestrian_counts_dataset",
+  "sunspot_dataset_with_missing_values", "us_births_dataset", "vehicle_trips_dataset_with_missing_values"]);
+
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: npx tsx tools/ts-eval/monash.ts <folder> [max series] [filter]");
 const cap = Number(process.argv[3] ?? 300), filter = process.argv[4] ?? "";
 for (const file of readdirSync(dir).filter((f) => f.endsWith(".tsf") && f.includes(filter)).sort()) {
   const id = file.replace(/\.tsf$/, "");
+  // The archive's gap-filled twin ("without missing values") takes the same horizon and is scored against the same
+  // published results; the archive itself evaluates on the gap-filled versions.
+  const key = id.replace("_without_missing_values", "_with_missing_values");
   const { freq, horizon, series } = readTsf(join(dir, file));
   // M3 Other gives no frequency; the archive scores it with seasonality 1.
   const name = (freq || (id === "m3_other_dataset" ? "yearly" : "")) as FreqName;
   if (!FREQ[name]) { console.log(`skip ${id}: frequency ${freq}`); continue; }
-  const H = horizon ?? HORIZON[id] ?? 12;
+  const H = horizon ?? HORIZON[key] ?? 12;
   const pick = series.length <= cap ? series : Array.from({ length: cap }, (_, k) => series[Math.floor((k * series.length) / cap)]!);
   const sums = Object.fromEntries(KEYS.map((k) => [k, [] as number[]])) as Record<Key, number[]>;
   let skipped = 0, why = "";
   const t0 = performance.now();
   for (const s of pick) {
-    const r = runSeries(s, name, H);
+    const r = runSeries(s, name, H, ROUNDED.has(key));
     if ("skip" in r) { skipped++; why = r.skip; continue; }
     for (const k of KEYS) sums[k].push(r.mase[k]);
   }
   const ms = performance.now() - t0;
-  const pub = PUBLISHED[id];
+  const pub = PUBLISHED[key];
   const ours = Object.fromEntries(KEYS.map((k) => [k, meanOf(sums[k])])) as Record<Key, number>;
   console.log(`${id.replace(/_dataset.*$/, "").padEnd(26)} n=${String(sums.sn.length).padStart(4)}/${String(series.length).padStart(5)} H=${String(H).padStart(3)} ${(ms / Math.max(1, sums.sn.length)).toFixed(0).padStart(5)}ms/s | ours: auto ${ours.auto.toFixed(3)} ets+theta ${ours.et.toFixed(3)} ets+theta+hw ${ours.eth.toFixed(3)} ets ${ours.ets.toFixed(3)} theta ${ours.theta.toFixed(3)} hw ${ours.hw.toFixed(3)} reg ${ours.reg.toFixed(3)} ens ${ours.ens.toFixed(3)} sn ${ours.sn.toFixed(3)} naive ${ours.naive.toFixed(3)} drift ${ours.drift.toFixed(3)} mean ${ours.mean.toFixed(3)} ses ${ours.ses.toFixed(3)} croston ${ours.croston.toFixed(3)} sba ${ours.sba.toFixed(3)} tsb ${ours.tsb.toFixed(3)} | forecast pkg: ses ${pub?.[0] ?? "-"} theta ${pub?.[1] ?? "-"} tbats ${pub?.[2] ?? "-"} ets ${pub?.[3] ?? "-"} arima ${pub?.[4] ?? "-"}${skipped ? ` | skipped ${skipped} (${why})` : ""}`);
 }
