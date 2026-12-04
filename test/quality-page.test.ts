@@ -545,3 +545,23 @@ test("setting aside an issue clears the failing rows and raises the score", () =
   assert.equal(after.overall, 100);
   assert.equal(host.querySelector("[data-qp='affected-rows']"), null, "no failing rows left to show");
 });
+
+test("a lone issue group starts open, and once closed it stays closed when the page redraws", () => {
+  const window = setupDom();
+  const columns = [meta({ name: "email", stats: { ...meta().stats, nulls: 50 } })];
+  const score = computeDQScore(columns, stats(), 100);
+  const issues = buildIssues({ score, metas: columns, rowCount: 100, review: [], sensitiveColumns: new Set() });
+  const host = window.document.createElement("div");
+  const page = new QualityPage(host as unknown as HTMLElement, { onFilter: () => {}, onExport: () => Promise.resolve(true) });
+  const input = { score, rowCount: 100, stats: stats(), columnNames: ["email"], issues };
+  page.render(input);
+  assert.equal(host.querySelectorAll(".qp-group").length, 1, "one group");
+  assert.equal(host.querySelectorAll(".qp-group.open").length, 1, "a lone group starts open");
+  (host.querySelector(".qp-group-head") as unknown as HTMLButtonElement).click();
+  assert.equal(host.querySelectorAll(".qp-group.open").length, 0, "its chevron closes it");
+  page.render(input);
+  assert.equal(host.querySelectorAll(".qp-group.open").length, 0, "a redraw keeps it closed");
+  (host.querySelector(".qp-group-head") as unknown as HTMLButtonElement).click();
+  page.render(input);
+  assert.equal(host.querySelectorAll(".qp-group.open").length, 1, "and open again once reopened");
+});

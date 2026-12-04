@@ -620,7 +620,10 @@ export function buildIssuesTab(
       if (row !== null) root.append(row);
     }
     const auto = group.id === current && !closedGroups.has(group.id);
-    const open = state.showAll || groups.length === 1 || openGroups.has(group.id) || auto;
+    // A lone group starts open, but once closed it stays closed when the page redraws (a scan finishing
+    // redraws it), or its chevron would seem to do nothing.
+    const lone = groups.length === 1 && !closedGroups.has(group.id);
+    const open = state.showAll || lone || openGroups.has(group.id) || auto;
     const step = steps.find((entry) => entry.id === group.id);
     root.append(buildIssueGroup(group, list, open, firstFixable, actions, step));
   }
