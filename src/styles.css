@@ -20750,14 +20750,46 @@ mark.cmp-ch {
 
 /* Row numbers sit on a shaded gutter, like a spreadsheet's row headers, so they never read as data.
    "Row" is the place in the table as it is now; File row numbers are small tags that stay with the row. */
+/* Light blue with bold numbers, so the index columns (Row, File row) can never be taken for data. */
 .table-header > .th.row-index-head,
 .table-header > .th.file-row-head {
-  background: color-mix(in srgb, var(--text) 7%, var(--panel-2));
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2));
+}
+.table-header > .th.row-index-head .th-index.gutter-label,
+.table-header > .th.file-row-head .th-index.gutter-label {
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  font-weight: 700;
 }
 
 .tr > .td.row-index,
 .tr > .td.file-row {
-  background: color-mix(in srgb, var(--text) 6%, var(--panel));
+  background: color-mix(in srgb, var(--accent) 11%, var(--panel));
+}
+.tr > .td.row-index .row-number,
+.tr > .td.file-row,
+.tr > .td.file-row .file-row-tag {
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  font-weight: 700;
+}
+.tr > .td.file-row .file-row-tag {
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+/* On a dark panel the same mix barely shows: dark mode takes a stronger blue. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tr > .td.row-index,
+  :root:not([data-theme="light"]) .tr > .td.file-row { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); }
+  :root:not([data-theme="light"]) .table-header > .th.row-index-head,
+  :root:not([data-theme="light"]) .table-header > .th.file-row-head { background: color-mix(in srgb, var(--accent) 28%, var(--panel-2)); }
+}
+:root[data-theme="dark"] .tr > .td.row-index,
+:root[data-theme="dark"] .tr > .td.file-row { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); }
+:root[data-theme="dark"] .table-header > .th.row-index-head,
+:root[data-theme="dark"] .table-header > .th.file-row-head { background: color-mix(in srgb, var(--accent) 28%, var(--panel-2)); }
+/* Hovered, the index cell deepens instead of fading to the row's lighter tint. */
+.tr:not(.skeleton):hover > .td.row-index,
+.tr:not(.skeleton):hover > .td.file-row {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
 }
 
 .table-header:not(:has(> .th.file-row-head)) > .th.row-index-head,
