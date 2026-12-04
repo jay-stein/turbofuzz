@@ -225,7 +225,11 @@ test("the board validates on an expanding or rolling window, ranks by any measur
   await expect(page.getByRole("button", { name: "Rolling window" })).toHaveAttribute("aria-pressed", "true");
   await expect(card).toContainText(/each trained on the \d+ days before it \(rolling window\)/);
 
-  await page.getByLabel("Rank by").selectOption("wape");
+  const exp = page.locator(".ts-page [data-ref=metricExp]");
+  await expect(exp).toContainText("MASE: mean absolute scaled error");
+  await page.getByLabel("Judge by").selectOption("wape");
+  await expect(exp).toContainText("WAPE: weighted absolute percentage error");
+  await expect(exp).toContainText(/Its misses add up to [\d.]+% of the total/);
   await expect(page.locator("[data-ref=board] thead th").nth(1)).toContainText("WAPE");
   await expect(page.locator("[data-ref=board] tbody tr").first().locator("td").nth(1)).toHaveText(/%$/);
   await expect(page.locator("[data-ref=board] thead")).toContainText("Folds beaten");

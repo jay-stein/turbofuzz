@@ -12,6 +12,12 @@ export interface MetricInfo {
   label: string;
   /** Lower is better for all but bias, where nearer zero is. */
   short: string;
+  /** A few plain words for the "Judge by" picker. */
+  tag: string;
+  /** What it is, in one plain sentence, for people who have never met it. */
+  plain: string;
+  /** When a forecaster reaches for it, in one plain sentence. */
+  pick: string;
   strengths: string;
   when: string;
   /** HTML (static, ours). */
@@ -25,6 +31,9 @@ export const METRIC_INFO: Record<MetricKey, MetricInfo> = {
   mase: {
     label: "MASE",
     short: "Mean absolute scaled error",
+    tag: "compared with repeating the last cycle",
+    plain: "How big the misses are, compared with the simplest seasonal rule: repeat the same period one cycle back. That rule scores 1.00×; lower is better.",
+    pick: "The default, and the forecaster's standard yardstick (fpp3): it works for any column and any size of number, and never blows up near zero.",
     strengths: "Scale-free, so it compares series of any size, and fine with zeros. Recommended by Hyndman & Koehler (2006). Below 1: the forecast errs less than repeating the last cycle did one cycle ahead in the training data. A multi-step forecast can sit above 1 and still beat repeating the last cycle at the same horizons; the board's \"vs repeat-last-cycle\" column compares like with like.",
     when: "The default: ranking models, and comparing across series or grains.",
     formula: `MASE = MAE &divide; ( <sup>1</sup>&frasl;<sub>T&minus;m</sub> &Sigma;<sub>t=m+1..T</sub> |y<sub>t</sub> &minus; y<sub>t&minus;m</sub>| ), the error of repeating the last cycle (season m) on the training data`,
@@ -32,6 +41,9 @@ export const METRIC_INFO: Record<MetricKey, MetricInfo> = {
   mae: {
     label: "MAE",
     short: "Mean absolute error",
+    tag: "typical miss, in the column's own units",
+    plain: "The average miss per period, in the same units as the column being forecast.",
+    pick: "The easiest to explain to a manager. It cannot compare columns of different sizes.",
     strengths: "In the series' own units, so it reads directly (\"off by 12 kWh on average\"). Big misses count no more than their size. The median forecast minimises it.",
     when: "One series, when the cost of a miss grows in step with its size.",
     formula: `MAE = <sup>1</sup>&frasl;<sub>n</sub> ${SUM} ${E}`,
@@ -39,6 +51,9 @@ export const METRIC_INFO: Record<MetricKey, MetricInfo> = {
   rmse: {
     label: "RMSE",
     short: "Root mean squared error",
+    tag: "big misses count extra",
+    plain: "Like MAE, but each miss is squared before averaging, so one big miss counts far more than several small ones. In the column's own units.",
+    pick: "When big misses are costly: running out of stock or capacity, missing a budget.",
     strengths: "Squares each miss, so a few big misses weigh heavily. In the series' units. The mean forecast minimises it.",
     when: "When big misses hurt far more than small ones (stock-outs, capacity, peak load).",
     formula: `RMSE = &radic;( <sup>1</sup>&frasl;<sub>n</sub> ${SUM} (y<sub>t</sub> &minus; &ycirc;<sub>t</sub>)<sup>2</sup> )`,
@@ -46,6 +61,9 @@ export const METRIC_INFO: Record<MetricKey, MetricInfo> = {
   wape: {
     label: "WAPE",
     short: "Weighted absolute percentage error",
+    tag: "total miss as a % of the total",
+    plain: "Every miss added up, divided by the total of the actual values: one percentage for the whole stretch.",
+    pick: "Common in sales, demand and supply chain. It reads like a percentage, and a zero period does not break it.",
     strengths: "A percentage that business readers grasp. Zeros in single periods do no harm, and busy periods count for more than quiet ones.",
     when: "Sales, demand and volumes, including series with many zeros. Use it for reporting accuracy to people.",
     formula: `WAPE = ${SUM} ${E} &divide; ${SUM} |y<sub>t</sub>|`,
@@ -53,6 +71,9 @@ export const METRIC_INFO: Record<MetricKey, MetricInfo> = {
   smape: {
     label: "sMAPE",
     short: "Symmetric mean absolute percentage error",
+    tag: "a softened MAPE",
+    plain: "Like MAPE, but each miss is divided by the average of the actual and the forecast, so forecasts that run low are not favoured as much.",
+    pick: "To compare with the M3 and M4 forecasting competitions. Still shaky near zero.",
     strengths: "A percentage bounded from 0 to 200%, and the measure of the M3 and M4 forecasting competitions.",
     when: "Comparing with published competition results. Avoid it near zero: there the denominator is tiny.",
     formula: `sMAPE = <sup>1</sup>&frasl;<sub>n</sub> ${SUM} 2${E} &divide; (|y<sub>t</sub>| + |&ycirc;<sub>t</sub>|)`,
@@ -60,6 +81,9 @@ export const METRIC_INFO: Record<MetricKey, MetricInfo> = {
   mape: {
     label: "MAPE",
     short: "Mean absolute percentage error",
+    tag: "average % miss per period",
+    plain: "Each period's miss as a percentage of that period's actual value, then averaged.",
+    pick: "Familiar, but it explodes near zero and rewards forecasts that run low. Trust WAPE or MASE over it.",
     strengths: "The most familiar percentage error. Each period counts the same.",
     when: "Positive series well away from zero, when people expect it. It is undefined at zero, explodes near zero, and punishes over-forecasts more than under-forecasts, so it favours forecasts that run low.",
     formula: `MAPE = <sup>1</sup>&frasl;<sub>n</sub> ${SUM} ${E} &divide; |y<sub>t</sub>| (periods where y<sub>t</sub> &ne; 0)`,
@@ -67,6 +91,9 @@ export const METRIC_INFO: Record<MetricKey, MetricInfo> = {
   bias: {
     label: "Bias",
     short: "Mean error, as a share of the actuals",
+    tag: "too high or too low on average?",
+    plain: "The forecast minus the actual, added up with its sign and shown as a share of the total: does the model lean high or low?",
+    pick: "Not an accuracy score: a model can have no bias and still miss a lot. Check it beside one of the others, for stock or budgets.",
     strengths: "Shows direction, which the others hide: positive means the forecast runs high, negative means low. A model can have a small error and still lean one way every time.",
     when: "Alongside an error measure: ordering stock or setting budgets, where a lean in one direction costs more than noise. Nearer zero is better.",
     formula: `Bias = ${SUM} (&ycirc;<sub>t</sub> &minus; y<sub>t</sub>) &divide; ${SUM} |y<sub>t</sub>|`,

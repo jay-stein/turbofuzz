@@ -166,6 +166,7 @@ const TEMPLATE = `
           <div class="ts-tb" data-for="forecast" hidden>
             <div class="ts-ctl"><span>Forecast ahead</span><div class="ts-stepper"><button type="button" data-ref="hMinus" aria-label="Forecast less far ahead">&minus;</button><span class="ts-stepnum"><input type="number" class="ts-num" data-ref="hNum" min="1" step="1" aria-label="How far ahead to forecast"><span class="ts-numunit" data-ref="hUnit"></span></span><button type="button" data-ref="hPlus" aria-label="Forecast further ahead">+</button></div><div class="ts-seg" data-ref="hPresets" role="group" aria-label="How far ahead"></div><span class="ts-note" data-ref="hMax"></span></div>
             <div class="ts-ctl" title="How sure the shaded range is meant to be. The inner band holds the real value that share of the time; the outer band is optional (clear it to hide it). Both come from the spread of this model's own backtest errors."><span>Bands</span><span class="ts-bands"><input type="number" class="ts-num ts-band-in" data-ref="bandInner" min="50" max="99.9" step="1" aria-label="Inner band, percent"><span class="ts-numunit">%</span><span class="ts-band-and">and</span><input type="number" class="ts-num ts-band-in" data-ref="bandOuter" min="50" max="99.9" step="1" placeholder="off" aria-label="Outer band, percent (empty for none)"><span class="ts-numunit">%</span></span></div>
+            <div class="ts-ctl ts-ctl-key"><label for="ts-metric">Judge by</label><select id="ts-metric" class="ts-select ts-select-key" data-ref="metricSel" title="The error measure that ranks the models and picks the Auto model, the line on the chart">${METRIC_KEYS.map((k) => `<option value="${k}">${METRIC_INFO[k].label}: ${METRIC_INFO[k].tag}${k === "mase" ? " (default)" : ""}</option>`).join("")}</select><button type="button" class="ts-help-dot" data-ref="guideBtn2" aria-label="Which model, and why? What each measure means" title="Every measure, with its formula">?</button></div>
             <div class="ts-ctl"><span>Drivers</span><div class="ts-drivers" data-ref="drivers"></div></div>
             <span class="ts-note" data-ref="trainNote"></span>
             <button class="ts-ghost" type="button" data-ref="splitReset">Forecast from latest</button>
@@ -174,6 +175,7 @@ const TEMPLATE = `
             <span class="ts-note">Built from every complete hour and day in the data, whatever the grain above.</span>
           </div>
         </div>
+        <div class="ts-metric-exp" data-ref="metricExp" aria-live="polite" hidden></div>
         <div class="ts-card-head">
           <div class="ts-legend" data-ref="legend"></div>
           <div class="ts-head-actions">
@@ -228,7 +230,6 @@ const TEMPLATE = `
         <button class="ts-fold" type="button" data-fold="hood" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><b>Under the hood</b><span class="ts-note">Checks, validation, flexibility and the model card, for analysts</span></button>
         <div class="ts-fold-body" data-ref="foldHood" hidden>
         <div class="ts-hood-controls">
-          <div class="ts-ctl ts-ctl-key"><label for="ts-metric">Rank by</label><select id="ts-metric" class="ts-select ts-select-key" data-ref="metricSel" title="Picks the Auto model, the line on the chart">${METRIC_KEYS.map((k) => `<option value="${k}">${METRIC_INFO[k].label} · ${METRIC_INFO[k].short}${k === "mase" ? " (default)" : ""}</option>`).join("")}</select><button type="button" class="ts-help-dot" data-ref="guideBtn2" aria-label="Which model, and why? What each measure means" title="What each measure means">?</button></div>
           <div class="ts-ctl"><span title="A power transformation makes swings that grow with the level steadier before the smoothing and regression models learn. Off by default: on five monthly benchmark sets it did not help.">Transform</span><div class="ts-seg" data-ref="trSeg" role="group" aria-label="Transformation"><button type="button" data-tr="none" title="Models learn from the series as it is">None</button><button type="button" data-tr="auto" title="Box-Cox, with the power chosen by Guerrero's method on the history before the first fold">Box-Cox (auto)</button><button type="button" data-tr="log" title="The natural log: swings that grow in proportion to the level become steady">Log</button></div></div>
           <div class="ts-ctl"><span>Validate</span><div class="ts-seg" data-ref="cvSeg" role="group" aria-label="Validation window"><button type="button" data-cv="expanding" title="Each backtest trains on everything before it">Expanding window</button><button type="button" data-cv="rolling" title="Each backtest trains on a fixed-length window that slides forward">Rolling window</button></div></div>
         </div>
@@ -1392,6 +1393,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     fold.setAttribute("aria-expanded", String(open));
     for (const b of host.querySelectorAll<HTMLButtonElement>(".ts-modes [data-mode]")) { const on = b.dataset.mode === ui.mode; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; }
     for (const tb of host.querySelectorAll<HTMLElement>(".ts-tb")) tb.hidden = tb.dataset.for !== ui.mode;
+    if (ui.mode !== "forecast") ref("metricExp").hidden = true;
     // Range presets follow the grain: days to months below a day, months to years above.
     const pr = ref("presets");
     if (pr.dataset.grain !== gr.id) {
@@ -1646,9 +1648,38 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
    */
   function missLine(mae: number, wape: number, s: TsSnapshot): string {
     if (!Number.isFinite(mae)) return "";
-    const unit = s.cfg.agg === "count" ? "rows" : escapeHtml(measureWord(s));
     const share = Number.isFinite(wape) ? `, <b>${(wape * 100).toFixed(wape < 0.1 ? 1 : 0)}%</b> of the total <abbr title="Weighted absolute percentage error: total absolute error over total actuals">(WAPE)</abbr>` : "";
-    return `<div class="ts-miss">On earlier stretches of this series it missed by <b>${metricText("mae", mae)}</b> ${unit} per ${s.A.g.noun} on average <abbr title="Mean absolute error, in the series' own units">(MAE)</abbr>${share}. <button type="button" class="ts-link" data-miss-metric="1" title="Change which measure ranks the models">Rank by another measure</button></div>`;
+    return `<div class="ts-miss">On earlier stretches of this series it missed by <b>${metricText("mae", mae)}</b> ${s.cfg.agg === "count" ? "rows " : ""}per ${s.A.g.noun} on average${s.cfg.agg === "count" ? "" : `, ${unitsOf(s)}`} <abbr title="Mean absolute error, in the series' own units">(MAE)</abbr>${share}. <button type="button" class="ts-link" data-miss-metric="1" title="Change which measure ranks the models">Judge by another measure</button></div>`;
+  }
+  /** Units named by their column, never a bare word lifted from its name ("LBS"). HTML. */
+  function unitsOf(s: TsSnapshot): string { return s.cfg.agg === "count" ? "in rows" : `in the units of “${measureWord(s)}”`; }
+  /**
+   * The strip under the toolbar: what the chosen measure is, what it says about the model on the chart in this
+   * series' own numbers, and when a forecaster reaches for it. For people who have never met WAPE.
+   */
+  function renderMetricExp(s: TsSnapshot, M: ModelRun, sel: ModelKey | null): void {
+    const box = ref("metricExp");
+    if (ui.mode !== "forecast" || !sel) { box.hidden = true; return; }
+    const mk = ui.metric, info = METRIC_INFO[mk], m = M.models[sel], v = m.metrics[mk];
+    const name = `<b>${escapeHtml(MODEL_INFO[sel].name)}</b>`, noun = s.A.g.noun, units = unitsOf(s);
+    const what = s.cfg.agg === "count" ? "rows" : `“${measureWord(s)}”`;
+    const p = (x: number): string => `${(Math.abs(x) * 100).toFixed(Math.abs(x) < 0.1 ? 1 : 0)}%`;
+    let eg = "";
+    if (v === v && Number.isFinite(v)) {
+      switch (mk) {
+        case "mase": eg = `${name} scores <b>${v.toFixed(2)}×</b>: ${Math.abs(Math.round((1 - v) * 100))}% ${v <= 1 ? "less" : "more"} error than repeating the last ${cycleWord(s)}.`; break;
+        case "mae": eg = `${name} misses by about <b>${metricText("mae", v)}</b> in a typical ${noun}, ${units}.`; break;
+        case "rmse": eg = `${name}: <b>${metricText("rmse", v)}</b> ${units}, against an MAE of ${metricText("mae", m.metrics.mae)}. The further RMSE sits above MAE, the more a few big misses dominate.`; break;
+        case "wape": eg = `${name}: <b>${p(v)}</b>. Its misses add up to ${p(v)} of the total ${what}.`; break;
+        case "mape": case "smape": eg = `${name}: <b>${p(v)}</b>. A typical ${noun} is off by about ${p(v)} of its actual value.`; break;
+        case "bias": eg = `${name}: <b>${metricText("bias", v)}</b>. Its forecasts run about ${p(v)} too ${v >= 0 ? "high" : "low"} overall.`; break;
+      }
+    }
+    const caution = percentErrorCaution(mk, s.A.yModel.slice(0, s.A.modelN));
+    box.innerHTML = `<div><span class="ts-mx-k">What it is</span><b class="ts-mx-h">${info.label}: ${escapeHtml(info.short.toLowerCase())}</b><p>${escapeHtml(info.plain)}</p></div>`
+      + `<div><span class="ts-mx-k">On this series</span><p>${eg || "Not available for this model."}</p></div>`
+      + `<div><span class="ts-mx-k">When to use it</span><p>${escapeHtml(info.pick)}${caution ? ` <span class="ts-warn">${escapeHtml(caution)}.</span>` : ""}</p></div>`;
+    box.hidden = false;
   }
   function renderHeroBadge(s: TsSnapshot, key: ModelKey | null): void {
     const badge = ref("heroBadge"), M = models();
@@ -2221,8 +2252,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   function renderBoard(): void {
     const s = snap as TsSnapshot, board = ref("board"), card = ref("modelCard");
     const M = models();
-    if (!M || !s.futures) { board.innerHTML = `<tbody><tr><td class="ts-emptycell">${"error" in s.models ? escapeHtml(s.models.error) : ""}</td></tr></tbody>`; card.innerHTML = ""; ref("boardCompact").innerHTML = ""; return; }
+    if (!M || !s.futures) { board.innerHTML = `<tbody><tr><td class="ts-emptycell">${"error" in s.models ? escapeHtml(s.models.error) : ""}</td></tr></tbody>`; card.innerHTML = ""; ref("boardCompact").innerHTML = ""; ref("metricExp").hidden = true; return; }
     const sel = selectedModel(s, ui) as ModelKey, fut = s.futures;
+    renderMetricExp(s, M, sel);
     const fullYard = sel === "sn" ? null : yardstickOf(s, M, sel).key;
     const heldMode = M.T < s.A.modelN && fut.sn.held?.ratio != null;
     const mk = ui.metric, best = M.auto[mk].pick;
@@ -2233,7 +2265,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     for (const b of ref("cvSeg").querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed", String(b.dataset.cv === M.cv));
     for (const b of ref("trSeg").querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed", String(b.dataset.tr === s.cfg.transform));
     ref<HTMLSelectElement>("metricSel").value = mk;
-    ref("boardNote").innerHTML = `Ranked by <b>${info.label}</b> (${info.short.toLowerCase()}), ${M.cv} window, ${M.origins.length} folds. Change both in the toolbar above the chart.`;
+    ref("boardNote").innerHTML = `Ranked by <b>${info.label}</b> (${info.short.toLowerCase()}), ${M.cv} window, ${M.origins.length} folds. Change the measure with Judge by, above the chart.`;
     board.innerHTML = `<thead><tr><th>Model</th><th title="${info.short}: ${mk === "bias" ? "nearer zero is better" : "lower is better"}">${info.label} <small>${mk === "bias" ? "nearer 0 is better" : "lower is better"}</small></th><th>${heldMode ? "Held-out" : "Backtest"} error vs repeat-last-cycle</th><th>Grade</th><th title="Selection folds where it beat repeating the last cycle">Folds beaten</th>${M.lockbox ? `<th title="The last fold, held back: never used to rank or pick, so its score is not flattered by the choice">Unseen fold <small>${info.label}, rank</small></th>` : ""}<th>${heldMode ? "Held-out check" : "Band check"}</th></tr></thead><tbody>` +
       keys.map((k) => {
         const m = M.models[k], r = ratioOf(s, k), gd = grade(r, k), f = fut[k], v = size(k);
