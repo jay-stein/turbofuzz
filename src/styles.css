@@ -10615,28 +10615,79 @@ label.null-row {
   padding: var(--page-pad) var(--page-pad) 32px;
 }
 
+/* Centred column, the same width as Clean, so moving between the two pages does not shift the content. */
 .overview {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  max-width: 1400px;
+  gap: 22px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
 }
 
 .overview-dataset {
   display: flex;
-  align-items: center;
-  gap: 8px 6px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 12px;
   font-size: var(--fs-md);
 }
 
+.overview-dataset-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .overview-facts {
-  flex-basis: 100%;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
+
+.overview-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* How the file was read: small spaced labels on the left, the read on the right, hairlines between. */
+.overview-read {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-subtle);
+}
+.overview-read-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.overview-read-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.overview-read-row[hidden] { display: none; }
+.overview-read-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.overview-read-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.overview-archetype-name { font-weight: 600; }
+/* The archetype's evidence is a sentence: its change link runs on after it rather than wrapping alone. */
+.overview-archetype .overview-read-value { display: block; }
+.overview-archetype .overview-archetype-change { margin-left: 8px; }
 
 .overview-title {
   margin: 0;
@@ -10685,37 +10736,8 @@ label.null-row {
   padding: 2px 8px;
 }
 
-.overview-header-note {
-  flex-basis: 100%;
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
-}
-.overview-header-note[hidden] { display: none; }
-
-
-.overview-types {
-  flex-basis: 100%;
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
-}
-
-.overview-archetype {
-  flex-basis: 100%;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
-}
-
-/* The read of the file (header, types, what it looks like) is one quiet block of small lines. */
-.overview-archetype-text {
-  color: var(--text-dim);
-}
+.overview-archetype-text { color: var(--text-dim); }
+.overview-archetype-name { color: var(--text); }
 
 .overview-archetype-change {
   font-size: var(--fs-sm);
@@ -10766,57 +10788,74 @@ label.null-row {
   margin-bottom: 0;
 }
 
-/* The file's facts on the left, its data-quality score and Excel report on the right. */
+/* One hero card, as on Clean: the file's facts on the left, its data-quality score and Excel report on
+   the right behind a hairline. On a narrow window the score drops below and the hairline turns. */
 .overview-top {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px 24px;
-}
-.overview-top > .overview-dataset { flex: 999 1 420px; min-width: 0; }
-.overview-score {
-  flex: 1 1 380px;
-  max-width: 520px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 18px;
+  align-items: stretch;
   background: var(--panel);
   border: 1px solid var(--border-card);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
+  /* Clips the score's tint to the card's corners; flex: none stops the clip letting the column squash it. */
+  overflow: hidden;
+  flex: none;
+}
+.overview-top > .overview-dataset { flex: 999 1 460px; min-width: 0; padding: 22px 24px 18px; }
+.overview-score {
+  flex: 1 1 400px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 24px;
+  /* An inset hairline: it shows on the left beside the facts and on top once wrapped below them. */
+  box-shadow: -1px 0 0 var(--border-subtle), 0 -1px 0 var(--border-subtle);
+  background: color-mix(in srgb, var(--panel-2) 45%, var(--panel));
 }
 .overview-score[hidden] { display: none; }
-.qp-ring.overview-score-ring { width: 88px; height: 88px; }
-.qp-ring.overview-score-ring::before { inset: 8px; }
-.qp-ring.overview-score-ring .qp-ring-value { font-size: 22px; }
+.qp-ring.overview-score-ring { width: 104px; height: 104px; }
+.qp-ring.overview-score-ring::before { inset: 9px; background: color-mix(in srgb, var(--panel-2) 45%, var(--panel)); }
+.qp-ring.overview-score-ring .qp-ring-value { font-size: 26px; }
 .overview-score-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.overview-score-title { display: flex; gap: 8px; align-items: center; font-size: var(--fs-xl); font-weight: 600; }
+.overview-score-title { display: flex; gap: 8px; align-items: center; font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; }
 .overview-score-line { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: var(--fs-sm); color: var(--text-dim); }
 .overview-score-actions { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 2px; }
 .overview-score-note { font-size: var(--fs-sm); color: var(--text-dim); }
-/* White face and green type, so the green Excel mark keeps its edge. */
+/* A plain secondary button carrying the Excel mark at icon size: the mark is the only green, so it
+   reads as part of the button rather than a badge stuck on it. */
 .overview-excel {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   height: var(--control-h);
-  padding: 0 12px 0 8px;
-  border: 1px solid #107c41;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--panel);
-  color: #0e6b38;
+  color: var(--text);
   font-weight: 600;
   cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
 }
-.overview-excel:hover:not(:disabled) { background: color-mix(in srgb, #107c41 8%, var(--panel)); }
+.overview-excel:hover:not(:disabled) {
+  background: color-mix(in srgb, #107c41 6%, var(--panel));
+  border-color: color-mix(in srgb, #107c41 55%, var(--border));
+}
+.overview-excel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .overview-excel:disabled { cursor: progress; opacity: 0.75; }
-.overview-excel .cmp-excel-logo { width: 22px; height: 22px; flex: none; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .overview-excel { color: #6ee7a0; border-color: #1f9d5a; }
+/* The shared mark is drawn for the big report box (52px on a pale tile); here it is a bare 18px icon. */
+.overview-excel .cmp-excel-logo {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  flex: none;
 }
-:root[data-theme="dark"] .overview-excel { color: #6ee7a0; border-color: #1f9d5a; }
+/* Its sheet is white, which vanishes on a white button: a pale green sheet keeps the mark whole. */
+.overview-excel .cmp-excel-logo > rect:first-of-type { fill: #dff3e8; opacity: 1; }
+.overview-excel-arrow { color: var(--text-dim); font-weight: 500; }
 
 /* Missing values and All columns: the heading folds its section to one summary line. */
 .overview-fold {
@@ -10897,24 +10936,46 @@ label.null-row {
 
 .health-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
 }
 
+/* Nothing to warn about: one quiet green line in a card, where the tiles would be. */
 .overview-clear {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
   font-size: var(--fs-md);
-  color: var(--text-dim);
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.overview-clear-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ok-text, var(--ok));
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
 }
 
 .health-tile {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   border: 1px solid var(--border-card);
   border-radius: var(--radius-card);
   background: var(--panel);
   box-shadow: var(--shadow-card);
-  padding: 12px 14px;
+  padding: 14px 16px;
 }
 
 .health-tile-fix {
@@ -10922,11 +10983,13 @@ label.null-row {
   font: inherit;
   color: inherit;
   cursor: pointer;
+  transition: border-color 0.12s, transform 0.12s;
 }
-.health-tile-fix:hover { border-color: var(--qa-warn); }
+.health-tile-fix:hover { border-color: var(--qa-warn); transform: translateY(-1px); }
 .health-tile-fix:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .health-fix {
-  margin-top: 2px;
+  margin-top: auto;
+  padding-top: 6px;
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--accent);
@@ -10938,7 +11001,8 @@ label.null-row {
 }
 
 .health-value {
-  font-size: var(--fs-xl);
+  font-size: 24px;
+  line-height: 1.15;
   font-weight: 700;
   font-family: var(--mono);
 }
@@ -10970,10 +11034,12 @@ label.null-row {
   gap: 12px;
 }
 
+/* Each card carries its urgency: red for a problem in the data, amber for something to check,
+   neutral for a suggestion. --tone drives the tint, the border, the icon and the tag together. */
 .next-step-card {
+  --tone: var(--text-dim);
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   border: 1px solid var(--border-card);
   border-radius: var(--radius-card);
@@ -10981,10 +11047,61 @@ label.null-row {
   box-shadow: var(--shadow-card);
   padding: 14px 16px;
 }
+.next-step-card[data-tone="fix"] {
+  --tone: var(--danger);
+  background: color-mix(in srgb, var(--danger) 6%, var(--panel));
+  border-color: color-mix(in srgb, var(--danger) 32%, var(--border-card));
+}
+.next-step-card[data-tone="check"] {
+  --tone: var(--qa-warn);
+  background: color-mix(in srgb, var(--qa-warn) 7%, var(--panel));
+  border-color: color-mix(in srgb, var(--qa-warn) 38%, var(--border-card));
+}
+.next-step-card[data-tone="idea"] { --tone: var(--accent); }
+
+.next-step-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 14%, var(--panel));
+  color: var(--tone);
+  font-weight: 700;
+  font-size: var(--fs-md);
+  line-height: 1;
+}
+
+.next-step-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.next-step-tag {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--label-track);
+  color: var(--tone);
+}
 
 .next-step-text {
   font-size: var(--fs-lg);
   font-weight: 600;
+}
+
+.next-step-card > button {
+  flex: none;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, var(--border));
+}
+.next-step-card > button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tone) 8%, var(--panel));
+  border-color: color-mix(in srgb, var(--tone) 60%, var(--border));
 }
 
 .overview-column-grid {
@@ -12751,10 +12868,10 @@ label.null-row {
 
 /* ---------- polish: stat tiles, chart colour ---------- */
 
+/* A warning tile: the ordinary card with an amber figure; the link under it is the fix. */
 .health-tile.warn {
   background: var(--panel);
-  border-color: var(--border);
-  border-left: 3px solid var(--qa-warn);
+  border-color: var(--border-card);
 }
 
 .health-tile.warn .health-value {
@@ -16597,16 +16714,16 @@ button.qp-tile:hover {
 
 /* The header note on the Overview asks to be looked at: a wrong guess here spoils everything after it.
    Theme A: an amber dot flags the guess; the button is the ordinary secondary one. */
-.overview-header-note::before {
+.overview-header-note-text::before {
   content: "";
-  align-self: center;
-  flex: none;
+  display: inline-block;
   width: 7px;
   height: 7px;
+  margin-right: 8px;
+  vertical-align: 0.1em;
   border-radius: 50%;
   background: var(--qa-warn);
 }
-.overview-header-note { gap: 8px; }
 /* The import guess's override: light orange so a wrong read is easy to act on. */
 .overview-read-fix {
   --read-fix-bg: #fff1e3;

@@ -164,6 +164,24 @@ export interface DatasetSourceInfo {
 export const STATS_ICON =
   '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12v6"/><path d="M13 10v8"/><path d="M16 14v4"/>';
 
+/**
+ * How urgent each next step is, so the cards can be read at a glance: red for something wrong in the data,
+ * amber for something worth checking, neutral for a suggestion.
+ */
+const NEXT_STEP_TONE: Record<NextStep["id"], { tone: "fix" | "check" | "idea"; tag: string; icon: string }> = {
+  sentinels: { tone: "fix", tag: "Needs fixing", icon: "!" },
+  emptyColumns: { tone: "fix", tag: "Needs fixing", icon: "!" },
+  duplicates: { tone: "fix", tag: "Needs fixing", icon: "!" },
+  empties: { tone: "fix", tag: "Needs fixing", icon: "!" },
+  nullTokens: { tone: "fix", tag: "Needs fixing", icon: "!" },
+  dateOrder: { tone: "check", tag: "Worth a look", icon: "?" },
+  fixes: { tone: "check", tag: "Worth a look", icon: "?" },
+  nearDuplicates: { tone: "check", tag: "Worth a look", icon: "?" },
+  constant: { tone: "check", tag: "Worth a look", icon: "?" },
+  combineDate: { tone: "idea", tag: "Suggestion", icon: "→" },
+  chart: { tone: "idea", tag: "Suggestion", icon: "→" },
+};
+
 function plural(count: number, singular: string, plural = `${singular}s`): string {
   return count === 1 ? singular : plural;
 }
@@ -614,11 +632,11 @@ export class Overview {
           });
     this.archetype = chosen.id;
     const datasetLine = this.buildDatasetLine(loaded, source);
-    datasetLine.append(this.buildArchetypeLine(guesses, chosen));
+    (datasetLine.querySelector(".overview-read") ?? datasetLine).append(this.buildArchetypeLine(guesses, chosen));
 
-    // The file and its score share the top row. Next steps lead the body: they are the most
-    // actionable thing on the screen. The missing-values map sits above the column cards, and
-    // either can be minimised to one line.
+    // The file and its score share one hero card, as on Clean. Next steps lead the body: they are
+    // the most actionable thing on the screen. The missing-values map sits above the column cards,
+    // and either can be minimised to one line.
     const top = el("div", { class: "overview-top" }, [datasetLine, this.buildScoreCard()]);
     this.root.append(
       top,
@@ -685,7 +703,9 @@ export class Overview {
             ? "Building the workbook: it waits for the sensitive-data scan and the repeated-rows count, then downloads"
             : "A formatted workbook of the whole file: score and dimensions, every column profiled, findings, checks and rules, failing cells, relationships and sensitive columns",
         },
-        [excelLogo(), el("span", {}, [this.excelBusy ? "Building Excel report…" : "Excel report ↓"])],
+        this.excelBusy
+          ? [excelLogo(), el("span", {}, ["Building Excel report…"])]
+          : [excelLogo(), el("span", {}, ["Excel report ", el("span", { class: "overview-excel-arrow" }, ["↓"])])],
       ) as HTMLButtonElement;
       excel.disabled = this.excelBusy;
       const raw = el("input", { type: "checkbox", class: "qp-raw-switch" }) as HTMLInputElement;
@@ -770,12 +790,15 @@ export class Overview {
     guesses: readonly ArchetypeGuess[],
     chosen: ArchetypeGuess,
   ): HTMLElement {
-    const line = el("div", { class: "overview-archetype" });
+    const line = el("div", { class: "overview-read-row overview-archetype" });
+    const value = el("span", { class: "overview-read-value" });
+    line.append(el("span", { class: "overview-read-label" }, ["Looks like"]), value);
     const confidence = chosen.confidence >= 0.99 ? "" : ` · ${Math.round(chosen.confidence * 100)}%`;
     const evidence = chosen.evidence.length > 0 ? ` — ${chosen.evidence.join(", ")}` : "";
-    line.append(
+    value.append(
       el("span", { class: "overview-archetype-text", title: evidence.trim() }, [
-        `Looks like: ${chosen.label}${confidence}${evidence}`,
+        el("strong", { class: "overview-archetype-name" }, [chosen.label]),
+        `${confidence}${evidence}`,
       ]),
     );
     const change = el(
@@ -790,7 +813,7 @@ export class Overview {
       }));
       openMenu(change, items);
     });
-    line.append(change);
+    value.append(change);
     return line;
   }
 
@@ -877,41 +900,45 @@ export class Overview {
     ];
     if (source !== undefined && source.sizeLabel !== null) facts.push(source.sizeLabel);
     facts.push(`${Math.round(loaded.ingestMs)} ms`);
-    // The file name is the page's title, front-page style; the facts sit under it.
-    line.append(
+    // The file name is the page's title, front-page style; the facts sit under it and the stats report
+    // sits level with it. Badges follow, then how the file was read as labelled rows.
+    const head = el("div", { class: "overview-dataset-head" }, [
       el("div", { class: "overview-facts" }, [
         el("h1", { class: "overview-title", title: loaded.name }, [loaded.name]),
         el("span", { class: "overview-facts-line" }, [facts.join(" · ")]),
       ]),
-    );
+    ]);
+    line.append(head);
+    const badges = el("div", { class: "overview-badges" });
+    line.append(badges);
 
     const format = formatLabelFor(loaded.name);
     if (format !== null) {
-      line.append(el("span", { class: "overview-badge" }, [format]));
+      badges.append(el("span", { class: "overview-badge" }, [format]));
     }
     const delimiter = delimiterLabel(loaded.delimiter);
     if (delimiter !== null) {
-      line.append(el("span", { class: "overview-badge" }, [delimiter]));
+      badges.append(el("span", { class: "overview-badge" }, [delimiter]));
     }
     if (loaded.encoding === "utf-8") {
-      line.append(el("span", { class: "overview-badge" }, ["UTF-8"]));
+      badges.append(el("span", { class: "overview-badge" }, ["UTF-8"]));
     } else if (loaded.encoding === "utf-8-repaired") {
-      line.append(
+      badges.append(
         el("span", { class: "overview-badge warn", title: "Mostly valid UTF-8, but some bytes could not be read as text. Each shows as the replacement character (�). The rest of the file is read correctly." }, ["UTF-8 · bad bytes replaced"]),
       );
     } else if (loaded.encoding === "windows-1252") {
-      line.append(
+      badges.append(
         el("span", { class: "overview-badge", title: "Not valid UTF-8, so it was read as windows-1252, the usual legacy encoding. If accents look wrong, the file may use another encoding." }, ["windows-1252"]),
       );
     } else if (loaded.encoding === "utf-16le" || loaded.encoding === "utf-16be") {
-      line.append(el("span", { class: "overview-badge", title: "Read as UTF-16 (the layout Excel calls Unicode Text)." }, [loaded.encoding === "utf-16le" ? "UTF-16 LE" : "UTF-16 BE"]));
+      badges.append(el("span", { class: "overview-badge", title: "Read as UTF-16 (the layout Excel calls Unicode Text)." }, [loaded.encoding === "utf-16le" ? "UTF-16 LE" : "UTF-16 BE"]));
     } else if (loaded.encoding === "utf-32le" || loaded.encoding === "utf-32be") {
-      line.append(el("span", { class: "overview-badge", title: "Read as UTF-32, announced by the byte-order mark at the start of the file." }, [loaded.encoding === "utf-32le" ? "UTF-32 LE" : "UTF-32 BE"]));
+      badges.append(el("span", { class: "overview-badge", title: "Read as UTF-32, announced by the byte-order mark at the start of the file." }, [loaded.encoding === "utf-32le" ? "UTF-32 LE" : "UTF-32 BE"]));
     }
     const replaced = loaded.type === "loaded" ? loaded.ragged?.replaced : undefined;
     if (replaced !== undefined) {
       const many = replaced.count === 1 ? "1 character" : `${replaced.count.toLocaleString()} characters`;
-      line.append(
+      badges.append(
         el(
           "span",
           { class: "overview-badge warn", title: `${many} in the file could not be read as text and show as the replacement character (�). The first is on line ${replaced.line.toLocaleString()}. The rest of the file is read correctly; look at those rows, or check how the file was saved.` },
@@ -929,24 +956,39 @@ export class Overview {
       [svgIcon(STATS_ICON, "stats-report-icon"), "Stats report"],
     ) as HTMLButtonElement;
     stats.addEventListener("click", () => this.callbacks.onOpenStats());
-    line.append(stats);
+    head.append(stats);
+    if (badges.childNodes.length === 0) badges.remove();
 
-    const note = el("div", { class: "overview-header-note" });
-    note.append(el("span", { class: "overview-header-note-text" }, [this.headerNote ?? ""]));
+    // How the file was read: one labelled row each for the import guess, the column types and the
+    // table's kind (the archetype row is added by render).
+    const read = el("div", { class: "overview-read" });
+    const note = el("div", { class: "overview-read-row overview-header-note" });
+    note.append(
+      el("span", { class: "overview-read-label" }, ["Read as"]),
+      el("span", { class: "overview-read-value" }, [
+        el("span", { class: "overview-header-note-text" }, [this.headerNote ?? ""]),
+      ]),
+    );
     const change = el(
       "button",
       { class: "small overview-read-fix", type: "button", title: "Change what the columns are split on, where the header row is, which rows to skip, and where the data ends" },
       ["Not right? Change how it was read…"],
     );
     change.addEventListener("click", () => this.callbacks.onImportSettings?.());
-    note.append(change);
+    note.lastElementChild?.append(change);
     note.hidden = this.headerNote === null;
-    line.append(note);
+    read.append(note);
 
     const types = typeMix(loaded.columns);
     if (types !== "") {
-      line.append(el("div", { class: "overview-types" }, [types]));
+      read.append(
+        el("div", { class: "overview-read-row" }, [
+          el("span", { class: "overview-read-label" }, ["Columns"]),
+          el("span", { class: "overview-read-value overview-types" }, [types]),
+        ]),
+      );
     }
+    line.append(read);
     return line;
   }
 
@@ -963,7 +1005,8 @@ export class Overview {
     const tiles = healthTiles(columns, stats);
     if (tiles.every((tile) => !tile.warn)) {
       return el("div", { class: "overview-clear" }, [
-        "✓ No duplicates, no empty cells, no outliers",
+        el("span", { class: "overview-clear-icon", "aria-hidden": "true" }, ["✓"]),
+        "No duplicates, no empty cells, no outliers",
       ]);
     }
     const wrap = el("div", { class: "health-tiles" });
@@ -1006,7 +1049,7 @@ export class Overview {
           },
           [
             el("span", { class: "health-value" }, [String(unified.fix)]),
-            el("span", { class: "health-label" }, [`${plural(unified.fix, "issue needs", "issues need")} fixing · ${unified.review} worth reviewing`]),
+            el("span", { class: "health-label" }, [`${plural(unified.fix, "Issue needs", "Issues need")} fixing · ${unified.review} worth reviewing`]),
             el("span", { class: "health-fix" }, ["Review all…"]),
           ],
         ) as HTMLButtonElement;
@@ -1041,8 +1084,15 @@ export class Overview {
     section.append(el("h2", { class: "overview-heading" }, ["Next steps"]));
     const list = el("div", { class: "next-step-list" });
     for (const step of pickNextSteps(columns, stats, rowCount, this.archetype, this.statedCodes, readSettings().dateOrder !== "")) {
-      const card = el("div", { class: "next-step-card" });
-      card.append(el("span", { class: "next-step-text" }, [step.text]));
+      const tone = NEXT_STEP_TONE[step.id];
+      const card = el("div", { class: "next-step-card", "data-tone": tone.tone });
+      card.append(
+        el("span", { class: "next-step-icon", "aria-hidden": "true" }, [tone.icon]),
+        el("div", { class: "next-step-body" }, [
+          el("span", { class: "next-step-tag" }, [tone.tag]),
+          el("span", { class: "next-step-text" }, [step.text]),
+        ]),
+      );
       const button = el(
         "button",
         { class: "ghost small", type: "button" },
