@@ -10,9 +10,15 @@ const BUCKET_HEIGHT = 1.4;
 const HEAD_HEIGHT = 34;
 const SPARK_GAP = 8;
 const MIN_SPARK_BARS = 26;
-/** Present data is quiet; a gap is the loudest colour on the page (orange, readable on light and dark). */
-const MISSING_LIGHT: readonly [number, number, number] = [234, 88, 12];
-const MISSING_DARK: readonly [number, number, number] = [251, 146, 60];
+/**
+ * Present data is a soft green, a gap a strong red: read at a glance as "fine" and "missing". The red is
+ * also far darker (light theme) or brighter (dark theme) than the green, so the gaps still stand out
+ * to someone who cannot tell red from green.
+ */
+const MISSING_LIGHT: readonly [number, number, number] = [220, 38, 38];
+const MISSING_DARK: readonly [number, number, number] = [248, 113, 113];
+const PRESENT_LIGHT: readonly [number, number, number] = [22, 163, 74];
+const PRESENT_DARK: readonly [number, number, number] = [34, 197, 94];
 const MONO = '"JetBrains Mono", ui-monospace, Consolas, monospace';
 
 function mix(a: readonly number[], b: readonly number[], t: number): [number, number, number] {
@@ -171,6 +177,9 @@ export class MissingnessChart {
   private hoverBucket: number | null = null;
   private hoverColumn: number | null = null;
   private observer: ResizeObserver | null = null;
+  private themeObserver: MutationObserver | null = null;
+  private schemeQuery: MediaQueryList | null = null;
+  private readonly onSchemeChange = (): void => this.schedule();
   private queued = false;
   private disposed = false;
 
@@ -197,10 +206,20 @@ export class MissingnessChart {
     this.canvas.addEventListener("pointerleave", () => this.clearHover());
     wrap.append(this.canvas, this.tooltip);
     this.caption = el("div", { class: "missingness-caption" }, [""]);
-    root.append(head, this.summary, wrap, this.caption);
+    // The summary, map and caption share one card; the heading stays outside it like other sections.
+    root.append(head, el("div", { class: "missingness-card" }, [this.summary, wrap, this.caption]));
     if (typeof ResizeObserver !== "undefined") {
       this.observer = new ResizeObserver(() => this.schedule());
       this.observer.observe(wrap);
+    }
+    // The canvas reads its colours from the theme when it draws, so a theme switch redraws it.
+    if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
+      this.themeObserver = new MutationObserver(() => this.schedule());
+      this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    }
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      this.schemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      this.schemeQuery.addEventListener?.("change", this.onSchemeChange);
     }
   }
 
@@ -235,7 +254,7 @@ export class MissingnessChart {
       const perBlock = Math.max(1, Math.round(message.totalRows / message.buckets));
       parts.push(`≈ ${perBlock.toLocaleString()} rows per block`);
     }
-    parts.push("grey = data · orange = missing");
+    parts.push("green = data · red = missing");
     if (affected > 0) {
       parts.push(
         `${affected.toLocaleString()} ${affected === 1 ? "column" : "columns"} affected`,
@@ -289,6 +308,10 @@ export class MissingnessChart {
     this.disposed = true;
     this.observer?.disconnect();
     this.observer = null;
+    this.themeObserver?.disconnect();
+    this.themeObserver = null;
+    this.schemeQuery?.removeEventListener?.("change", this.onSchemeChange);
+    this.schemeQuery = null;
     this.root.remove();
   }
 
@@ -351,7 +374,8 @@ export class MissingnessChart {
     const panel = hexToRgb(cssVar("--panel", "#ffffff"));
     const dim = hexToRgb(cssVar("--text-dim", "#62707f"));
     const dark = panel[0] + panel[1] + panel[2] < 384;
-    const data = mix(panel, dim, dark ? 0.35 : 0.3);
+    // Present cells are a light green wash so the red gaps carry the picture.
+    const data = mix(panel, dark ? PRESENT_DARK : PRESENT_LIGHT, dark ? 0.32 : 0.22);
     const gap = dark ? MISSING_DARK : MISSING_LIGHT;
     const cellW = matrixW / message.columns;
 
@@ -367,7 +391,8 @@ export class MissingnessChart {
           1,
           (message.cells[bucket * message.columns + column] ?? 0) / rowsInBucket,
         );
-        const c = mix(data, gap, gapIntensity(ratio));
+        // Any gap leaves the green entirely: blending green into red would read as a muddy brown.
+        const c = ratio > 0 ? mix(panel, gap, gapIntensity(ratio)) : data;
         ctx.fillStyle = `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
         ctx.fillRect(column * cellW, y, cellW + 0.5, cellH + 0.5);
       }

@@ -387,7 +387,7 @@ test("the missing values map reports columns, rows and affected columns", () => 
   });
   const caption = host.querySelector(".missingness-caption")?.textContent ?? "";
   assert.match(caption, /2 columns × 10 rows/);
-  assert.match(caption, /grey = data/);
+  assert.match(caption, /green = data · red = missing/);
   assert.match(caption, /1 column affected/);
   assert.match(
     host.querySelector(".missingness-canvas")?.getAttribute("aria-label") ?? "",

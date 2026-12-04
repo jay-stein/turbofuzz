@@ -10763,16 +10763,25 @@ label.null-row {
   pointer-events: none;
 }
 
+.missingness-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
 .missingness-canvas {
   display: block;
   width: 100%;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--panel);
 }
 
 .missingness-caption {
-  margin-top: 6px;
   font-size: var(--fs-sm);
   color: var(--text-dim);
 }
