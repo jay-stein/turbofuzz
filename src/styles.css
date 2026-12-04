@@ -1012,10 +1012,12 @@ textarea:focus {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 150px;
-  padding: 26px;
-  border: 1.5px dashed var(--border);
+  /* Taller and tinted blue with a blue dashed edge, so the place to drop a file stands out from the card. */
+  min-height: 190px;
+  padding: 30px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 65%, var(--border));
   border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
   color: var(--text-dim);
   font-size: var(--fs-md);
   text-align: center;
@@ -1030,7 +1032,7 @@ textarea:focus {
 .dropzone:focus-visible {
   border-color: var(--accent);
   color: var(--text);
-  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
   outline: none;
 }
 
@@ -1041,10 +1043,11 @@ textarea:focus {
 }
 
 .dropzone-icon {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   flex: none;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
+  color: var(--accent);
 }
 
 .dropzone-main {
