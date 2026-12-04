@@ -44,6 +44,17 @@ test("each model's card counts what it fits and names every fitted value", () =>
   assert.notEqual(paramCard("drift", S, c).rows[1]![1], "–");
 });
 
+test("Auto records which rival it weighed and which test settled it, for the plain why sentence", () => {
+  const s = run(), M = s.models as Exclude<typeof s.models, { error: string }>;
+  assert.equal(M.autoPolicy, "combination");
+  for (const a of Object.values(M.auto)) {
+    assert.ok(a.stop, "every measure says what settled it");
+    if (a.stop === "won") assert.equal(a.pick, a.rival);
+    else assert.equal(a.pick, "comb");
+    if (a.stop !== "none" && a.stop !== "short") assert.ok(a.rival && a.rival !== "comb");
+  }
+});
+
 test("the scorecard export no longer gives every simple model the Blend's description", () => {
   const s = run(), iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const sc = scorecardRows(s, "mase", "comb", iso), col = sc[0]!.indexOf("parameters");

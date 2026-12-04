@@ -11,6 +11,8 @@ import type { ArimaResult } from "../data/timeseries/arima-run.js";
 import { MODEL_INFO, type ModelKey, type ModelSummary } from "../data/timeseries/models.js";
 
 export const TIERS = ["Benchmark", "Light smoothing", "Full smoothing", "Combination", "ARIMA", "With drivers", "Blend"] as const;
+/** The same, for a narrow plot. */
+export const TIER_SHORT = ["Bench.", "Light", "Full", "Comb.", "ARIMA", "Drivers", "Blend"] as const;
 const TIER_OF: Record<ModelKey, number> = { sn: 0, naive: 0, mean: 0, drift: 0, clim: 0, ses: 1, theta: 1, croston: 1, sba: 1, tsb: 1, imapa: 1, hw: 2, ets: 2, comb: 3, reg: 5, ens: 6 };
 export const tierOf = (k: ModelKey | "arima"): number => (k === "arima" ? 4 : TIER_OF[k]);
 

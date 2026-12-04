@@ -17,7 +17,14 @@ import { METRIC_INFO, metricText, openModelGuide } from "./timeseries-metrics.js
 import { emptyState, EMPTY_ICONS, type EmptyAction } from "./empty-state.js";
 import { dateLikeTextColumns, listNames, measureColumnNames } from "./tab-availability.js";
 import { backtestRows, forecastRows, scorecardRows } from "./timeseries-export.js";
-import { arimaCard, paramCard, type ParamCard } from "./timeseries-params.js";
+import { arimaCard, paramCard, tierOf, TIER_SHORT, TIERS, type ParamCard } from "./timeseries-params.js";
+
+/** A five-pointed star centred on x, y: the best simple model's mark on the scatter. */
+function starPath(x: number, y: number): string {
+  let d = "";
+  for (let i = 0; i < 10; i++) { const r = i % 2 ? 3.8 : 9, a = (Math.PI / 5) * i - Math.PI / 2; d += `${i ? "L" : "M"}${(x + r * Math.cos(a)).toFixed(1)} ${(y + r * Math.sin(a)).toFixed(1)}`; }
+  return `${d}Z`;
+}
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
 import type { ArimaJob, ArimaProgress, ArimaResult } from "../data/timeseries/arima-run.js";
@@ -1683,6 +1690,34 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       + `<div><span class="ts-mx-k">When to use it</span><p>${escapeHtml(info.pick)}${caution ? ` <span class="ts-warn">${escapeHtml(caution)}.</span>` : ""}</p></div>`;
     box.hidden = false;
   }
+  /** Whether the verdict's three checks are unfolded; kept across re-renders. */
+  let badgeMore = false;
+  const CHECK_SHORT = ["Beats a simple method", "Best available", "Band trusted"];
+  /** Lockbox error relative to repeating the last cycle on the same fold, as the scatter and the model list show it. */
+  function heldRatio(M: ModelRun, k: ModelKey): number {
+    const sn = lockValue(M, "sn", ui.metric), v = lockValue(M, k, ui.metric);
+    return M.lockbox && Number.isFinite(v) && Number.isFinite(sn) && sn > 0 ? v / sn : NaN;
+  }
+  /** One plain sentence: why the chart shows this model and not the lowest-error one. HTML. */
+  function whyLine(M: ModelRun, key: ModelKey): string {
+    const mk = ui.metric, a = M.auto[mk], nm = (k: ModelKey): string => `<b>${escapeHtml(MODEL_INFO[k].name)}</b>`;
+    if (ui.model !== "auto") return `Picked by you. Auto would show ${nm(a.pick)}. <button type="button" class="ts-link" data-ans-show="auto">Back to Auto</button>`;
+    if (M.autoPolicy !== "combination" || !a.stop) return `<b>Why this model:</b> ${escapeHtml(a.why.split(/(?<=\.)\s/)[0] ?? a.why)}`;
+    const size = (k: ModelKey): number => { const v = M.models[k].metrics[mk]; return mk === "bias" ? Math.abs(v) : v; };
+    const r = a.rival, gain = r ? Math.round((1 - size(r) / size("comb")) * 100) : 0;
+    const x = (v: number): string => (Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
+    const kept = `so Auto kept ${nm("comb")}, the safe default (an average of three smoothing models, which rarely loses)`;
+    let t: string;
+    switch (a.stop) {
+      case "none": t = `Auto starts from ${nm("comb")}, an average of three smoothing models, and no other model beat it in the backtests.`; break;
+      case "short": t = `There is too little history to test any model, so Auto uses ${nm("comb")}, the safest default.`; break;
+      case "nolock": t = `${nm(r!)} had ${gain}% less error in the backtests, but there are too few of them to keep a stretch back to confirm it, ${kept}.`; break;
+      case "lock": t = `${nm(r!)} had ${gain}% less error in the backtests, but on the held-back stretch it did worse (${x(heldRatio(M, r!))} against ${x(heldRatio(M, "comb"))}), ${kept}.`; break;
+      case "dm": t = `${nm(r!)} won in the backtests and on the held-back stretch, but by too little to rule out luck (a significance test), ${kept}.`; break;
+      case "won": t = `${nm(r!)} won in the backtests and on the held-back stretch, and a significance test says the win is real, so it replaced ${nm("comb")}.`; break;
+    }
+    return `<b>Why this model:</b> ${t}`;
+  }
   function renderHeroBadge(s: TsSnapshot, key: ModelKey | null): void {
     const badge = ref("heroBadge"), M = models();
     if (ui.mode !== "forecast" || !M || !s.futures || !key) { badge.hidden = true; return; }
@@ -1697,6 +1732,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const v = verdictFor(s, M, key);
     badge.dataset.level = v.level;
     badge.innerHTML = `<div class="ts-badge-top"><span class="ts-badge-label">Forecast</span><b>${MODEL_INFO[key].name}</b><span class="ts-pill ts-verdict ${v.cls}">${v.label}</span><small>${ui.model === "auto" ? autoLabel() : "picked by you"}</small>${arimaChip()}<button type="button" class="ts-link" data-hood="1" title="The numbers behind this verdict, and how each model did">Details</button><button type="button" class="ts-link" data-info="verdict" title="What Reliable and Use with care mean, and how they were checked">How this is decided</button></div>
+      <p class="ts-why">${whyLine(M, key)}</p>
+      <details class="ts-badge-more"${badgeMore ? " open" : ""}><summary>${v.answers.map((a, i) => `<span class="ts-chk">${escapeHtml(CHECK_SHORT[i] ?? a.q)} <span class="ts-pill ${a.cls}">${escapeHtml(a.a)}</span></span>`).join("")}<span class="ts-chk-more"><span class="ts-chk-open">See the checks</span><span class="ts-chk-close">Hide the checks</span></span></summary>
       <div class="ts-qa">${v.answers.map((a) => `<div class="ts-qa-row"><span class="ts-qa-q">${escapeHtml(a.q)}</span><span class="ts-qa-a"><span class="ts-pill ${a.cls}">${escapeHtml(a.a)}</span></span><span class="ts-qa-t">${escapeHtml(a.text)}</span></div>`).join("")}</div>
       ${(() => {
         if (key === "sn" || v.level === "baseline" || v.level === "untested") return "";
@@ -1704,7 +1741,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
         return `<div class="ts-yard" data-yard="${y.key}">Compared with <b>${escapeHtml(y.name)}</b>, ${y.key === "sn" ? "the simplest yardstick" : "the best simple method in the backtests"}. <button type="button" class="ts-link" data-yard-use="${y.key}" title="Show ${escapeHtml(y.name)} as the forecast. Hover to see it on the chart.">Use it instead</button></div>`;
       })()}
       ${missLine(M.models[key].metrics.mae, M.models[key].metrics.wape, s)}
-      ${v.headsUp.map((h) => `<div class="ts-headsup"><b>Also:</b> ${escapeHtml(h)}</div>`).join("")}`;
+      ${v.headsUp.map((h) => `<div class="ts-headsup"><b>Also:</b> ${escapeHtml(h)}</div>`).join("")}</details>`;
     badge.hidden = false;
     // The numbers behind the verdict, for analysts, at the top of Under the hood.
     const m = M.models[key], r = ratioOf(s, key), f = s.futures[key];
@@ -2193,30 +2230,110 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     // Lowest error first; on a tie the simpler method leads.
     return list.sort((p, q) => p.ratio - q.ratio || Number(q.simple) - Number(p.simple));
   }
+  /** What the scatter last drew, so a resize can redraw it without recomputing. */
+  let pick: { s: TsSnapshot; M: ModelRun; list: Cand[] } | null = null;
+  /**
+   * Pick a forecast: every model as a dot, backtest error (up) against complexity (across), with a whisker to its
+   * error on the held-back stretch, so a model that won the backtests and slipped on unseen data shows it at a
+   * glance. Beside it, the model on the chart, with the lowest-error and best simple models one click away.
+   */
   function renderAnswer(s: TsSnapshot, M: ModelRun, list: Cand[]): void {
     const box = ref("answer");
-    if (list.length === 0) { box.innerHTML = ""; return; }
-    const simple = list.find((c) => c.simple) ?? list[0]!, best = list[0]!;
-    const same = best.id === simple.id;
+    if (list.length === 0) { box.innerHTML = ""; pick = null; return; }
+    pick = { s, M, list };
     const cycle = cycleWord(s);
-    const times = (x: number): string => `${x.toFixed(2)}×`;
-    const gain = same ? 0 : 1 - best.ratio / simple.ratio;
-    const heldGain = !same && best.held !== null && simple.held !== null && simple.held > 0 ? 1 - best.held / simple.held : null;
-    const show = (c: Cand): string => `<button type="button" class="ts-ghost" data-ans-show="${c.arima ? "arima" : c.key}">Show on the chart</button>`;
-    const card = (cls: string, kick: string, name: string, line: string, extra: string, c: Cand | null): string => `<article class="ts-ans ${cls}"><div class="ts-ans-kick">${kick}</div><div class="ts-ans-name${c?.arima ? " ts-mono" : ""}">${escapeHtml(name)}</div><p>${line}</p>${extra}${c ? show(c) : ""}</article>`;
-    const errLine = (c: Cand): string => `<span class="ts-ans-num">${times(c.ratio)}</span> the error of repeating the last ${cycle}${c.held !== null && c.id !== "sn" ? `; <span class="ts-ans-num">${times(c.held)}</span> on the held-back data` : ""}`;
-    // How much better the lowest-error model is lives on its own card, not on a third card that repeats it.
-    const gainLine = same ? "" : `<p class="ts-ans-sub"><span class="ts-ans-num">${Math.round(gain * 100)}% less error</span> than <b>${escapeHtml(simple.name)}</b> in the backtests (${M.origins.length} folds).${heldGain === null ? "" : heldGain > 0 ? ` On the held-back data it also wins, by ${Math.round(heldGain * 100)}%.` : ` <span class="ts-warn">On the held-back data it does not win: treat the gap with care.</span>`}</p>`;
-    box.innerHTML = `<div class="ts-answer-grid">
-      ${card("simple", "Best simple model", simple.name, simple.plain ? escapeHtml(simple.plain) + "." : "", `<p class="ts-ans-sub">${errLine(simple)}</p>`, simple)}
-      ${same
-        ? `<article class="ts-ans best"><div class="ts-ans-kick">Lowest error</div><div class="ts-ans-name">Also the best simple model</div><p>Every other model${list.some((c) => c.arima) ? ", your ARIMA run included," : ""} had more error than <b>${escapeHtml(simple.name)}</b> in the backtests.${list.some((c) => c.arima) ? "" : " Run AutoARIMA or DV-ARIMA under Compute-intense models to give it a harder opponent."}</p></article>`
-        : card("best", "Lowest error", best.name, best.plain ? escapeHtml(best.plain) + "." : "", `<p class="ts-ans-sub">${errLine(best)}</p>${gainLine}`, best)}
-    </div><p class="ts-note ts-answer-note">Errors are compared with repeating the last ${cycle}, which is 1.00×; lower is better. They come from forecasting ${M.origins.length} earlier stretches of your own history the model had not seen.${M.lockbox ? " The held-back data is one more stretch kept aside, never used to rank or pick." : ""}</p>`;
+    box.innerHTML = `<div class="ts-pick">
+      <div class="ts-pick-plot"><div class="ts-pick-head"><b>Most accurate, or simple and good enough?</b><span class="ts-note">Each dot is a model: lower is less error in the backtests; the whisker runs to its error on the held-back stretch. Hover a dot for its fitted values, click it to forecast with it.</span></div>
+        <div class="ts-pick-fig"><svg class="ts-pick-svg" data-ref="pickSvg" role="group" aria-label="Backtest error of each model against how complex it is"></svg></div>
+        <div class="ts-pick-legend"><span><i class="ts-lg-ring"></i>on the chart</span><span><i class="ts-lg-best">◆</i>lowest backtest error</span><span><i class="ts-lg-simple">★</i>best simple model</span><span><i class="ts-lg-whisk"></i>to held-back error</span><span><i class="ts-lg-whisk warn"></i>worse on held-back</span><span><i class="ts-lg-base"></i>repeating the last ${cycle} = 1.00×</span></div>
+      </div>
+      <aside class="ts-pick-side" data-ref="pickSide"></aside>
+    </div><p class="ts-note ts-answer-note">Errors are compared with repeating the last ${cycle}, which is 1.00×; lower is better. They come from forecasting ${M.origins.length} earlier stretches of your own history the model had not seen.${M.lockbox ? " The held-back data is one more stretch kept aside, never used to rank or pick." : ""} Complexity runs from benchmarks to blends by how hard a model is to explain and check, not by how many values it fits.</p>`;
+    drawPick();
+    renderPickSide(s, M, list);
     const st = arimaStatus();
     if (st?.kind === "running") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note ts-provisional" role="status"><span class="ts-donut ts-donut-sm" aria-hidden="true"></span> Provisional: AutoARIMA is still searching. It joins this ranking when it finishes, and if it has the lowest error the forecast changes over to it with a note.</p>`);
     else if (st?.kind === "note") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note" role="status">${escapeHtml(st.text)}</p>`);
   }
+  /** The model on the chart, how it did, and the two alternatives one click away. */
+  function renderPickSide(s: TsSnapshot, M: ModelRun, list: Cand[]): void {
+    const side = host.querySelector<HTMLElement>("[data-ref=pickSide]");
+    if (!side) return;
+    const sel = selectedModel(s, ui) as ModelKey;
+    const shown = list.find((c) => (arimaShown ? c.arima : c.key === sel)) ?? list[0]!;
+    const best = list[0]!, simple = list.find((c) => c.simple) ?? null;
+    const x = (v: number | null): string => (v !== null && Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
+    const ar = shown.arima ? arimaRow(s, M) : null;
+    const mae = ar ? ar.mae : shown.key ? M.models[shown.key].metrics.mae : NaN;
+    const worse = shown.held !== null && shown.held > shown.ratio * 1.05;
+    const tags = [shown.tag ? `<span class="ts-autotag">${escapeHtml(shown.tag)}</span>` : "", shown === best ? '<span class="ts-besttag">Lowest error</span>' : "", shown === simple ? '<span class="ts-simpletag">Best simple</span>' : ""].join("");
+    const go = (c: Cand, what: string): string => `<button type="button" class="ts-ghost" data-ans-show="${c.arima ? "arima" : c.key}"><span>Show ${escapeHtml(c.name)}</span><small>${what} · ${x(c.ratio)}</small></button>`;
+    side.innerHTML = `<div class="ts-pick-kick">On the chart</div><div class="ts-pick-name${shown.arima ? " ts-mono" : ""}">${escapeHtml(shown.name)}</div><div class="ts-pick-tags">${tags}</div>
+      <dl class="ts-pick-kv">
+        <dt>Backtest error</dt><dd>${x(shown.ratio)}</dd>
+        <dt>Held-back error</dt><dd${worse ? ' class="ts-warn"' : ""}>${x(shown.held)}</dd>
+        ${shown === best ? "" : `<dt>vs lowest error</dt><dd>+${Math.round((shown.ratio / best.ratio - 1) * 100)}%</dd>`}
+        ${Number.isFinite(mae) ? `<dt>Typical miss</dt><dd>${escapeHtml(compact(mae))}</dd><dd class="ts-pick-unit">per ${s.A.g.noun}, ${unitsOf(s)}</dd>` : ""}
+      </dl>
+      <div class="ts-pick-go">${shown === best ? "" : go(best, "lowest error")}${simple && shown !== simple ? go(simple, "best simple") : ""}${ui.model !== "auto" || arimaShown ? '<button type="button" class="ts-ghost" data-ans-show="auto"><span>Back to Auto</span></button>' : ""}</div>`;
+  }
+  /** Draws the scatter at the plot's real width; called on render and on resize. */
+  function drawPick(): void {
+    const svg = host.querySelector<SVGSVGElement>("[data-ref=pickSvg]");
+    if (!svg || !pick) return;
+    const { s, list } = pick;
+    const W = Math.max(280, svg.clientWidth || 600), H = svg.clientHeight || 320;
+    const L = 44, R = 14, T = 14, B = 44;
+    const sel = selectedModel(s, ui) as ModelKey;
+    const shown = list.find((c) => (arimaShown ? c.arima : c.key === sel)) ?? null;
+    const best = list[0]!, simple = list.find((c) => c.simple) ?? null;
+    const vals = list.flatMap((c) => [c.ratio, c.held ?? NaN]).filter(Number.isFinite);
+    // One wild model must not squash the rest: the scale stops at 1.6×, and anything above sits on the edge with its value.
+    const top = Math.min(1.6, Math.max(1.1, ...vals) + 0.05), lo = Math.max(0, Math.floor((Math.min(...vals) - 0.05) * 10) / 10);
+    const sy = (v: number): number => T + (H - T - B) * (1 - (Math.min(v, top) - lo) / (top - lo));
+    const cw = (W - L - R) / TIERS.length;
+    const tierOfC = (c: Cand): number => tierOf(c.arima ? "arima" : c.key!);
+    const byTier = TIERS.map((_, t) => list.filter((c) => tierOfC(c) === t).sort((p, q) => p.ratio - q.ratio));
+    const pts = list.map((c) => { const g = byTier[tierOfC(c)]!, i = g.indexOf(c), n = g.length; return { c, x: L + cw * tierOfC(c) + cw * (n === 1 ? 0.5 : 0.2 + (0.6 * i) / (n - 1)), y: sy(c.ratio), yh: c.held !== null && Number.isFinite(c.held) ? sy(c.held) : null }; });
+    const short = W < 760;
+    let o = "";
+    for (let v = Math.ceil(lo * 5) / 5; v <= top + 1e-9; v += 0.2) o += `<line class="ts-pk-grid" x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}"/><text class="ts-pk-tick" x="${L - 6}" y="${sy(v) + 4}" text-anchor="end">${v.toFixed(1)}×</text>`;
+    if (1 >= lo && 1 <= top) o += `<line class="ts-pk-base" x1="${L}" x2="${W - R}" y1="${sy(1)}" y2="${sy(1)}"/>`;
+    TIERS.forEach((t, i) => {
+      if (i) o += `<line class="ts-pk-col" x1="${L + cw * i}" x2="${L + cw * i}" y1="${T}" y2="${H - B}"/>`;
+      o += `<text class="ts-pk-tier" x="${L + cw * (i + 0.5)}" y="${H - B + 18}" text-anchor="middle">${escapeHtml(short ? TIER_SHORT[i]! : t)}</text>`;
+    });
+    o += `<text class="ts-pk-tick" x="${L}" y="${H - 6}">← simpler</text><text class="ts-pk-tick" x="${W - R}" y="${H - 6}" text-anchor="end">more complex →</text>`;
+    // Labels for the three marked models: beside their dot, nudged up or down only when they would overlap another label.
+    const labels: { y: number; x0: number; x1: number; html: string }[] = [];
+    for (const p of pts) {
+      const c = p.c, id = c.arima ? "arima" : c.key!, isShown = c === shown;
+      const worse = p.yh !== null && c.held! > c.ratio * 1.05;
+      const cls = isShown ? "shown" : c === simple ? "simple" : "";
+      let g = `<g class="ts-pt ${cls}" tabindex="0" role="button" data-pcard="${id}" data-ans-show="${id}" data-ans-stay="1" data-errs="Backtest ${c.ratio.toFixed(2)}× · held-back ${c.held !== null ? `${c.held.toFixed(2)}×` : "not tested"}" aria-label="${escapeHtml(c.name)}: ${c.ratio.toFixed(2)} times the error of repeating the last cycle${c.held !== null ? `, ${c.held.toFixed(2)} on held-back data` : ""}. Show on the chart.">`;
+      if (p.yh !== null) g += `<line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x}" x2="${p.x}" y1="${p.y}" y2="${p.yh}"/><line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x - 4}" x2="${p.x + 4}" y1="${p.yh}" y2="${p.yh}"/>`;
+      if (isShown) g += `<circle class="ts-pk-ring" cx="${p.x}" cy="${p.y}" r="11"/>`;
+      g += c === best ? `<path class="ts-pk-dot best" d="M${p.x} ${p.y - 7}L${p.x + 7} ${p.y}L${p.x} ${p.y + 7}L${p.x - 7} ${p.y}Z"/>`
+        : c === simple ? `<path class="ts-pk-dot simple" d="${starPath(p.x, p.y)}"/>`
+        : `<circle class="ts-pk-dot" cx="${p.x}" cy="${p.y}" r="5.5"/>`;
+      if (c.ratio > top) g += `<text class="ts-pk-tick" x="${p.x}" y="${p.y - 8}" text-anchor="middle">↑ ${c.ratio.toFixed(1)}×</text>`;
+      g += `<circle class="ts-pk-hit" cx="${p.x}" cy="${p.y}" r="13"/></g>`;
+      o += g;
+      if (isShown || c === best || c === simple) {
+        const text = `${c.name.length > 26 && short ? c.name.slice(0, 24) + "…" : c.name} ${c.ratio.toFixed(2)}×`;
+        const right = p.x < W - 170, tw = text.length * 7, lx = right ? p.x + 15 : p.x - 15;
+        const x0 = right ? lx : lx - tw, x1 = right ? lx + tw : lx;
+        const clash = (y: number): boolean => labels.some((l) => Math.abs(l.y - y) < 15 && l.x0 < x1 && x0 < l.x1);
+        const ly = [0, -15, 15, -30, 30, -45, 45].map((d) => p.y + 4 + d).find((y) => !clash(y) && y > T + 8 && y < H - B - 4) ?? p.y + 4;
+        labels.push({ y: ly, x0, x1, html: `<text class="ts-pk-lab" x="${lx}" y="${ly}" text-anchor="${right ? "start" : "end"}">${escapeHtml(text)}</text>` });
+      }
+    }
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = o + labels.map((l) => l.html).join("");
+    // A dot picked from the keyboard keeps focus through the redraw that its click causes.
+    if (pickFocus) { svg.querySelector<SVGElement>(`g.ts-pt[data-pcard="${pickFocus}"]`)?.focus({ preventScroll: true }); pickFocus = null; }
+  }
+  let pickFocus: string | null = null;
   /** The hover card for one model: its complexity tier, how many values it fits, and each fitted value in plain words. */
   function showPcard(anchor: HTMLElement): void {
     const s = snap, M = models(), box = ref("pcard");
@@ -2228,7 +2345,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     else return;
     const rows = card.rows.map(([lab, val, mean]) => `<div class="ts-pc-row"><span>${escapeHtml(lab)}</span><b class="ts-mono">${escapeHtml(val)}</b>${mean ? `<small>${escapeHtml(mean)}</small>` : ""}</div>`).join("");
     box.innerHTML = `<div class="ts-pc-head"><b>${escapeHtml(name)}</b><span class="ts-pc-tier">${escapeHtml(card.tier)}</span></div>`
-      + `<div class="ts-pc-count">Fits ${escapeHtml(card.count)}</div>${rows}`
+      + `<div class="ts-pc-count">Fits ${escapeHtml(card.count)}${anchor.dataset.errs ? `<br>${escapeHtml(anchor.dataset.errs)}` : ""}</div>${rows}`
       + (card.note ? `<p class="ts-pc-note">${escapeHtml(card.note)}</p>` : "")
       + `<p class="ts-pc-foot">Every model's values at once: Export, then Model scorecard</p>`;
     box.hidden = false;
@@ -2742,7 +2859,15 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       return;
     }
     const ansShow = target.closest<HTMLElement>("[data-ans-show]");
-    if (ansShow) { const k = ansShow.dataset.ansShow!; if (k === "arima") showArima(); else uiChange({ model: k as ModelKey }); ref("hero").scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    if (ansShow) {
+      let k = ansShow.dataset.ansShow!;
+      const Mx = models();
+      if (Mx && k === Mx.auto[ui.metric].pick) k = "auto";
+      if (k === "arima") showArima(); else uiChange({ model: k as ModelKey | "auto" });
+      // A dot on the scatter updates the scatter in place; the buttons take you up to the chart.
+      if (!ansShow.dataset.ansStay) ref("hero").scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
     const row = target.closest<HTMLElement>("tr[data-model]");
     if (row && snap) { const M = models(), k = row.dataset.model as ModelKey; uiChange({ model: M && k === M.auto[ui.metric].pick && ui.model !== "auto" ? "auto" : k }); }
     const tab = target.closest<HTMLElement>(".ts-modes [data-mode]");
@@ -2859,10 +2984,23 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (pcardFor && to && pcardFor.contains(to)) return;
     window.clearTimeout(pcardTimer); pcardFor = null; ref("pcard").hidden = true;
   };
-  on("boardCompact", "pointerover", pcardOpen); on("boardCompact", "focusin", pcardOpen);
-  on("boardCompact", "pointerout", (e) => { if ((e.target as Element).closest("[data-pcard]")) pcardClose(e); });
-  on("boardCompact", "focusout", pcardClose);
-  on("boardCompact", "keydown", (e) => { if ((e as KeyboardEvent).key === "Escape") { pcardFor = null; ref("pcard").hidden = true; } });
+  for (const where of ["boardCompact", "answer"]) {
+    on(where, "pointerover", pcardOpen); on(where, "focusin", pcardOpen);
+    on(where, "pointerout", (e) => { if ((e.target as Element).closest("[data-pcard]")) pcardClose(e); });
+    on(where, "focusout", pcardClose);
+    on(where, "keydown", (e) => {
+      const k = (e as KeyboardEvent).key;
+      if (k === "Escape") { pcardFor = null; ref("pcard").hidden = true; }
+      // The scatter's dots are SVG, which has no click(): Enter and Space send one.
+      const pt = (e.target as Element).closest<SVGElement>("g.ts-pt");
+      if (pt && (k === "Enter" || k === " ")) { e.preventDefault(); pickFocus = pt.dataset.pcard ?? null; pt.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+    });
+  }
+  // The verdict's checks stay open or closed through re-renders (toggle does not bubble, so listen while capturing).
+  ref("heroBadge").addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; if (d.classList.contains("ts-badge-more")) badgeMore = d.open; }, true);
+  // The scatter is drawn at its real width, so it redraws when that changes.
+  const pickRo = new ResizeObserver(() => drawPick());
+  pickRo.observe(ref("answer"));
   // The card is pinned to the window: a scroll would leave it behind its row, so it closes.
   document.addEventListener("scroll", () => { if (!ref("pcard").hidden) { pcardFor = null; ref("pcard").hidden = true; } }, { capture: true, passive: true });
   on("heroBadge", "pointerover", hoverRow); on("heroBadge", "pointerleave", hoverEnd);

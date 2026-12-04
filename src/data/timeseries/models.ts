@@ -116,7 +116,12 @@ export interface ModelRun {
    * folds, then the lockbox fold, then a Diebold-Mariano test; with longer seasons Auto
    * picks the backtest winner.
    */
-  auto: Record<MetricKey, { pick: ModelKey; why: string }>;
+  /**
+   * Auto's pick per measure. Under the combination policy, rival is the best other model on the selection folds and
+   * stop says which test settled it: none (no rival led), short (no backtest), nolock (no unseen fold to confirm),
+   * lock (lost on the unseen fold), dm (won, but not significantly), won (it replaced the Combination).
+   */
+  auto: Record<MetricKey, { pick: ModelKey; why: string; rival?: ModelKey; stop?: "none" | "short" | "nolock" | "lock" | "dm" | "won" }>;
   autoPolicy: "combination" | "backtest" | "intermittent";
   /** The power transformation the smoothing and regression models were fitted on, or null for none. */
   transform: { lambda: number; method: "guerrero" | "log" } | null;
@@ -811,14 +816,14 @@ export function runModels(A: Aggregated, table: TsTable, cfg: TsConfig, splitReq
     const rivals = order.filter((k) => k !== "comb");
     const cand = rivals.reduce((a, b) => (size(b, mk) < size(a, mk) ? b : a));
     const label = METRIC_INFO_LABEL[mk];
-    if (R === 0) auto[mk] = { pick: "comb", why: `Only ${T} ${g.nouns} of history: too few for a backtest of ${H} ${g.nouns} ahead, so nothing could be compared and Auto uses the Combination, the most dependable default (fpp3 13.4). Its range is the fitted model's own one-step error, widened like a random walk: a rough guide.` };
-    else if (!(size(cand, mk) < size("comb", mk))) auto[mk] = { pick: "comb", why: `The Combination is Auto's default, and no other model beat it on ${label} over the selection folds.` };
-    else if (!lockbox) auto[mk] = { pick: "comb", why: `${nm(cand)} led the Combination on ${label}, but with under 4 folds there is no unseen fold to confirm it, so the Combination stays.` };
-    else if (!(lockSize(cand, mk) < lockSize("comb", mk))) auto[mk] = { pick: "comb", why: `${nm(cand)} led the Combination on ${label} over the selection folds but not on the unseen lockbox fold, so the Combination stays.` };
+    if (R === 0) auto[mk] = { pick: "comb", stop: "short", why: `Only ${T} ${g.nouns} of history: too few for a backtest of ${H} ${g.nouns} ahead, so nothing could be compared and Auto uses the Combination, the most dependable default (fpp3 13.4). Its range is the fitted model's own one-step error, widened like a random walk: a rough guide.` };
+    else if (!(size(cand, mk) < size("comb", mk))) auto[mk] = { pick: "comb", stop: "none", why: `The Combination is Auto's default, and no other model beat it on ${label} over the selection folds.` };
+    else if (!lockbox) auto[mk] = { pick: "comb", rival: cand, stop: "nolock", why: `${nm(cand)} led the Combination on ${label}, but with under 4 folds there is no unseen fold to confirm it, so the Combination stays.` };
+    else if (!(lockSize(cand, mk) < lockSize("comb", mk))) auto[mk] = { pick: "comb", rival: cand, stop: "lock", why: `${nm(cand)} led the Combination on ${label} over the selection folds but not on the unseen lockbox fold, so the Combination stays.` };
     else {
       const dm = dmTest(errsAll[cand], errsAll["comb"], lockbox ? R - 1 : R, H, dmLag);
-      if (dm.p < 0.05 && dm.diff < 0) auto[mk] = { pick: cand, why: `${nm(cand)} replaced the Combination: it led on ${label} over the selection folds and on the lockbox fold, and a Diebold-Mariano test finds it more accurate (p = ${dm.p < 0.001 ? "< 0.001" : dm.p.toFixed(3)}).` };
-      else auto[mk] = { pick: "comb", why: `${nm(cand)} led the Combination on ${label} over the selection folds and the lockbox fold, but not significantly (Diebold-Mariano p = ${dm.p === dm.p ? dm.p.toFixed(2) : "n/a"} over ${dm.n} folds), so the Combination stays.` };
+      if (dm.p < 0.05 && dm.diff < 0) auto[mk] = { pick: cand, rival: cand, stop: "won", why: `${nm(cand)} replaced the Combination: it led on ${label} over the selection folds and on the lockbox fold, and a Diebold-Mariano test finds it more accurate (p = ${dm.p < 0.001 ? "< 0.001" : dm.p.toFixed(3)}).` };
+      else auto[mk] = { pick: "comb", rival: cand, stop: "dm", why: `${nm(cand)} led the Combination on ${label} over the selection folds and the lockbox fold, but not significantly (Diebold-Mariano p = ${dm.p === dm.p ? dm.p.toFixed(2) : "n/a"} over ${dm.n} folds), so the Combination stays.` };
     }
   }
   const best = auto.mase.pick;
