@@ -5,7 +5,8 @@ import { nameHas } from "./name-hints.js";
 const ID_NAME = /(^|[^a-z0-9])(id|uuid|guid|key|ref|row_id|rowid|record_id)s?($|[^a-z0-9])/i;
 const IDENTIFIER_NAME =
   /(^|[^a-z0-9])(zip|postal|postcode|phone|mobile|ssn|abn|acn|iban|barcode|nmi|isbn|vin|imei)([^a-z0-9]|$)/i;
-const NON_ID_WORDS = /(paid|valid|void|grid|solid|fluid|rapid|humid|arid|android)$/;
+// Words that end in "id" without being one: "citric acid" is a measurement, not a key.
+const NON_ID_WORDS = /(paid|valid|void|grid|solid|fluid|rapid|humid|arid|android|acid|lipid|liquid|rigid|hybrid|pyramid|squid|vivid|avid|candid|lucid|tepid|plaid|braid|thyroid|steroid|opioid|colloid|alkaloid|asteroid|tabloid)$/;
 
 /** Names that read as identifiers add no value to charts or outlier checks. */
 export function looksLikeIdName(name: string): boolean {
