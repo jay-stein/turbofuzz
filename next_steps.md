@@ -2476,3 +2476,53 @@ column at a time.
 - After adding: a toast with Undo, a Recipe step that records method, threshold and
   columns, and a green "✓ Outlier info added · Edit" state on the button.
 - Share the dialog component with Clusters, so both pages look and behave the same.
+
+## PLAN (owner, 2026-12-05): rebuild the Relationships page
+
+Mock-up the owner signed off: https://claude.ai/artifact/UvbEteRdwtZQDxoxbToPTy.
+Decisions: memory `decision-relationships-overhaul`.
+
+**Order on the page.** Headline cards (three findings with actions) → the two lead features, **How the number
+columns move together** (the correlation map) and **The whole table as a network** → "Next look": **Hierarchies**
+(the tentacle tree only) and **What drives a number?** → "Also on this page": text findings, also worth knowing →
+a closed analysts' section with today's matrix, heatmap, ranked list and dependency graph.
+
+**Rules.** Plain words, no jargon in headings. No text-to-text scores or matrix at the top level. Every finding is
+checked on both halves of the rows ("holds" / "shaky"). One commit per step; the full unit suite before each.
+
+**Step 0. Move the page into its own files.** The Relationships code (about 1,400 lines from `renderRelationships`
+on) leaves `src/ui/outliers-panel.ts` (3,402 lines, cap 3,600) for `src/ui/relationships-page.ts`, unchanged. The
+e2e specs `mode`, `correlation-triangle` and `release` still pass.
+
+**Step 1. The correlation map.** Number columns only, lower triangle, red together / blue opposite, a click gives a
+sentence ("move opposite, strongly; accounts for 59% of the ups and downs") and the split-half check (worker:
+correlations on even and odd rows). Unit-conversion duplicates (a constant ratio, like LBS and TONS) are flagged in
+the headline cards and left out of the map. Scatter plot button reuses the existing scatter.
+
+**Step 2. The network.** Plain SVG, a force layout, drag, hover to light up neighbours, click a link to read it,
+filter buttons per kind. Links from data the worker already has: functional dependencies → code and name (1:1),
+rolls up into (many to few, no exceptions), rule with exceptions; correlations → linked; η² → drives a number;
+plus same-number duplicates. A keyboard-usable list of the same links. Replaces today's canvas network.
+
+**Step 3. Hierarchies.** Worker: multi-level chains (State › Region › …), crossing columns told apart from nested
+ones (Purpose), exceptions counted, each branch's share. **Branches are sized by the number column chosen in "What
+drives a number?", or by row counts when the file has no number columns.** The tentacle tree (a root bar, ribbons as
+thick as each share fanning out level by level, click a parent to open it, one Open all). Uses: a Pivot View
+drill-down; "check totals" from the exception counts. Later, as its own Forecast project: forecast every level so
+the levels add up (fpp3 chapter 11 reconciliation).
+
+**Step 4. What drives a number?** Worker: for the chosen number column, every other column's share explained on one
+scale (η² for categories, r² for numbers) on both halves. Ranked bars, a detail panel with group averages, buttons
+for the Pivot View and a chart.
+
+**Step 5. Text findings.** Fix (rows that break a lookup rule and look like typos), Fill (blanks a rule can fill,
+with its accuracy on rows it was not learned from), Watch (linked columns that confound a comparison), Explained
+(exceptions bunched under one value, like SkyWest flying for three airlines). Fix and Fill are Recipe steps with a
+preview and undo; every guess is stated (memory: flag assumptions, allow overrides).
+
+**Step 6. Layout and cleanup.** Headline cards, section order and dividers; the old views move into the closed
+analysts' section.
+
+**Step 7. Speed and checks.** `bench/relationships.ts` with p95 budgets (for example 100,000 rows × 20 columns)
+wired into `npm run gate`; a new targeted e2e spec; unit tests per detector on a cargo-like and a tourism-like
+fixture; dark theme.
