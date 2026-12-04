@@ -25,6 +25,11 @@ async function open(page: Page): Promise<void> {
   await expect(page.locator(".ts-page [data-ref=heroBadge]")).toBeVisible();
   await page.locator(".ts-fold[data-fold=compute]").click();
 }
+/** Opens All models, ranked, unless it already is. */
+async function openRanked(page: Page): Promise<void> {
+  const fold = page.locator(".ts-fold[data-fold=compare]");
+  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+}
 
 test("AutoARIMA starts by itself, shows it is searching, and joins the ranking when it finishes", async ({ page }) => {
   test.setTimeout(120_000);
@@ -34,10 +39,33 @@ test("AutoARIMA starts by itself, shows it is searching, and joins the ranking w
   const out = page.locator(".ts-page [data-ref=arimaOut]");
   await expect(out).toContainText("ARIMA(2,1,1)(0,1,0)[12]", { timeout: 90_000 });
   // Once finished it is in the ranked list like any other model, and the spinner is gone.
-  await expect(page.locator(".ts-page tr[data-arima='1']").first()).toBeVisible();
+  await openRanked(page);
+  await expect(page.locator(".ts-page tr[data-arima='arima']").first()).toBeVisible();
   await expect(page.locator(".ts-page .ts-arima-pending")).toHaveCount(0);
   await expect(page.locator(".ts-page .ts-provisional")).toHaveCount(0);
   await expect(badge).not.toContainText("searching models");
+});
+
+test("DV-ARIMA follows AutoARIMA in the background and joins as its own row, keeping AutoARIMA beside it", async ({ page }) => {
+  test.setTimeout(240_000);
+  await open(page);
+  await openRanked(page);
+  const card = page.locator(".ts-page [data-ref=bgCard]");
+  // When a search finishes, the corner card says where it ranked.
+  await expect(card).toContainText(/AutoARIMA finished: \d\.\d\d× the error of repeating the last year/, { timeout: 90_000 });
+  const ranked = page.locator(".ts-page [data-ref=boardCompact]");
+  await expect(ranked.locator("tr[data-arima='dv']")).toBeVisible({ timeout: 200_000 });
+  await expect(ranked.locator("tr[data-arima='arima']")).toBeVisible();
+  await expect(page.locator("[data-ref=answer] g.ts-pt[data-pcard=dv]")).toHaveCount(1);
+  // The button now shows the background run instead of starting a second one.
+  await expect(page.locator(".ts-page [data-ref=arimaVoteBtn]")).toHaveText("Show DV-ARIMA");
+});
+
+test("the Deep check runs by itself for the model on the chart", async ({ page }) => {
+  await open(page);
+  await page.locator(".ts-fold[data-fold=hood]").click();
+  await expect(page.locator(".ts-page [data-ref=deepBox]")).toContainText(/Deep check of .+took \d+ ms/s, { timeout: 30_000 });
+  await expect(page.locator(".ts-page [data-ref=deepBtn]")).toHaveText("Run deep check again");
 });
 
 test("AutoARIMA runs on request and returns the parameters, fit, residual check, backtest and forecast", async ({ page }) => {
@@ -99,8 +127,10 @@ test("DV-ARIMA: the differencing is voted on, the unit-root test's choice and pl
   test.setTimeout(180_000);
   await open(page);
   const out = page.locator(".ts-page [data-ref=arimaOut]");
+  // DV-ARIMA runs by itself after AutoARIMA; once it is done the button shows it, and the write-up follows it.
+  await expect(page.locator(".ts-page [data-ref=arimaVoteBtn]")).toHaveText("Show DV-ARIMA", { timeout: 150_000 });
   await page.locator(".ts-page [data-ref=arimaVoteBtn]").click();
-  await expect(out.locator("h4", { hasText: "How the differencing was chosen" })).toBeVisible({ timeout: 150_000 });
+  await expect(out.locator("h4", { hasText: "How the differencing was chosen" })).toBeVisible();
   const vote = out.locator(".ts-arima-table").first().locator("tbody tr");
   expect(await vote.count()).toBeGreaterThanOrEqual(2);
   await expect(out.locator(".ts-arima-table").first()).toContainText("the unit-root test's choice");

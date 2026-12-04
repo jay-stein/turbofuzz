@@ -1,0 +1,212 @@
+/**
+ * Time Series, Forecast tab: the parts that help someone choose between the most accurate model and one that is
+ * simple and good enough. The accuracy-vs-simplicity scatter and the panel beside it, the one-sentence reason Auto
+ * kept its model, the explainer of the chosen error measure, and the corner card for searches running in the
+ * background. Pure: HTML and SVG strings from results the page already holds; the page wires them up.
+ */
+
+import type { ArimaProgress } from "../data/timeseries/arima-run.js";
+import type { TsSnapshot } from "../data/timeseries/engine.js";
+import { compact } from "../data/timeseries/format.js";
+import { MODEL_INFO, type MetricKey, type ModelKey, type ModelRun } from "../data/timeseries/models.js";
+import type { Verdict } from "../data/timeseries/verdict.js";
+import { escapeHtml, measureWord } from "./timeseries-findings.js";
+import { METRIC_INFO, metricText } from "./timeseries-metrics.js";
+import { tierOf, TIER_SHORT, TIERS } from "./timeseries-params.js";
+
+/**
+ * The two ARIMA runs the page can hold for a series: "arima" is AutoARIMA (the textbook search, always kept, or the
+ * run you started by hand), "dv" is DV-ARIMA, which runs by itself in the background once AutoARIMA has finished.
+ */
+export type ArSlot = "arima" | "dv";
+export const isArSlot = (x: string | undefined): x is ArSlot => x === "arima" || x === "dv";
+
+/** One model as the list, the scatter and the side panel show it. ratio and held are against repeating the last cycle. */
+export type Cand = { id: string; key: ModelKey | null; name: string; plain: string; ratio: number; held: number | null; simple: boolean; arima: boolean; tag: string; verdict: Verdict | null };
+
+/** Units named by their column, never a bare word lifted from its name ("LBS"). HTML. */
+export function unitsOf(s: TsSnapshot): string { return s.cfg.agg === "count" ? "in rows" : `in the units of “${measureWord(s)}”`; }
+
+/** MAPE and sMAPE divide by the actual value: say so when this series has zeros or values close to zero, where they mislead. */
+export function percentErrorCaution(metric: MetricKey, y: ArrayLike<number>): string {
+  if (metric !== "mape" && metric !== "smape") return "";
+  let sum = 0, n = 0, zeros = 0, tiny = 0;
+  for (let t = 0; t < y.length; t++) if (Number.isFinite(y[t])) { sum += Math.abs(y[t]!); n++; }
+  if (n === 0) return "";
+  const mean = sum / n;
+  for (let t = 0; t < y.length; t++) {
+    if (!Number.isFinite(y[t])) continue;
+    if (y[t] === 0) zeros++; else if (Math.abs(y[t]!) < 0.05 * mean) tiny++;
+  }
+  if (zeros === 0 && tiny === 0) return "";
+  const label = METRIC_INFO[metric].label;
+  return zeros > 0
+    ? `${zeros.toLocaleString()} period${zeros === 1 ? " is" : "s are"} zero, so ${label} skips or inflates ${zeros === 1 ? "it" : "them"}; trust WAPE or MASE instead`
+    : `${tiny.toLocaleString()} value${tiny === 1 ? " is" : "s are"} near zero, where ${label} explodes; trust WAPE or MASE instead`;
+}
+
+/**
+ * The strip under the toolbar: what the chosen measure is, what it says about the model on the chart in this
+ * series' own numbers, and when a forecaster reaches for it. For people who have never met WAPE.
+ */
+export function metricExpHtml(s: TsSnapshot, M: ModelRun, sel: ModelKey, mk: MetricKey, cycle: string): string {
+  const info = METRIC_INFO[mk], m = M.models[sel], v = m.metrics[mk];
+  const name = `<b>${escapeHtml(MODEL_INFO[sel].name)}</b>`, noun = s.A.g.noun, units = unitsOf(s);
+  const what = s.cfg.agg === "count" ? "rows" : `“${measureWord(s)}”`;
+  const p = (x: number): string => `${(Math.abs(x) * 100).toFixed(Math.abs(x) < 0.1 ? 1 : 0)}%`;
+  let eg = "";
+  if (v === v && Number.isFinite(v)) {
+    switch (mk) {
+      case "mase": eg = `${name} scores <b>${v.toFixed(2)}×</b>: ${Math.abs(Math.round((1 - v) * 100))}% ${v <= 1 ? "less" : "more"} error than repeating the last ${cycle}.`; break;
+      case "mae": eg = `${name} misses by about <b>${metricText("mae", v)}</b> in a typical ${noun}, ${units}.`; break;
+      case "rmse": eg = `${name}: <b>${metricText("rmse", v)}</b> ${units}, against an MAE of ${metricText("mae", m.metrics.mae)}. The further RMSE sits above MAE, the more a few big misses dominate.`; break;
+      case "wape": eg = `${name}: <b>${p(v)}</b>. Its misses add up to ${p(v)} of the total ${what}.`; break;
+      case "mape": case "smape": eg = `${name}: <b>${p(v)}</b>. A typical ${noun} is off by about ${p(v)} of its actual value.`; break;
+      case "bias": eg = `${name}: <b>${metricText("bias", v)}</b>. Its forecasts run about ${p(v)} too ${v >= 0 ? "high" : "low"} overall.`; break;
+    }
+  }
+  const caution = percentErrorCaution(mk, s.A.yModel.slice(0, s.A.modelN));
+  return `<div><span class="ts-mx-k">What it is</span><b class="ts-mx-h">${info.label}: ${escapeHtml(info.short.toLowerCase())}</b><p>${escapeHtml(info.plain)}</p></div>`
+    + `<div><span class="ts-mx-k">On this series</span><p>${eg || "Not available for this model."}</p></div>`
+    + `<div><span class="ts-mx-k">When to use it</span><p>${escapeHtml(info.pick)}${caution ? ` <span class="ts-warn">${escapeHtml(caution)}.</span>` : ""}</p></div>`;
+}
+
+/** Lockbox error relative to repeating the last cycle on the same fold, as the scatter and the model list show it. */
+function heldRatio(M: ModelRun, k: ModelKey, mk: MetricKey): number {
+  const at = (key: ModelKey): number => { const x = M.models[key].lock?.[mk] ?? NaN; return mk === "bias" ? Math.abs(x) : x; };
+  const sn = at("sn"), v = at(k);
+  return M.lockbox && Number.isFinite(v) && Number.isFinite(sn) && sn > 0 ? v / sn : NaN;
+}
+
+/** One plain sentence: why the chart shows this model and not the lowest-error one. picked: chosen by hand. HTML. */
+export function whyLineHtml(M: ModelRun, mk: MetricKey, picked: boolean): string {
+  const a = M.auto[mk], nm = (k: ModelKey): string => `<b>${escapeHtml(MODEL_INFO[k].name)}</b>`;
+  if (picked) return `Picked by you. Auto would show ${nm(a.pick)}. <button type="button" class="ts-link" data-ans-show="auto">Back to Auto</button>`;
+  if (M.autoPolicy !== "combination" || !a.stop) return `<b>Why this model:</b> ${escapeHtml(a.why.split(/(?<=\.)\s/)[0] ?? a.why)}`;
+  const size = (k: ModelKey): number => { const v = M.models[k].metrics[mk]; return mk === "bias" ? Math.abs(v) : v; };
+  const r = a.rival, gain = r ? Math.round((1 - size(r) / size("comb")) * 100) : 0;
+  const x = (v: number): string => (Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
+  const kept = `so Auto kept ${nm("comb")}, the safe default (an average of three smoothing models, which rarely loses)`;
+  let t: string;
+  switch (a.stop) {
+    case "none": t = `Auto starts from ${nm("comb")}, an average of three smoothing models, and no other model beat it in the backtests.`; break;
+    case "short": t = `There is too little history to test any model, so Auto uses ${nm("comb")}, the safest default.`; break;
+    case "nolock": t = `${nm(r!)} had ${gain}% less error in the backtests, but there are too few of them to keep a stretch back to confirm it, ${kept}.`; break;
+    case "lock": t = `${nm(r!)} had ${gain}% less error in the backtests, but on the held-back stretch it did worse (${x(heldRatio(M, r!, mk))} against ${x(heldRatio(M, "comb", mk))}), ${kept}.`; break;
+    case "dm": t = `${nm(r!)} won in the backtests and on the held-back stretch, but by too little to rule out luck (a significance test), ${kept}.`; break;
+    case "won": t = `${nm(r!)} won in the backtests and on the held-back stretch, and a significance test says the win is real, so it replaced ${nm("comb")}.`; break;
+  }
+  return `<b>Why this model:</b> ${t}`;
+}
+
+/** A five-pointed star centred on x, y: the best simple model's mark on the scatter. */
+function starPath(x: number, y: number): string {
+  let d = "";
+  for (let i = 0; i < 10; i++) { const r = i % 2 ? 3.8 : 9, a = (Math.PI / 5) * i - Math.PI / 2; d += `${i ? "L" : "M"}${(x + r * Math.cos(a)).toFixed(1)} ${(y + r * Math.sin(a)).toFixed(1)}`; }
+  return `${d}Z`;
+}
+
+/**
+ * The scatter at its real size W × H: every model as a dot, backtest error (up) against complexity tier (across),
+ * a whisker to its held-back error (amber when worse there), a ring on the model on the chart, a diamond on the
+ * lowest error, a star on the best simple model. list is lowest error first; shown is the id on the chart.
+ */
+export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number): string {
+  const L = 44, R = 14, T = 14, B = 44;
+  const best = list[0]!, simple = list.find((c) => c.simple) ?? null;
+  const vals = list.flatMap((c) => [c.ratio, c.held ?? NaN]).filter(Number.isFinite);
+  // One wild model must not squash the rest: the scale stops at 1.6×, and anything above sits on the edge with its value.
+  const top = Math.min(1.6, Math.max(1.1, ...vals) + 0.05), lo = Math.max(0, Math.floor((Math.min(...vals) - 0.05) * 10) / 10);
+  const sy = (v: number): number => T + (H - T - B) * (1 - (Math.min(v, top) - lo) / (top - lo));
+  const cw = (W - L - R) / TIERS.length;
+  const tierOfC = (c: Cand): number => tierOf(c.arima ? "arima" : c.key!);
+  const byTier = TIERS.map((_, t) => list.filter((c) => tierOfC(c) === t).sort((p, q) => p.ratio - q.ratio));
+  const pts = list.map((c) => { const g = byTier[tierOfC(c)]!, i = g.indexOf(c), n = g.length; return { c, x: L + cw * tierOfC(c) + cw * (n === 1 ? 0.5 : 0.2 + (0.6 * i) / (n - 1)), y: sy(c.ratio), yh: c.held !== null && Number.isFinite(c.held) ? sy(c.held) : null }; });
+  const short = W < 760;
+  let o = "";
+  for (let v = Math.ceil(lo * 5) / 5; v <= top + 1e-9; v += 0.2) o += `<line class="ts-pk-grid" x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}"/><text class="ts-pk-tick" x="${L - 6}" y="${sy(v) + 4}" text-anchor="end">${v.toFixed(1)}×</text>`;
+  if (1 >= lo && 1 <= top) o += `<line class="ts-pk-base" x1="${L}" x2="${W - R}" y1="${sy(1)}" y2="${sy(1)}"/>`;
+  TIERS.forEach((t, i) => {
+    if (i) o += `<line class="ts-pk-col" x1="${L + cw * i}" x2="${L + cw * i}" y1="${T}" y2="${H - B}"/>`;
+    o += `<text class="ts-pk-tier" x="${L + cw * (i + 0.5)}" y="${H - B + 18}" text-anchor="middle">${escapeHtml(short ? TIER_SHORT[i]! : t)}</text>`;
+  });
+  o += `<text class="ts-pk-tick" x="${L}" y="${H - 6}">← simpler</text><text class="ts-pk-tick" x="${W - R}" y="${H - 6}" text-anchor="end">more complex →</text>`;
+  // Labels for the three marked models: beside their dot, moved only when they would cover another label or dot.
+  const labels: { y: number; x0: number; x1: number; html: string }[] = [];
+  for (const p of pts) {
+    const c = p.c, id = c.id, isShown = c === shown;
+    const worse = p.yh !== null && c.held! > c.ratio * 1.05;
+    const cls = isShown ? "shown" : c === simple ? "simple" : "";
+    let g = `<g class="ts-pt ${cls}" tabindex="0" role="button" data-pcard="${id}" data-ans-show="${id}" data-ans-stay="1" data-errs="Backtest ${c.ratio.toFixed(2)}× · held-back ${c.held !== null ? `${c.held.toFixed(2)}×` : "not tested"}" aria-label="${escapeHtml(c.name)}: ${c.ratio.toFixed(2)} times the error of repeating the last cycle${c.held !== null ? `, ${c.held.toFixed(2)} on held-back data` : ""}. Show on the chart.">`;
+    if (p.yh !== null) g += `<line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x}" x2="${p.x}" y1="${p.y}" y2="${p.yh}"/><line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x - 4}" x2="${p.x + 4}" y1="${p.yh}" y2="${p.yh}"/>`;
+    if (isShown) g += `<circle class="ts-pk-ring" cx="${p.x}" cy="${p.y}" r="11"/>`;
+    g += c === best ? `<path class="ts-pk-dot best" d="M${p.x} ${p.y - 7}L${p.x + 7} ${p.y}L${p.x} ${p.y + 7}L${p.x - 7} ${p.y}Z"/>`
+      : c === simple ? `<path class="ts-pk-dot simple" d="${starPath(p.x, p.y)}"/>`
+      : `<circle class="ts-pk-dot" cx="${p.x}" cy="${p.y}" r="5.5"/>`;
+    if (c.ratio > top) g += `<text class="ts-pk-tick" x="${p.x}" y="${p.y - 8}" text-anchor="middle">↑ ${c.ratio.toFixed(1)}×</text>`;
+    g += `<circle class="ts-pk-hit" cx="${p.x}" cy="${p.y}" r="13"/></g>`;
+    o += g;
+    if (!(isShown || c === best || c === simple)) continue;
+    const text = `${c.name.length > 26 && short ? c.name.slice(0, 24) + "…" : c.name} ${c.ratio.toFixed(2)}×`;
+    const tw = text.length * 7;
+    // Beside the dot on the roomier side first, then the other, then a step up or down.
+    const sides = p.x < W - 170 ? [true, false] : [false, true];
+    const spot = (right: boolean): { x0: number; x1: number; lx: number } => { const lx = right ? p.x + 15 : p.x - 15; return { lx, x0: right ? lx : lx - tw, x1: right ? lx + tw : lx }; };
+    const free = (right: boolean, y: number): boolean => {
+      const { x0, x1 } = spot(right);
+      if (x0 < L || x1 > W - R || y < T + 8 || y > H - B - 4) return false;
+      if (labels.some((l) => Math.abs(l.y - y) < 15 && l.x0 < x1 && x0 < l.x1)) return false;
+      return !pts.some((q) => q !== p && q.x + 8 > x0 && q.x - 8 < x1 && Math.abs(q.y - (y - 4)) < 12);
+    };
+    let side = sides[0]!, ly = p.y + 4;
+    search: for (const d of [0, -15, 15, -30, 30, -45, 45]) for (const sd of sides) if (free(sd, p.y + 4 + d)) { side = sd; ly = p.y + 4 + d; break search; }
+    const { lx, x0, x1 } = spot(side);
+    labels.push({ y: ly, x0, x1, html: `<text class="ts-pk-lab" x="${lx}" y="${ly}" text-anchor="${side ? "start" : "end"}">${escapeHtml(text)}</text>` });
+  }
+  return o + labels.map((l) => l.html).join("");
+}
+
+/** The model on the chart, how it did, and the lowest-error and best simple models one click away. mae in the series' units. */
+export function pickSideHtml(s: TsSnapshot, list: Cand[], shown: Cand, mae: number, backToAuto: boolean): string {
+  const best = list[0]!, simple = list.find((c) => c.simple) ?? null;
+  const x = (v: number | null): string => (v !== null && Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
+  const worse = shown.held !== null && shown.held > shown.ratio * 1.05;
+  const tags = [shown.tag ? `<span class="ts-autotag">${escapeHtml(shown.tag)}</span>` : "", shown === best ? '<span class="ts-besttag">Lowest error</span>' : "", shown === simple ? '<span class="ts-simpletag">Best simple</span>' : ""].join("");
+  const go = (c: Cand, what: string): string => `<button type="button" class="ts-ghost" data-ans-show="${c.id}"><span>Show ${escapeHtml(c.name)}</span><small>${what} · ${x(c.ratio)}</small></button>`;
+  return `<div class="ts-pick-kick">On the chart</div><div class="ts-pick-name${shown.arima ? " ts-mono" : ""}">${escapeHtml(shown.name)}</div><div class="ts-pick-tags">${tags}</div>
+    <dl class="ts-pick-kv">
+      <dt>Backtest error</dt><dd>${x(shown.ratio)}</dd>
+      <dt>Held-back error</dt><dd${worse ? ' class="ts-warn"' : ""}>${x(shown.held)}</dd>
+      ${shown === best ? "" : `<dt>vs lowest error</dt><dd>+${Math.round((shown.ratio / best.ratio - 1) * 100)}%</dd>`}
+      ${Number.isFinite(mae) ? `<dt>Typical miss</dt><dd>${escapeHtml(compact(mae))}</dd><dd class="ts-pick-unit">per ${s.A.g.noun}, ${unitsOf(s)}</dd>` : ""}
+    </dl>
+    <div class="ts-pick-go">${shown === best ? "" : go(best, "lowest error")}${simple && shown !== simple ? go(simple, "best simple") : ""}${backToAuto ? '<button type="button" class="ts-ghost" data-ans-show="auto"><span>Back to Auto</span></button>' : ""}</div>`;
+}
+
+/** A search running in the background, or DV-ARIMA waiting for AutoARIMA to finish. */
+export type BgJob = { slot: ArSlot; name: string; p: ArimaProgress | null; started: number; waiting: boolean };
+
+/** The search's progress drawn small: a dot per model tried, a square per backtest fold. */
+function bgPicture(j: BgJob): string {
+  const tried = Math.min(j.p?.tried ?? 0, 24), fold = /(\d+) of (\d+) folds/.exec(j.p?.stage ?? "");
+  const done = fold ? Number(fold[1]) : 0, of = fold ? Number(fold[2]) : 0;
+  let g = "";
+  for (let i = 0; i < 24; i++) g += `<circle cx="${5 + (i % 12) * 9}" cy="${6 + Math.floor(i / 12) * 9}" r="3" class="${i < tried ? "on" : ""}${i === tried && !fold && !j.waiting ? " now" : ""}"/>`;
+  for (let i = 0; i < Math.min(of, 12); i++) g += `<rect x="${1 + i * 9}" y="24" width="7" height="7" rx="1.5" class="${i < done ? "on" : i === done ? "now" : ""}"/>`;
+  return `<svg class="ts-bg-pic" viewBox="0 0 110 32" aria-hidden="true">${g}</svg>`;
+}
+
+/**
+ * The corner card: each search with its real progress once one has run for a second (fast ones never flash it),
+ * and a line on where a finished one ranked. Null when there is nothing to show.
+ */
+export function bgCardHtml(jobs: BgJob[], now: number, done: string | null): string | null {
+  const slow = jobs.some((j) => !j.waiting && now - j.started > 1000);
+  if (!slow && !done) return null;
+  const rows = slow ? jobs.map((j) => {
+    const secs = Math.round((now - j.started) / 1000);
+    const what = j.waiting ? "waits for AutoARIMA, then starts" : `${escapeHtml(j.p?.stage ?? "Starting")}${j.p?.tried ? ` · ${j.p.tried} model${j.p.tried === 1 ? "" : "s"} tried` : ""}${j.p?.best ? ` · best so far <span class="ts-mono">${escapeHtml(j.p.best)}</span>` : ""} · ${secs} s`;
+    return `<div class="ts-bg-row">${j.waiting ? "" : bgPicture(j)}<div><b>${j.name}</b> <small>${what}</small></div>${j.waiting ? "" : `<button type="button" class="ts-link" data-bg-stop="${j.slot}">Stop</button>`}</div>`;
+  }).join("") : "";
+  return `<div class="ts-bg-head">${slow ? "Working in the background" : "Done"}<small>${slow ? "The page stays usable; results join the ranking when they finish." : ""}</small></div>${rows}${done ? `<p class="ts-bg-done">✓ ${escapeHtml(done)}</p>` : ""}`;
+}

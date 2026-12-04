@@ -592,6 +592,8 @@ test("the verdict says why Auto chose its model, and the scatter picks another i
   // Centre the plot: scrolled only "if needed", the dot lands under the sticky tab bar.
   await answer.locator(".ts-pick-fig").evaluate((e) => e.scrollIntoView({ block: "center" }));
   await other.hover();
+  // Visible, not only present: the card must not sit inside a folded section.
+  await expect(page.locator(".ts-page [data-ref=pcard]")).toBeVisible();
   await expect(page.locator(".ts-page [data-ref=pcard]")).toContainText(/Backtest \d\.\d\d× · held-back/);
   // Click it: the chart shows it, the ring moves, and the verdict says it was picked by hand. The page stays put.
   const before = await page.evaluate(() => window.scrollY);

@@ -12,23 +12,20 @@ import type { TsAgg, TsConfig, TsGaps, TsMode } from "../data/timeseries/aggrega
 import type { TsSnapshot } from "../data/timeseries/engine.js";
 import type { DeepCheck } from "../data/timeseries/models.js";
 import { compact, dfDate, dfDM, dfMonShort, dfTime, fmtNum, full, nf, nounFor, periodLabel, shortPeriod, signed } from "../data/timeseries/format.js";
-import { BENCHMARK_KEYS, CORE_KEYS, flexDetail, grade, METRIC_KEYS, MODEL_INFO, MODEL_KEYS, type Future, type MetricKey, type ModelKey, type ModelRun } from "../data/timeseries/models.js";
+import { BENCHMARK_KEYS, CORE_KEYS, flexDetail, grade, MODEL_INFO, MODEL_KEYS, type Future, type MetricKey, type ModelKey, type ModelRun } from "../data/timeseries/models.js";
 import { METRIC_INFO, metricText, openModelGuide } from "./timeseries-metrics.js";
 import { emptyState, EMPTY_ICONS, type EmptyAction } from "./empty-state.js";
 import { dateLikeTextColumns, listNames, measureColumnNames } from "./tab-availability.js";
 import { backtestRows, forecastRows, scorecardRows } from "./timeseries-export.js";
-import { arimaCard, paramCard, tierOf, TIER_SHORT, TIERS, type ParamCard } from "./timeseries-params.js";
+import { arimaCard, paramCard, type ParamCard } from "./timeseries-params.js";
+import { arimaHtml } from "./timeseries-arima-view.js";
+import { deepHtml } from "./timeseries-deep-view.js";
+import { MODES, TEMPLATE } from "./timeseries-template.js";
+import { bgCardHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand } from "./timeseries-pick.js";
 
-/** A five-pointed star centred on x, y: the best simple model's mark on the scatter. */
-function starPath(x: number, y: number): string {
-  let d = "";
-  for (let i = 0; i < 10; i++) { const r = i % 2 ? 3.8 : 9, a = (Math.PI / 5) * i - Math.PI / 2; d += `${i ? "L" : "M"}${(x + r * Math.cos(a)).toFixed(1)} ${(y + r * Math.sin(a)).toFixed(1)}`; }
-  return `${d}Z`;
-}
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
 import type { ArimaJob, ArimaProgress, ArimaResult } from "../data/timeseries/arima-run.js";
-import type { ArimaCoef } from "../data/timeseries/arima.js";
 import { startArima, type ArimaRun } from "./timeseries-arima.js";
 import { openMenu } from "./menu.js";
 import type { ColumnSuggestion } from "../data/suggestions.js";
@@ -130,148 +127,6 @@ const GAP_OPTS: [TsGaps, string, string][] = [
   ["zero", "filled with zero", "an empty period counts as 0, as for sales"],
   ["leave", "left empty", "a break in the line; models still bridge it with the smart fill"],
 ];
-const MODES: TsMode[] = ["explore", "decompose", "forecast", "patterns"];
-const MODE_LABEL: Record<TsMode, string> = { explore: "Explore", decompose: "Decompose", forecast: "Forecast", patterns: "Patterns" };
-
-const TEMPLATE = `
-<div class="ts-empty" data-ref="empty" hidden></div>
-<div class="ts-body" data-ref="body" hidden>
-  <div class="ts-modebar">
-  <div class="ts-top-actions">
-    <div class="ts-modes" role="tablist" aria-label="Analysis">${MODES.map((m, k) => `<button role="tab" type="button" data-mode="${m}" aria-selected="${k === 0}" tabindex="${k === 0 ? 0 : -1}">${MODE_LABEL[m]}</button>`).join("")}</div>
-    <button class="ts-export-btn" type="button" data-ref="exportBtn" aria-haspopup="menu" title="Download the forecast, the series, the model scorecard or the backtest as CSV">Export ▾</button>
-  </div>
-  </div>
-  <header class="ts-top">
-    <section class="ts-sentence" aria-label="Series">
-      <h2 data-ref="sentence"></h2>
-      <p class="ts-sub" data-ref="subline"></p>
-      <p class="ts-why" data-ref="why"></p>
-    </section>
-  </header>
-  <div class="ts-mixed" data-ref="mixed" role="status" hidden></div>
-  <div class="ts-sentinel" data-ref="sentinel" role="status" hidden></div>
-  <dl class="ts-strip" data-ref="strip"></dl>
-  <div class="ts-work">
-    <div class="ts-stage">
-      <section class="ts-card ts-card-main" aria-label="Series chart">
-        <div class="ts-busy" data-ref="busy" role="status" hidden><span class="ts-spinner" aria-hidden="true"></span><span>Calculating…</span></div>
-        <div class="ts-toolbar" role="toolbar" aria-label="Mode settings">
-          <div class="ts-tb" data-for="explore">
-            <div class="ts-ctl"><label>Rolling window</label><input type="range" data-ref="smoothW" min="2" max="52" step="1" aria-label="Rolling window (slider)"><input type="number" class="ts-num" data-ref="smoothWNum" min="2" step="1" aria-label="Rolling window"><span class="ts-numunit" data-ref="smoothWUnit"></span></div>
-            <div class="ts-seg" role="group" aria-label="Rolling statistic" data-ref="statSeg"><button type="button" data-stat="mean">Mean</button><button type="button" data-stat="median">Median</button><button type="button" data-stat="min">Min</button><button type="button" data-stat="max">Max</button></div>
-            <label class="ts-check"><input type="checkbox" data-ref="smoothCentred"> Centred</label>
-            <label class="ts-check"><input type="checkbox" data-ref="lastYear"> <span data-ref="lastYearText">Same period last year</span></label>
-            <label class="ts-check" data-ref="shiftWrap"><input type="checkbox" data-ref="showShift"> Trend shift</label>
-            <div class="ts-ctl"><label class="ts-check" title="Plot y(t) − y(t − lag): the change from the same point a lag earlier. A seasonal lag takes the season out (fpp3 9.1)."><input type="checkbox" data-ref="diffOn"> Difference</label><span class="ts-stepnum"><input type="number" class="ts-num" data-ref="diffLag" min="1" step="1" aria-label="Difference lag"><span class="ts-numunit" data-ref="diffUnit"></span></span><div class="ts-seg" data-ref="diffPresets" role="group" aria-label="Difference lag presets"></div></div>
-            <span class="ts-note ts-diffnote" data-ref="diffNote"></span>
-          </div>
-          <div class="ts-tb" data-for="decompose" hidden>
-            <div class="ts-ctl"><span>Season</span><div class="ts-seg" data-ref="periodSeg" role="group" aria-label="Seasonal period"></div></div>
-            <div class="ts-ctl"><label>Flag unusual</label><input type="range" data-ref="sens" min="2.5" max="6" step="0.25" aria-label="How unusual a period must be to flag"><output data-ref="sensOut"></output></div>
-            <button class="ts-ghost" type="button" data-ref="decGrain" hidden></button>
-          </div>
-          <div class="ts-tb" data-for="forecast" hidden>
-            <div class="ts-ctl"><span>Forecast ahead</span><div class="ts-stepper"><button type="button" data-ref="hMinus" aria-label="Forecast less far ahead">&minus;</button><span class="ts-stepnum"><input type="number" class="ts-num" data-ref="hNum" min="1" step="1" aria-label="How far ahead to forecast"><span class="ts-numunit" data-ref="hUnit"></span></span><button type="button" data-ref="hPlus" aria-label="Forecast further ahead">+</button></div><div class="ts-seg" data-ref="hPresets" role="group" aria-label="How far ahead"></div><span class="ts-note" data-ref="hMax"></span></div>
-            <div class="ts-ctl" title="How sure the shaded range is meant to be. The inner band holds the real value that share of the time; the outer band is optional (clear it to hide it). Both come from the spread of this model's own backtest errors."><span>Bands</span><span class="ts-bands"><input type="number" class="ts-num ts-band-in" data-ref="bandInner" min="50" max="99.9" step="1" aria-label="Inner band, percent"><span class="ts-numunit">%</span><span class="ts-band-and">and</span><input type="number" class="ts-num ts-band-in" data-ref="bandOuter" min="50" max="99.9" step="1" placeholder="off" aria-label="Outer band, percent (empty for none)"><span class="ts-numunit">%</span></span></div>
-            <div class="ts-ctl ts-ctl-key"><label for="ts-metric">Judge by</label><select id="ts-metric" class="ts-select ts-select-key" data-ref="metricSel" title="The error measure that ranks the models and picks the Auto model, the line on the chart">${METRIC_KEYS.map((k) => `<option value="${k}">${METRIC_INFO[k].label}: ${METRIC_INFO[k].tag}${k === "mase" ? " (default)" : ""}</option>`).join("")}</select><button type="button" class="ts-help-dot" data-ref="guideBtn2" aria-label="Which model, and why? What each measure means" title="Every measure, with its formula">?</button></div>
-            <div class="ts-ctl"><span>Drivers</span><div class="ts-drivers" data-ref="drivers"></div></div>
-            <span class="ts-note" data-ref="trainNote"></span>
-            <button class="ts-ghost" type="button" data-ref="splitReset">Forecast from latest</button>
-          </div>
-          <div class="ts-tb" data-for="patterns" hidden>
-            <span class="ts-note">Built from every complete hour and day in the data, whatever the grain above.</span>
-          </div>
-        </div>
-        <div class="ts-metric-exp" data-ref="metricExp" aria-live="polite" hidden></div>
-        <div class="ts-card-head">
-          <div class="ts-legend" data-ref="legend"></div>
-          <div class="ts-head-actions">
-            <span class="ts-zoomhint">Scroll to zoom · drag to pan · Shift-drag a range to zoom in · double-click to reset</span>
-            <button class="ts-ghost" type="button" data-ref="tableBtn" aria-expanded="false" title="The numbers behind the chart, one row per period in view: actuals, filled periods and the forecast">Show data table</button>
-          </div>
-        </div>
-        <div class="ts-hero-badge" data-ref="heroBadge" hidden></div>
-        <button type="button" class="ts-link ts-herofold" data-ref="heroFold" hidden aria-expanded="false"></button>
-        <div class="ts-hero" data-ref="hero">
-          <canvas data-ref="heroCanvas" aria-hidden="true"></canvas>
-          <canvas data-ref="heroOverlay" tabindex="0" role="img" aria-label="Series chart"></canvas>
-          <div class="ts-readout" data-ref="readout" hidden aria-live="polite"></div>
-        </div>
-        <div class="ts-navrow">
-          <div class="ts-nav"><canvas data-ref="navCanvas" role="img" aria-label="Overview. Drag the window to pan, drag its edges to zoom."></canvas></div>
-          <div class="ts-zoom" role="group" aria-label="Zoom"><button type="button" data-ref="zoomOut" aria-label="Zoom out" title="Zoom out">&minus;</button><button type="button" data-ref="zoomIn" aria-label="Zoom in" title="Zoom in">+</button></div>
-          <div class="ts-presets" data-ref="presets" role="group" aria-label="Range"></div>
-        </div>
-        <div class="ts-tablewrap" data-ref="tableWrap" hidden></div>
-      </section>
-      <section class="ts-card ts-panel" data-panel="explore">
-        <div class="ts-panel-head"><h3>Pipeline</h3><p>Each step feeds the next. Click a step to change it or switch it off.</p></div>
-        <ol class="ts-pipeline" data-ref="pipeline"></ol>
-      </section>
-      <section class="ts-card ts-panel" data-panel="decompose" hidden>
-        <div class="ts-panel-head"><h3>Trend, season and the rest</h3><p>Same time axis as the chart above.</p></div>
-        <div class="ts-meters" data-ref="meters"></div>
-        <div class="ts-decomp" data-ref="decomp"><canvas data-ref="decCanvas" aria-hidden="true"></canvas><canvas data-ref="decOverlay" aria-hidden="true"></canvas></div>
-        <div class="ts-patgrid ts-seasonfigs" data-ref="seasonFigs"></div>
-      </section>
-      <section class="ts-card ts-panel" data-panel="forecast" hidden>
-        <div class="ts-panel-head"><h3>Models</h3><p>Drag the split line on the chart to backtest from any date, or the handle at the end of the band to change how far ahead it forecasts. Hover a model to compare it.</p></div>
-        <div class="ts-answer" data-ref="answer" aria-live="polite"></div>
-        <button class="ts-fold" type="button" data-fold="compare" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><b>All models, ranked</b><span class="ts-note">Lowest error first: click a row to see its forecast</span></button>
-        <div class="ts-fold-body" data-ref="foldCompare" hidden>
-        <div class="ts-boardwrap"><table class="ts-board ts-board-compact" data-ref="boardCompact" aria-label="Models, compared"></table></div>
-        <div class="ts-pcard" data-ref="pcard" id="ts-pcard" role="tooltip" hidden></div>
-        </div>
-        <button class="ts-fold" type="button" data-fold="compute" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><svg class="ts-fold-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5A3 3 0 0 0 6.3 4.3 3.5 3.5 0 0 0 4 8a3.5 3.5 0 0 0 .8 2.3A3.6 3.6 0 0 0 4 12.5a3.5 3.5 0 0 0 2 3.2A3.2 3.2 0 0 0 9 19.5a3 3 0 0 0 3-2.2V5.5Z"/><path d="M12 5.5a3 3 0 0 1 5.7-1.2A3.5 3.5 0 0 1 20 8a3.5 3.5 0 0 1-.8 2.3 3.6 3.6 0 0 1 .8 2.2 3.5 3.5 0 0 1-2 3.2 3.2 3.2 0 0 1-3 3.8 3 3 0 0 1-3-2.2V5.5Z"/><path d="M8 9.5a2 2 0 0 1 2-1M16 9.5a2 2 0 0 0-2-1M8 14a2.2 2.2 0 0 0 2.2 1.2M16 14a2.2 2.2 0 0 1-2.2 1.2"/></svg><b>Compute-intense models</b><span class="ts-note">ARIMA runs you start yourself; each joins the ranked list when it finishes</span></button>
-        <div class="ts-fold-body" data-ref="foldCompute" hidden>
-        <div class="ts-arima">
-          <div class="ts-arima-bar">
-            <button class="ts-ghost ts-deep-btn" type="button" data-ref="arimaBtn" title="Searches seasonal ARIMA models for this series by the textbook's method (R's auto.arima) and reports the one it settles on, with its parameters. A deep run you start yourself: no time limit.">AutoARIMA…</button>
-            <button class="ts-ghost ts-deep-btn" type="button" data-ref="arimaVoteBtn" title="DV-ARIMA: the same search, but the differencing is chosen by a vote on forecasts of your own history, not only by the unit-root test, and the forecast averages the choices. An alternative that may help a little: about 2 to 3% better on archive series, not on every series, and 3 to 5 times slower. Not used with Search every order.">DV-ARIMA…</button>
-            <label class="ts-check" title="AutoARIMA normally searches step by step: it starts from a few standard models and only tries the neighbours of the best one so far. This tests every combination instead (up to ARIMA(5,d,5)(2,D,2)). It is much slower and usually lands on the same model, so tick it only if the quick result looks wrong."><input type="checkbox" data-ref="arimaAll"> Search every order (slower, rarely changes the answer)</label>
-            <span class="ts-note">AutoARIMA searches for the best-fitting ARIMA model; DV-ARIMA chooses the differencing by a forecast vote instead. They run in the background with no time limit, and the result is ranked with the other models. "Search every order" checks all combinations instead of stepping outward from the best: slower, and it usually finds the same model.</span>
-          </div>
-          <div class="ts-arima-run" data-ref="arimaRun" hidden role="status" aria-live="polite"><span class="ts-donut" aria-hidden="true"></span><div class="ts-arima-prog" data-ref="arimaProg"></div><button class="ts-ghost" type="button" data-ref="arimaCancel">Stop</button></div>
-          <div class="ts-arima-out" data-ref="arimaOut" hidden></div>
-        </div>
-        </div>
-        <button class="ts-fold" type="button" data-fold="hood" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><b>Under the hood</b><span class="ts-note">Checks, validation, flexibility and the model card, for analysts</span></button>
-        <div class="ts-fold-body" data-ref="foldHood" hidden>
-        <div class="ts-hood-controls">
-          <div class="ts-ctl"><span title="A power transformation makes swings that grow with the level steadier before the smoothing and regression models learn. Off by default: on five monthly benchmark sets it did not help.">Transform</span><div class="ts-seg" data-ref="trSeg" role="group" aria-label="Transformation"><button type="button" data-tr="none" title="Models learn from the series as it is">None</button><button type="button" data-tr="auto" title="Box-Cox, with the power chosen by Guerrero's method on the history before the first fold">Box-Cox (auto)</button><button type="button" data-tr="log" title="The natural log: swings that grow in proportion to the level become steady">Log</button></div></div>
-          <div class="ts-ctl"><span>Validate</span><div class="ts-seg" data-ref="cvSeg" role="group" aria-label="Validation window"><button type="button" data-cv="expanding" title="Each backtest trains on everything before it">Expanding window</button><button type="button" data-cv="rolling" title="Each backtest trains on a fixed-length window that slides forward">Rolling window</button></div></div>
-        </div>
-        <div class="ts-boardbar">
-          <button class="ts-ghost ts-guide-btn" type="button" data-ref="guideBtn">Which model, and why?</button>
-          <button class="ts-ghost" type="button" data-ref="docsBtn" title="Equations, fitting, forecasts, bands, differences from the textbook, and sources for every model">How the models work</button>
-          <button class="ts-ghost ts-deep-btn" type="button" data-ref="deepBtn" title="Significance tests, error by steps ahead, band calibration on every fold and residual diagnostics. Slower: runs only when asked.">Deep check</button>
-        </div>
-        <div class="ts-deep" data-ref="deepBox" hidden></div>
-        <div class="ts-hood-detail" data-ref="heroDetail"></div>
-        <span class="ts-note" data-ref="boardNote"></span>
-        <div class="ts-boardwrap"><table class="ts-board" data-ref="board"></table></div>
-        <div class="ts-flexbox">
-          <div class="ts-ctl"><label>Trend flexibility</label><input type="range" data-ref="flex" min="1" max="10" step="1" aria-label="Trend flexibility"><output data-ref="flexOut"></output><span class="ts-note">trend, seasons and drivers model (and the Blend)</span><button class="ts-ghost" type="button" data-ref="flexCheck" title="Backtest every setting from 1 to 10 on the same folds: a validation curve">Check every setting</button></div>
-          <p class="ts-flexnote" data-ref="flexNote"></p>
-          <div class="ts-flexcurve" data-ref="flexCurve" hidden></div>
-        </div>
-        <dl class="ts-modelcard" data-ref="modelCard"></dl>
-        </div>
-      </section>
-      <section class="ts-card ts-panel" data-panel="patterns" hidden>
-        <div class="ts-panel-head"><h3>Typical patterns</h3><p>What a usual day, week and year look like. Hover any bar, cell or point for its value.</p></div>
-        <dl class="ts-patfacts" data-ref="patFacts"></dl>
-        <div class="ts-patgrid" data-ref="patGrid"></div>
-      </section>
-    </div>
-    <aside class="ts-rail" aria-label="Findings">
-      <h3>Findings</h3>
-      <div class="ts-insights" data-ref="insights"></div>
-    </aside>
-  </div>
-</div>
-<div class="ts-popover" data-ref="popover" role="menu" hidden></div>`;
 
 export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageOptions): TimeSeriesPageHandle {
   // The series chart is shown in full on Patterns too; the fold link on that tab is there for anyone who wants the room back.
@@ -302,9 +157,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   const ui: UiState = { mode: "explore", showSmooth: true, lastYear: false, showShift: true, ...storedBands(), model: "auto", metric: "mase", diff: false, diffLag: 0 };
   let INS: TsFinding[] = [];
   let view: [number, number] | null = null;
-  let hoverIdx = -1, ghostModel: ModelKey | null = null, ghostArima = false;
-  /** The run-by-you ARIMA forecast is the one on the chart (set by clicking its row or card). */
-  let arimaShown = false;
+  let hoverIdx = -1, ghostModel: ModelKey | null = null, ghostArima: false | ArSlot = false;
+  /** Which ARIMA run's forecast is on the chart (set by clicking its row, dot or card), or false for a page model. */
+  let arimaShown: false | ArSlot = false;
   let pulse: { indices: number[]; rule: number | null; start: number } | null = null;
   let reveal = 1, revealStart = 0;
   let fade: { canvas: HTMLCanvasElement; start: number } | null = null;
@@ -838,7 +693,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
         ctx.beginPath(); ctx.moveTo(xs0, Y(y0)); for (let h = 0; h < P.H; h++) ctx.lineTo(X(T[split + h]), Y(gf.F[h])); ctx.stroke(); ctx.setLineDash([]);
       }
       if (ghostArima) {
-        const ar = arimaLive();
+        const ar = arimaLive(ghostArima);
         if (ar && ar.forecast.F.length >= P.H) {
           ctx.strokeStyle = C.dim; ctx.setLineDash([2, 3]); ctx.lineWidth = 1.5;
           ctx.beginPath(); ctx.moveTo(xs0, Y(y0)); for (let h = 0; h < P.H; h++) ctx.lineTo(X(T[split + h]), Y(ar.forecast.F[h]!)); ctx.stroke(); ctx.setLineDash([]);
@@ -1258,7 +1113,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if ((ui.mode === "explore" || ui.mode === "decompose") && trendShift(s, ui)) lg.push(`<span style="color:${C.warn}"><i class="dash"></i>Trend shift (estimated)</span>`);
     if ((ui.mode === "explore" || ui.mode === "decompose") && s.dec.anomalies.length) lg.push(`<span style="color:${C.danger}">◯ Unusual</span>`);
     const fk = selectedModel(s, ui);
-    const arShown = ui.mode === "forecast" && arimaShown ? arimaLive() : null;
+    const arShown = ui.mode === "forecast" && arimaShown ? arimaLive(arimaShown) : null;
     if (ui.mode === "forecast" && s.futures) lg.push(arShown
       ? `<span style="color:${C.forecast}"><i class="dash"></i>Forecast: <b class="ts-mono">${escapeHtml(arShown.label)}</b> <small>run by you</small></span>`
       : `<span style="color:${C.forecast}"><i class="dash"></i>Forecast: <b>${fk ? MODEL_INFO[fk].name : ""}</b> <small>${ui.model === "auto" ? autoLabel() : "picked"}</small></span>`);
@@ -1490,7 +1345,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       ref("trainNote").textContent = M ? `Learns from ${shortPeriod(gr, a.t[0])} to ${shortPeriod(gr, a.t[M.T - 1])}${M.T < a.modelN ? " (drag the split line to change)" : ""}` : "";
       renderBoard();
       renderDeep();
+      ensureDeep();
       renderArima();
+      renderBg();
     }
     if (ui.mode === "patterns") renderPatterns();
   }
@@ -1607,14 +1464,17 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     return simples.length ? simples.reduce((p, q) => (q.ratio < p.ratio ? q : p)) : { key: "sn", name: MODEL_INFO.sn.name, ratio: 1 };
   }
   /** The one definition of "lowest error": the least backtest error against repeating the last cycle, across every model, AutoARIMA included once it has finished. */
-  function lowestError(s: TsSnapshot, M: ModelRun): { key: ModelKey | "arima"; name: string; ratio: number } {
-    let best: { key: ModelKey | "arima"; name: string; ratio: number } = { key: "sn", name: MODEL_INFO.sn.name, ratio: Infinity };
+  function lowestError(s: TsSnapshot, M: ModelRun, skip?: ArSlot): { key: ModelKey | ArSlot; name: string; ratio: number } {
+    let best: { key: ModelKey | ArSlot; name: string; ratio: number } = { key: "sn", name: MODEL_INFO.sn.name, ratio: Infinity };
     for (const k of M.shown) {
       const r = ratioOf(s, k);
       if (Number.isFinite(r) && r < best.ratio) best = { key: k, name: MODEL_INFO[k].name, ratio: r };
     }
-    const ar = arimaRow(s, M);
-    if (ar && ar.ratio < best.ratio) best = { key: "arima", name: ar.label, ratio: ar.ratio };
+    for (const slot of ["arima", "dv"] as const) {
+      if (slot === skip) continue;
+      const ar = arimaRow(s, M, slot);
+      if (ar && ar.ratio < best.ratio) best = { key: slot, name: ar.label, ratio: ar.ratio };
+    }
     return best;
   }
   /** Everything the trust verdict needs about one model, from results the page already holds. */
@@ -1660,68 +1520,19 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const share = Number.isFinite(wape) ? `, <b>${(wape * 100).toFixed(wape < 0.1 ? 1 : 0)}%</b> of the total <abbr title="Weighted absolute percentage error: total absolute error over total actuals">(WAPE)</abbr>` : "";
     return `<div class="ts-miss">On earlier stretches of this series it missed by <b>${metricText("mae", mae)}</b> ${s.cfg.agg === "count" ? "rows " : ""}per ${s.A.g.noun} on average${s.cfg.agg === "count" ? "" : `, ${unitsOf(s)}`} <abbr title="Mean absolute error, in the series' own units">(MAE)</abbr>${share}. <button type="button" class="ts-link" data-miss-metric="1" title="Change which measure ranks the models">Judge by another measure</button></div>`;
   }
-  /** Units named by their column, never a bare word lifted from its name ("LBS"). HTML. */
-  function unitsOf(s: TsSnapshot): string { return s.cfg.agg === "count" ? "in rows" : `in the units of “${measureWord(s)}”`; }
-  /**
-   * The strip under the toolbar: what the chosen measure is, what it says about the model on the chart in this
-   * series' own numbers, and when a forecaster reaches for it. For people who have never met WAPE.
-   */
+  /** The strip under the toolbar that explains the chosen error measure on this series. */
   function renderMetricExp(s: TsSnapshot, M: ModelRun, sel: ModelKey | null): void {
     const box = ref("metricExp");
-    if (ui.mode !== "forecast" || !sel) { box.hidden = true; return; }
-    const mk = ui.metric, info = METRIC_INFO[mk], m = M.models[sel], v = m.metrics[mk];
-    const name = `<b>${escapeHtml(MODEL_INFO[sel].name)}</b>`, noun = s.A.g.noun, units = unitsOf(s);
-    const what = s.cfg.agg === "count" ? "rows" : `“${measureWord(s)}”`;
-    const p = (x: number): string => `${(Math.abs(x) * 100).toFixed(Math.abs(x) < 0.1 ? 1 : 0)}%`;
-    let eg = "";
-    if (v === v && Number.isFinite(v)) {
-      switch (mk) {
-        case "mase": eg = `${name} scores <b>${v.toFixed(2)}×</b>: ${Math.abs(Math.round((1 - v) * 100))}% ${v <= 1 ? "less" : "more"} error than repeating the last ${cycleWord(s)}.`; break;
-        case "mae": eg = `${name} misses by about <b>${metricText("mae", v)}</b> in a typical ${noun}, ${units}.`; break;
-        case "rmse": eg = `${name}: <b>${metricText("rmse", v)}</b> ${units}, against an MAE of ${metricText("mae", m.metrics.mae)}. The further RMSE sits above MAE, the more a few big misses dominate.`; break;
-        case "wape": eg = `${name}: <b>${p(v)}</b>. Its misses add up to ${p(v)} of the total ${what}.`; break;
-        case "mape": case "smape": eg = `${name}: <b>${p(v)}</b>. A typical ${noun} is off by about ${p(v)} of its actual value.`; break;
-        case "bias": eg = `${name}: <b>${metricText("bias", v)}</b>. Its forecasts run about ${p(v)} too ${v >= 0 ? "high" : "low"} overall.`; break;
-      }
-    }
-    const caution = percentErrorCaution(mk, s.A.yModel.slice(0, s.A.modelN));
-    box.innerHTML = `<div><span class="ts-mx-k">What it is</span><b class="ts-mx-h">${info.label}: ${escapeHtml(info.short.toLowerCase())}</b><p>${escapeHtml(info.plain)}</p></div>`
-      + `<div><span class="ts-mx-k">On this series</span><p>${eg || "Not available for this model."}</p></div>`
-      + `<div><span class="ts-mx-k">When to use it</span><p>${escapeHtml(info.pick)}${caution ? ` <span class="ts-warn">${escapeHtml(caution)}.</span>` : ""}</p></div>`;
-    box.hidden = false;
+    box.hidden = ui.mode !== "forecast" || !sel;
+    if (!box.hidden) box.innerHTML = metricExpHtml(s, M, sel!, ui.metric, cycleWord(s));
   }
   /** Whether the verdict's three checks are unfolded; kept across re-renders. */
   let badgeMore = false;
   const CHECK_SHORT = ["Beats a simple method", "Best available", "Band trusted"];
-  /** Lockbox error relative to repeating the last cycle on the same fold, as the scatter and the model list show it. */
-  function heldRatio(M: ModelRun, k: ModelKey): number {
-    const sn = lockValue(M, "sn", ui.metric), v = lockValue(M, k, ui.metric);
-    return M.lockbox && Number.isFinite(v) && Number.isFinite(sn) && sn > 0 ? v / sn : NaN;
-  }
-  /** One plain sentence: why the chart shows this model and not the lowest-error one. HTML. */
-  function whyLine(M: ModelRun, key: ModelKey): string {
-    const mk = ui.metric, a = M.auto[mk], nm = (k: ModelKey): string => `<b>${escapeHtml(MODEL_INFO[k].name)}</b>`;
-    if (ui.model !== "auto") return `Picked by you. Auto would show ${nm(a.pick)}. <button type="button" class="ts-link" data-ans-show="auto">Back to Auto</button>`;
-    if (M.autoPolicy !== "combination" || !a.stop) return `<b>Why this model:</b> ${escapeHtml(a.why.split(/(?<=\.)\s/)[0] ?? a.why)}`;
-    const size = (k: ModelKey): number => { const v = M.models[k].metrics[mk]; return mk === "bias" ? Math.abs(v) : v; };
-    const r = a.rival, gain = r ? Math.round((1 - size(r) / size("comb")) * 100) : 0;
-    const x = (v: number): string => (Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
-    const kept = `so Auto kept ${nm("comb")}, the safe default (an average of three smoothing models, which rarely loses)`;
-    let t: string;
-    switch (a.stop) {
-      case "none": t = `Auto starts from ${nm("comb")}, an average of three smoothing models, and no other model beat it in the backtests.`; break;
-      case "short": t = `There is too little history to test any model, so Auto uses ${nm("comb")}, the safest default.`; break;
-      case "nolock": t = `${nm(r!)} had ${gain}% less error in the backtests, but there are too few of them to keep a stretch back to confirm it, ${kept}.`; break;
-      case "lock": t = `${nm(r!)} had ${gain}% less error in the backtests, but on the held-back stretch it did worse (${x(heldRatio(M, r!))} against ${x(heldRatio(M, "comb"))}), ${kept}.`; break;
-      case "dm": t = `${nm(r!)} won in the backtests and on the held-back stretch, but by too little to rule out luck (a significance test), ${kept}.`; break;
-      case "won": t = `${nm(r!)} won in the backtests and on the held-back stretch, and a significance test says the win is real, so it replaced ${nm("comb")}.`; break;
-    }
-    return `<b>Why this model:</b> ${t}`;
-  }
   function renderHeroBadge(s: TsSnapshot, key: ModelKey | null): void {
     const badge = ref("heroBadge"), M = models();
     if (ui.mode !== "forecast" || !M || !s.futures || !key) { badge.hidden = true; return; }
-    const arRow = arimaShown ? arimaRow(s, M) : null;
+    const arRow = arimaShown ? arimaRow(s, M, arimaShown) : null;
     if (arRow) {
       badge.dataset.level = arRow.verdict.level;
       badge.innerHTML = `<div class="ts-badge-top"><span class="ts-badge-label">Forecast</span><b class="ts-mono">${escapeHtml(arRow.label)}</b><span class="ts-autotag">${arRow.dv ? "DV-ARIMA" : "AutoARIMA"}</span>${arimaChip()}<span class="ts-pill ts-verdict ${arRow.verdict.cls}">${arRow.verdict.label}</span><small>${arimaWho()} · error ${arRow.ratio.toFixed(2)}× repeating the last ${cycleWord(s)}</small><button type="button" class="ts-link" data-arima-params="1" data-arima-open="1" title="The fitted terms, their meaning and the models tried">Parameters</button><button type="button" class="ts-link" data-ans-show="${key}" title="Back to ${escapeHtml(MODEL_INFO[key].name)}">Show ${escapeHtml(MODEL_INFO[key].name)} instead</button></div>
@@ -1732,7 +1543,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const v = verdictFor(s, M, key);
     badge.dataset.level = v.level;
     badge.innerHTML = `<div class="ts-badge-top"><span class="ts-badge-label">Forecast</span><b>${MODEL_INFO[key].name}</b><span class="ts-pill ts-verdict ${v.cls}">${v.label}</span><small>${ui.model === "auto" ? autoLabel() : "picked by you"}</small>${arimaChip()}<button type="button" class="ts-link" data-hood="1" title="The numbers behind this verdict, and how each model did">Details</button><button type="button" class="ts-link" data-info="verdict" title="What Reliable and Use with care mean, and how they were checked">How this is decided</button></div>
-      <p class="ts-why">${whyLine(M, key)}</p>
+      <p class="ts-why">${whyLineHtml(M, ui.metric, ui.model !== "auto")}</p>
       <details class="ts-badge-more"${badgeMore ? " open" : ""}><summary>${v.answers.map((a, i) => `<span class="ts-chk">${escapeHtml(CHECK_SHORT[i] ?? a.q)} <span class="ts-pill ${a.cls}">${escapeHtml(a.a)}</span></span>`).join("")}<span class="ts-chk-more"><span class="ts-chk-open">See the checks</span><span class="ts-chk-close">Hide the checks</span></span></summary>
       <div class="ts-qa">${v.answers.map((a) => `<div class="ts-qa-row"><span class="ts-qa-q">${escapeHtml(a.q)}</span><span class="ts-qa-a"><span class="ts-pill ${a.cls}">${escapeHtml(a.a)}</span></span><span class="ts-qa-t">${escapeHtml(a.text)}</span></div>`).join("")}</div>
       ${(() => {
@@ -1820,8 +1631,6 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   // ---------------------------------------------------------------- Deep check
   let deep: { key: string; result: DeepCheck | null } | null = null;
   let deepBusy = false;
-  /** Rough complexity, for "prefer the simpler model when it is not significantly worse". */
-  const COMPLEXITY: Record<ModelKey, number> = { croston: 1, sba: 1, tsb: 1, imapa: 2, sn: 0, naive: 0, mean: 0, drift: 1, ses: 1, clim: 1, theta: 2, hw: 3, ets: 3, comb: 4, reg: 4, ens: 5 };
   const deepKey = (s: TsSnapshot, pick: ModelKey): string => `${curveKey(s)}|${s.cfg.flex}|${pick}`;
   function runDeep(): void {
     const s = snap, pick = s ? selectedModel(s, ui) : null;
@@ -1835,7 +1644,22 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       invalidate("ui", "panel");
     });
   }
-  // ---------------------------------------------------------------- AutoARIMA (a deep run, started by hand)
+  /**
+   * The Deep check runs by itself for the model on the chart: it reuses the fitted models, so it costs a few to a few
+   * tens of milliseconds. It waits until the pick has settled (a dragged slider or a run of clicks starts it once).
+   */
+  let deepTimer = 0;
+  function ensureDeep(): void {
+    const s = snap, p = s && !("error" in s.models) ? selectedModel(s, ui) : null;
+    if (!s || !p || deepBusy || (deep && deep.key === deepKey(s, p))) return;
+    window.clearTimeout(deepTimer);
+    const key = deepKey(s, p);
+    deepTimer = window.setTimeout(() => {
+      const now = snap, np = now && !("error" in now.models) ? selectedModel(now, ui) : null;
+      if (now && np && deepKey(now, np) === key && !deepBusy && ui.mode === "forecast") runDeep();
+    }, 600);
+  }
+  // ---------------------------------------------------------------- AutoARIMA (starts by itself; DV-ARIMA follows it)
   let arima: { key: string; result: ArimaResult | null; running: ArimaRun | null; progress: ArimaProgress | null; started: number; vote: boolean; auto: boolean } | null = null;
   /** Finished standard searches by series and settings, so going back to an earlier grain or split does not search again. */
   const arimaCache = new Map<string, ArimaResult>();
@@ -1847,22 +1671,110 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   let arimaTimer = 0;
   const arimaKey = (s: TsSnapshot): string => curveKey(s);
   type ArimaOk = Extract<ArimaResult, { ok: true }>;
-  /** The finished run, when it still belongs to the series on screen. */
-  function arimaLive(): ArimaOk | null {
+  /** The finished run in that slot, when it still belongs to the series on screen. */
+  function arimaLive(slot: ArSlot = "arima"): ArimaOk | null {
+    const s = snap, a = slot === "dv" ? dv : arima;
+    if (!s || !a || a.running || !a.result || !a.result.ok || a.key !== arimaKey(s)) return null;
+    return a.result;
+  }
+  // ---------------------------------------------------------------- DV-ARIMA, in the background
+  /**
+   * DV-ARIMA runs by itself once AutoARIMA has finished for the series on screen (one after the other, so they never
+   * compete for cores), and joins the ranking as its own row: AutoARIMA's textbook result is always kept beside it.
+   */
+  let dv: { key: string; result: ArimaResult | null; running: ArimaRun | null; progress: ArimaProgress | null; started: number } | null = null;
+  const dvCache = new Map<string, ArimaResult>();
+  let dvStopped = "";
+  let dvTimer = 0;
+  function ensureDv(): void {
     const s = snap;
-    if (!s || !arima || arima.running || !arima.result || !arima.result.ok || arima.key !== arimaKey(s)) return null;
-    return arima.result;
+    if (!s || "error" in s.models) return;
+    const key = arimaKey(s);
+    if (dv && dv.key === key) return;
+    window.clearTimeout(dvTimer);
+    if (dv?.running) dv.running.cancel();
+    dv = null;
+    const cached = dvCache.get(key);
+    if (cached) { dv = { key, result: cached, running: null, progress: null, started: 0 }; return; }
+    // After AutoARIMA, and never for a series whose search the user stopped.
+    if (dvStopped === key || arimaStopped === key || !arima || arima.key !== key || arima.running) return;
+    dvTimer = window.setTimeout(() => {
+      const now = snap;
+      if (!now || "error" in now.models || arimaKey(now) !== key || dv) return;
+      const run = startArima(arimaJob(now, true, false), (p) => { if (dv && dv.running === run) { dv.progress = p; renderBg(); } });
+      dv = { key, result: null, running: run, progress: null, started: performance.now() };
+      renderBg();
+      void run.done.then((result) => {
+        if (!dv || dv.running !== run) return;
+        dv.result = result; dv.running = null;
+        if (result.ok || result.reason !== "Stopped.") {
+          dvCache.set(key, result);
+          if (dvCache.size > ARIMA_CACHE_LIMIT) dvCache.delete(dvCache.keys().next().value as string);
+        }
+        switchToArima("dv");
+        invalidate("ui", "stat", "nav", "ov", "panel");
+        bgFinished("dv");
+      });
+    }, 300);
+  }
+  // ---------------------------------------------------------------- The background card
+  /**
+   * While AutoARIMA or DV-ARIMA searches, a small card in the corner shows what it is doing from the search's own
+   * progress, and when one finishes it says where the result ranked, then goes (see bgCardHtml).
+   */
+  let bgTick = 0, bgDone: { text: string; until: number } | null = null;
+  function bgJobs(): BgJob[] {
+    const s = snap, jobs: BgJob[] = [];
+    if (!s) return jobs;
+    const key = arimaKey(s);
+    if (arima?.running && arima.key === key) jobs.push({ slot: "arima", name: arima.vote ? "DV-ARIMA" : "AutoARIMA", p: arima.progress, started: arima.started, waiting: false });
+    if (dv?.running && dv.key === key) jobs.push({ slot: "dv", name: "DV-ARIMA", p: dv.progress, started: dv.started, waiting: false });
+    else if (arima?.running && arima.auto && arima.key === key && dvStopped !== key && !dvCache.has(key)) jobs.push({ slot: "dv", name: "DV-ARIMA", p: null, started: arima.started, waiting: true });
+    return jobs;
+  }
+  function renderBg(): void {
+    const box = ref("bgCard"), jobs = bgJobs(), now = performance.now();
+    const done = bgDone && bgDone.until > now ? bgDone.text : null;
+    // Ticks each second while anything runs or a finished line is showing, so the seconds and the card stay true.
+    if ((jobs.length || done) && !bgTick) bgTick = window.setInterval(renderBg, 1000);
+    if (!jobs.length && !done && bgTick) { window.clearInterval(bgTick); bgTick = 0; }
+    const html = ui.mode === "forecast" && visible ? bgCardHtml(jobs, now, done) : null;
+    box.hidden = html === null;
+    if (html !== null) box.innerHTML = html;
+  }
+  /** When a background search finishes: one line on where it ranked, shown for a few seconds. */
+  function bgFinished(slot: ArSlot): void {
+    const s = snap, M = models();
+    if (!s || !M) return;
+    const res = slot === "dv" ? dv?.result : arima?.result;
+    const name = slot === "dv" ? "DV-ARIMA" : "AutoARIMA";
+    if (!res) return;
+    let text = `${name} could not be fitted${!res.ok ? `: ${res.reason}` : ""}`;
+    if (res.ok) {
+      const list = candidates(s, M), i = list.findIndex((c) => c.id === slot);
+      text = i >= 0 ? `${name} finished: ${list[i]!.ratio.toFixed(2)}× the error of repeating the last ${cycleWord(s)}, ${i === 0 ? "the lowest of all" : `#${i + 1} of ${list.length}`}.` : `${name} finished.`;
+    }
+    bgDone = { text, until: performance.now() + 6000 };
+    renderBg();
+  }
+  function stopDv(): void {
+    if (!dv?.running) return;
+    dvStopped = dv.key;
+    dv.running.cancel();
+    dv = null;
+    renderBg();
+    invalidate("ui", "panel");
   }
   type Fc = { F: ArrayLike<number>; lo80: ArrayLike<number>; hi80: ArrayLike<number>; lo95: ArrayLike<number>; hi95: ArrayLike<number> };
   /** The forecast the chart shows: the ARIMA run when it was picked, else the selected model's. */
   function shownForecast(P: Proj): { f: Fc; arima: boolean } {
-    const ar = arimaShown ? arimaLive() : null;
+    const ar = arimaShown ? arimaLive(arimaShown) : null;
     return ar && ar.forecast.F.length >= P.H ? { f: ar.forecast, arima: true } : { f: P.f, arima: false };
   }
   type ArimaRow = { dv: boolean; label: string; ratio: number; mae: number; wape: number; mase: number; lockMase: number | null; rank: number | null; verdict: Verdict; won: number; of: number };
   /** What the leaderboards show for the AutoARIMA run: the same numbers as any other model, from its own backtest on the same folds. */
-  function arimaRow(s: TsSnapshot, M: ModelRun): ArimaRow | null {
-    const r = arimaLive();
+  function arimaRow(s: TsSnapshot, M: ModelRun, slot: ArSlot = "arima"): ArimaRow | null {
+    const r = arimaLive(slot);
     if (!r || !r.backtest || !Number.isFinite(r.backtest.ratio)) return null;
     const bt = r.backtest;
     const lock = bt.lockMase;
@@ -1871,12 +1783,12 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     return { dv: r.vote !== null, label: r.label, ratio: bt.ratio, mae: bt.mae, wape: bt.wape, mase: bt.mase, lockMase: lock, rank, verdict, won: bt.foldsWon, of: bt.foldsOf };
   }
   /** Puts the ARIMA run's forecast on the chart, like picking any other model. */
-  function showArima(): void {
-    if (!arimaLive()) return;
-    arimaShown = true;
+  function showArima(slot: ArSlot = "arima", scroll = true): void {
+    if (!arimaLive(slot)) return;
+    arimaShown = slot;
     if (snap) INS = makeInsights();
     invalidate("ui", "stat", "nav", "ov", "panel");
-    ref("hero").scrollIntoView({ block: "center", behavior: "smooth" });
+    if (scroll) ref("hero").scrollIntoView({ block: "center", behavior: "smooth" });
   }
   function arimaProgressText(): string {
     if (!arima) return "";
@@ -1884,34 +1796,20 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (!p) return `Starting… ${secs} s`;
     return `<b>${escapeHtml(p.stage)}</b>${p.tried ? ` · ${p.tried} model${p.tried === 1 ? "" : "s"} tried` : ""}${p.best ? ` · best so far <span class="ts-mono">${escapeHtml(p.best)}</span> (AICc ${Number.isFinite(p.bestAicc) ? p.bestAicc.toFixed(1) : "–"})` : ""}${p.current ? `<br><small>trying <span class="ts-mono">${escapeHtml(p.current)}</span></small>` : ""} · ${secs} s`;
   }
-  /** MAPE and sMAPE divide by the actual value: say so when this series has zeros or values close to zero, where they mislead. */
-  function percentErrorCaution(metric: MetricKey, y: ArrayLike<number>): string {
-    if (metric !== "mape" && metric !== "smape") return "";
-    let sum = 0, n = 0, zeros = 0, tiny = 0;
-    for (let t = 0; t < y.length; t++) if (Number.isFinite(y[t])) { sum += Math.abs(y[t]); n++; }
-    if (n === 0) return "";
-    const mean = sum / n;
-    for (let t = 0; t < y.length; t++) {
-      if (!Number.isFinite(y[t])) continue;
-      if (y[t] === 0) zeros++; else if (Math.abs(y[t]) < 0.05 * mean) tiny++;
-    }
-    if (zeros === 0 && tiny === 0) return "";
-    const label = METRIC_INFO[metric].label;
-    return zeros > 0
-      ? `${zeros.toLocaleString()} period${zeros === 1 ? " is" : "s are"} zero, so ${label} skips or inflates ${zeros === 1 ? "it" : "them"}; trust WAPE or MASE instead`
-      : `${tiny.toLocaleString()} value${tiny === 1 ? " is" : "s are"} near zero, where ${label} explodes; trust WAPE or MASE instead`;
+  /** What an ARIMA search needs: the series with filled periods left out, and the board's own folds. */
+  function arimaJob(s: TsSnapshot, vote: boolean, exhaustive: boolean): ArimaJob {
+    const M = s.models as ModelRun, a = s.A;
+    const y = a.yModel.slice(0, a.modelN);
+    for (let t = 0; t < y.length; t++) if (a.made[t]) y[t] = NaN;
+    return {
+      y, T: M.T, H: M.H, m: M.m, seasonMode: M.season.mode, periods: M.season.periods, origins: M.origins, rolling: M.cv === "rolling", trainLen: M.trainLen, lockbox: M.lockbox,
+      lambda: M.transform ? M.transform.lambda : null, nonNeg: a.nonNeg, exhaustive, vote,
+    };
   }
   function runArima(vote: boolean, auto = false): void {
     const s = snap;
     if (!s || "error" in s.models || arima?.running) return;
-    const M = s.models as ModelRun, a = s.A;
-    const y = a.yModel.slice(0, a.modelN);
-    for (let t = 0; t < y.length; t++) if (a.made[t]) y[t] = NaN;
-    const job: ArimaJob = {
-      y, T: M.T, H: M.H, m: M.m, seasonMode: M.season.mode, periods: M.season.periods, origins: M.origins, rolling: M.cv === "rolling", trainLen: M.trainLen, lockbox: M.lockbox,
-      lambda: M.transform ? M.transform.lambda : null, nonNeg: a.nonNeg, exhaustive: auto ? false : ref<HTMLInputElement>("arimaAll").checked, vote,
-    };
-    const run = startArima(job, (p) => { if (arima) { arima.progress = p; ref("arimaProg").innerHTML = arimaProgressText(); } });
+    const run = startArima(arimaJob(s, vote, auto ? false : ref<HTMLInputElement>("arimaAll").checked), (p) => { if (arima) { arima.progress = p; ref("arimaProg").innerHTML = arimaProgressText(); renderBg(); } });
     arima = { key: arimaKey(s), result: null, running: run, progress: null, started: performance.now(), vote, auto };
     ref("arimaProg").innerHTML = arimaProgressText();
     invalidate("ui", "panel");
@@ -1923,8 +1821,11 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
           arimaCache.set(arima.key, result);
           if (arimaCache.size > ARIMA_CACHE_LIMIT) arimaCache.delete(arimaCache.keys().next().value as string);
         }
-        if (auto) switchToArima();
+        if (auto) switchToArima("arima");
         invalidate("ui", "stat", "nav", "ov", "panel");
+        // AutoARIMA is done: DV-ARIMA takes its turn in the background.
+        if (auto && result.ok) ensureDv();
+        if (result.ok || result.reason !== "Stopped.") bgFinished("arima"); else renderBg();
       }
     });
     // The elapsed seconds keep ticking while the search is quiet.
@@ -1939,32 +1840,29 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const s = snap;
     if (!s || "error" in s.models) return;
     const key = arimaKey(s);
+    // DV-ARIMA follows the series too: a search for one no longer on screen stops, a finished one comes from its cache.
+    ensureDv();
     if (arima && arima.key === key) return;
     window.clearTimeout(arimaTimer);
     if (arima?.running) { arima.running.cancel(); arima = null; }
     arimaNote = "";
     const cached = arimaCache.get(key);
-    if (cached) { arima = { key, result: cached, running: null, progress: null, started: 0, vote: false, auto: true }; return; }
+    if (cached) { arima = { key, result: cached, running: null, progress: null, started: 0, vote: false, auto: true }; ensureDv(); return; }
     if (arimaStopped === key) return;
     // Dragging a slider changes the series many times a second; wait for it to settle before searching.
     arimaTimer = window.setTimeout(() => { if (snap && arimaKey(snap) === key && !arima?.running) runArima(false, true); }, 400);
   }
-  /** The lowest-error core model's ratio against repeating the last cycle, and its name. */
-  function bestCoreRatio(s: TsSnapshot, M: ModelRun): { ratio: number; name: string } {
-    const low = lowestError(s, M);
-    return { ratio: low.ratio, name: low.name };
-  }
   /** When AutoARIMA finishes with the lowest error, the forecast changes over to it and says so, so the chart never jumps unexplained. */
-  function switchToArima(): void {
+  function switchToArima(slot: ArSlot): void {
     const s = snap, M = models();
-    if (!s || !M || !s.futures || ui.model !== "auto" || arimaShown) return;
-    const row = arimaRow(s, M);
+    if (!s || !M || !s.futures || ui.model !== "auto" || (arimaShown && arimaShown !== (slot === "dv" ? "arima" : "dv"))) return;
+    const row = arimaRow(s, M, slot);
     if (!row) return;
-    const best = bestCoreRatio(s, M);
+    const best = lowestError(s, M, slot);
     if (!(row.ratio < best.ratio)) return;
     const less = Math.round((1 - row.ratio / best.ratio) * 100);
-    arimaNote = `AutoARIMA finished and now has the lowest error${less >= 1 ? `, ${less}% below ${best.name}` : ""}.`;
-    arimaShown = true;
+    arimaNote = `${slot === "dv" ? "DV-ARIMA" : "AutoARIMA"} finished and now has the lowest error${less >= 1 ? `, ${less}% below ${best.name}` : ""}.`;
+    arimaShown = slot;
     INS = makeInsights();
   }
   /** What the page shows while AutoARIMA is searching, or when it could not fit. */
@@ -1986,104 +1884,6 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     return `<span class="ts-arima-chip ${st.kind}" role="status" title="${escapeHtml(st.text)}">${st.kind === "running" ? '<span class="ts-donut ts-donut-sm" aria-hidden="true"></span>' : ""}${escapeHtml(st.text)}</span>`;
   };
   const arimaWho = (): string => (arima?.auto === false ? "run by you" : "runs automatically");
-  /** What one coefficient says about this series, in its own numbers. */
-  function arimaReading(c: ArimaCoef, r: ArimaOk, s: TsSnapshot): string {
-    const sp = r.spec, g = s.A.g, unit = measureWord(s), m = sp.m, v = c.value;
-    const diffd = sp.d + sp.D > 0, what = diffd ? "change" : "departure from the average";
-    const fmt = (x: number): string => full(x);
-    const z = c.se !== null && c.se > 0 ? Math.abs(v / c.se) : NaN;
-    const sure = !Number.isFinite(z) ? "" : z >= 2 ? ` Clearly not zero (z ${z.toFixed(1)}).` : ` Could be zero (z ${z.toFixed(1)}, under 2): it stays because dropping it did not lower the AICc.`;
-    const k = /^(sar|sma|ar|ma)(\d+)$/.exec(c.name);
-    if (k) {
-      const n = Number(k[2]), seasonal = k[1]!.startsWith("s"), isAr = k[1]!.endsWith("ar");
-      const when = seasonal ? (n === 1 ? `one season earlier (${m} ${g.nouns})` : `${n} seasons earlier`) : n === 1 ? `the ${g.noun} before` : `${n} ${g.nouns} earlier`;
-      if (isAr) {
-        const lead = n === 1 && !seasonal
-          ? v > 0 ? `<b>Momentum.</b> About ${Math.round(v * 100)}% of the last ${g.noun}'s ${what} carries into this one${Math.abs(v) < 1 && Math.abs(v) > 0.05 ? `, and an effect fades to half in about ${(Math.log(0.5) / Math.log(Math.abs(v))).toFixed(1)} ${g.nouns}` : ""}.`
-          : `<b>Bounce-back.</b> A rise in the ${what} tends to be followed by a fall (${Math.round(-v * 100)}% of it reverses).`
-          : `<b>${seasonal ? "The same time last season." : "Longer memory."}</b> The ${what} ${when} counts ${v >= 0 ? "for" : "against"} this one with weight ${v.toFixed(2)}${seasonal && v > 0 ? ": a pattern that repeats from season to season carries on" : ""}.`;
-        return lead + sure;
-      }
-      const lead = seasonal
-        ? `<b>Seasonal shock.</b> ${Math.round(Math.abs(v) * 100)}% of the surprise ${when} is ${v >= 0 ? "added again" : "taken back"} now${v <= -0.7 && sp.D > 0 ? ". Near −1 with a seasonal difference means a stable seasonal shape: the model averages many past seasons instead of copying only the last one" : ""}.`
-        : `<b>Echo of a surprise.</b> ${Math.round(Math.abs(v) * 100)}% of the forecast error from ${when} is ${v >= 0 ? "carried into" : "reversed in"} this ${g.noun}${v <= -0.9 && diffd ? `. Near −1 beside a difference, the model is largely undoing it: the series sits closer to a steady level or trend than to a wandering path, so forecasts lean on the long-run level and not on the last value` : ""}.`;
-      return lead + sure;
-    }
-    if (c.name === "drift") return `<b>Trend.</b> The forecast climbs ${v >= 0 ? "" : "(falls) "}by ${fmt(Math.abs(v))} ${unit} each ${g.noun}${m > 1 ? `, about ${fmt(Math.abs(v) * m)} per season` : ""}: the average change over the whole history.${sure}`;
-    if (c.name === "mean") return `<b>Level.</b> The series settles around ${fmt(v)} ${unit}; forecasts pull towards it.${sure}`;
-    return "";
-  }
-  function arimaHtml(r: Extract<ArimaResult, { ok: true }>, s: TsSnapshot, M: ModelRun): string {
-    const sp = r.spec, d = r.differences, m = sp.m;
-    const diffd = sp.d + sp.D > 0;
-    const diffWords = [
-      d.d ? `differenced ${d.d === 1 ? "once" : "twice"} (the KPSS test found the series wandering: statistic ${d.kpss.map((v) => v.toFixed(2)).join(" then ")} against 0.46)` : `not differenced (the KPSS test found it steady: statistic ${d.kpss[0]?.toFixed(2) ?? "–"}, under 0.46)`,
-      m > 1 ? (d.D ? `seasonally differenced once (seasonal strength ${d.strength.toFixed(2)}, above 0.64)` : `not seasonally differenced (seasonal strength ${d.strength.toFixed(2)}, under 0.64)`) : "",
-    ].filter(Boolean).join("; ");
-    const terms = [sp.p ? `${sp.p} autoregressive` : "", sp.q ? `${sp.q} moving-average` : "", sp.P ? `${sp.P} seasonal autoregressive` : "", sp.Q ? `${sp.Q} seasonal moving-average` : ""].filter(Boolean);
-    const coefRows = r.coefs.map((c) => {
-      const z = c.se !== null && c.se > 0 ? c.value / c.se : NaN;
-      return `<tr><td class="ts-mono">${c.name}</td><td class="ts-mono">${c.value.toFixed(4)}</td><td class="ts-mono">${c.se !== null ? c.se.toFixed(4) : "–"}</td><td class="ts-mono">${Number.isFinite(z) ? z.toFixed(1) : "–"}</td><td>${arimaReading(c, r, s)}</td></tr>`;
-    }).join("");
-    const rc = r.resid;
-    const resid = rc
-      ? `<p>Ljung–Box on the model's errors (${rc.lag} lags, ${rc.n} errors): Q = ${rc.q.toFixed(1)}, p = ${rc.p < 0.001 ? "< 0.001" : rc.p.toFixed(3)}. ${rc.p >= 0.05 ? `<span class="ts-ok">The errors look like noise: no pattern the model left behind.</span>` : `<span class="ts-warn">The errors still show a pattern (p under 0.05): the model has missed something.</span>`}</p>`
-      : "";
-    const bt = r.backtest;
-    const comb = M.models.comb, pickKey = M.auto[ui.metric].pick, pickM = M.models[pickKey];
-    const boardRatio = (k: ModelKey): number => ratioOf(s, k);
-    const backtest = bt
-      ? `<p>Scored on the board's ${bt.folds} backtest fold${bt.folds === 1 ? "" : "s"}, the order held and the coefficients refitted on each fold's history: error <b>${bt.ratio.toFixed(2)}×</b> that of repeating the last cycle (the board's ${MODEL_INFO[pickKey].name}: ${Number.isFinite(boardRatio(pickKey)) ? boardRatio(pickKey).toFixed(2) + "×" : "–"}; the Combination: ${Number.isFinite(boardRatio("comb")) ? boardRatio("comb").toFixed(2) + "×" : "–"}).${bt.lockRatio !== null ? ` On the lockbox fold, which nothing was chosen on: ${bt.lockRatio.toFixed(2)}×.` : ""}</p>`
-      : `<p class="ts-note">Too little history for a backtest, so there is no score for this model beyond how well it fits.</p>`;
-    void comb; void pickM;
-    const T = times(), P = M.T;
-    const fcRows = r.forecast.F.map((f, h) => `<tr><td>${periodLabel(s.A.g, T[P + h] ?? NaN)}</td><td>${full(f)}</td><td>${full(r.forecast.lo80[h]!)} to ${full(r.forecast.hi80[h]!)}</td><td>${full(r.forecast.lo95[h]!)} to ${full(r.forecast.hi95[h]!)}</td></tr>`).join("");
-    const voteHtml = r.vote
-      ? `<h4>How the differencing was chosen <small>DV-ARIMA</small></h4>
-      <p>The unit-root test (KPSS) chose <b>${r.differences.d ? `d = ${r.differences.d}` : "no plain difference"}${m > 1 ? `, D = ${r.differences.D}` : ""}</b>, and plain <code>auto.arima</code> would have settled on <b>${escapeHtml(r.plainLabel)}</b>. A test is only a guess about whether the series wanders, so the search was run again at the neighbouring choices, and each was scored on forecasts of the last stretch of your history (three starting points, orders held, coefficients refitted). The forecast below is the weighted average of every model from every choice; the share is each choice's weight, from its error.</p>
-      <table class="ts-board ts-arima-table"><thead><tr><th>Differencing</th><th>Forecast error</th><th>Share of the forecast</th></tr></thead><tbody>${(() => {
-        const lo = Math.min(...r.vote.map((v) => v.err));
-        return r.vote.map((v) => `<tr><td class="ts-mono">${v.label}</td><td>${(v.err / lo).toFixed(2)}× the best${v.err === lo ? " (lowest)" : ""}</td><td>${Math.round(v.weight * 100)}%${v.unitRoot ? " <small>the unit-root test's choice</small>" : ""}</td></tr>`).join("");
-      })()}</tbody></table>
-      <p class="ts-note">The parameters below are those of the single most-weighted model, ${escapeHtml(r.label)}.</p>`
-      : "";
-    const tried = r.tried.slice(0, 12).map((t) => `<tr><td class="ts-mono">${escapeHtml(t.label.replace(/^ARIMA/, ""))}</td><td class="ts-mono">${t.ok && Number.isFinite(t.aicc) ? t.aicc.toFixed(2) : "no fit"}</td></tr>`).join("");
-    return `
-      ${r.adjusted ? `<p class="ts-note"><b>The season was taken out first.</b> This series repeats every ${r.adjusted.periods.map((p) => nf.format(p)).join(" and ")} periods, longer than ARIMA handles directly, so, as the textbook advises [ref:fpp3] (12.1) and R's <code>stlf</code> does, that season was removed with STL, ARIMA was fitted to what was left (the last ${nf.format(r.adjusted.used)} readings), and the seasonal pattern was added back to the forecast and its ranges.</p>` : ""}
-      <h4>${escapeHtml(r.label)} <small>${r.searched === "stepwise" ? "stepwise search" : "every order tried"}: ${r.tried.length} model${r.tried.length === 1 ? "" : "s"} in ${r.seconds < 10 ? r.seconds.toFixed(1) : Math.round(r.seconds)} s</small></h4>
-      ${voteHtml}
-      <p>${diffWords && !r.vote ? `The series is ${diffWords}. ` : ""}${terms.length ? `The model adds ${terms.join(", ")} term${sp.p + sp.q + sp.P + sp.Q === 1 ? "" : "s"}` : "The model has no autoregressive or moving-average terms"}${sp.constant ? `, with a ${sp.d + sp.D === 0 ? "constant mean" : "drift"}` : ""}.${r.lambda !== null ? ` Fitted on the Box-Cox transformed series (λ = ${r.lambda.toFixed(2)}) and mapped back.` : ""}</p>
-      <h5>Parameters</h5>
-      <table class="ts-board ts-arima-table"><thead><tr><th>Term</th><th>Estimate</th><th>Std. error</th><th>z</th><th>What it says about this series</th></tr></thead><tbody>${coefRows || `<tr><td colspan="5">None: a random walk${sp.constant ? " with drift" : ""}.</td></tr>`}</tbody></table>
-      <dl class="ts-modelcard ts-arima-fit">
-        <dt>Error variance σ²</dt><dd class="ts-mono">${r.sigma2.toPrecision(5)}</dd>
-        <dt>Log-likelihood</dt><dd class="ts-mono">${r.loglik.toFixed(2)}</dd>
-        <dt>AIC · AICc · BIC</dt><dd class="ts-mono">${r.aic.toFixed(2)} · ${r.aicc.toFixed(2)} · ${r.bic.toFixed(2)}</dd>
-        <dt>Observations · parameters</dt><dd class="ts-mono">${r.nUsed} · ${r.k} (the variance included)</dd>
-        ${r.converged ? "" : `<dt>Note</dt><dd><span class="ts-warn">The optimiser stopped before it fully converged; treat the estimates as approximate.</span></dd>`}
-      </dl>
-      ${resid}
-      ${backtest}
-      <details class="ts-arima-help" open><summary>What every number here means</summary>
-        <dl>
-          <dt>${escapeHtml(r.label.replace(/ with .*$/, ""))}</dt><dd>The shape of the model: <b>p</b> = ${sp.p} autoregressive terms (this period depends on recent values), <b>d</b> = ${sp.d} ordinary difference${sp.d === 1 ? "" : "s"}, <b>q</b> = ${sp.q} moving-average terms (it depends on recent forecast errors)${m > 1 ? `; in the second bracket the same three letters for the season: <b>P</b> = ${sp.P}, <b>D</b> = ${sp.D}, <b>Q</b> = ${sp.Q}, and <b>[${m}]</b> is the season's length in ${s.A.g.nouns}` : ""}. Differencing replaces the series by its changes (or, by the season, its change from the same time last season), so the model describes how the changes behave.</dd>
-          <dt>Estimate</dt><dd>The best-fitting weight for each term. The model says: today's ${diffd ? "change" : "departure from the average"} = (weights × recent ${diffd ? "changes" : "departures"}) + (weights × recent errors) + a new random error.</dd>
-          <dt>Std. error and z</dt><dd>How precisely the data pin the weight down. <b>z</b> is the estimate over its standard error: above about 2 in size the term is clearly not zero; below 2 it could be (the search still keeps it if it lowers the AICc).</dd>
-          <dt>Error variance σ²</dt><dd>The size of the model's typical one-step surprise, squared: its square root, ${Math.sqrt(r.sigma2).toPrecision(3)}, is the usual miss in the units of the ${diffd ? "differenced" : ""} series${r.lambda !== null ? " (transformed)" : ""}. Smaller is a tighter fit, but it is only comparable between models that difference the same way.</dd>
-          <dt>Log-likelihood</dt><dd>How probable the model finds the data: higher is better.</dd>
-          <dt>AIC, AICc, BIC</dt><dd>The log-likelihood with a price for each parameter, so a model cannot win just by having more. <b>Lower is better.</b> AICc adds a correction for short series and is what the search uses; BIC charges more per parameter. Gaps under about 2 are ties. Only compare them across models fitted to the same differenced series.</dd>
-          <dt>Observations · parameters</dt><dd>${r.nUsed} points were scored: differencing uses up ${sp.d + sp.D * m} at the start. The parameter count includes the error variance.</dd>
-          <dt>Ljung–Box</dt><dd>Asks whether the model's errors still contain a pattern. A p-value above 0.05 means they look like noise (good); below, the model has left something on the table.</dd>
-          <dt>The ranges</dt><dd>Computed from the model's own formulas, so they assume it is right. They are narrower than the board's, which come from its backtest errors; take them as the best case.</dd>
-        </dl>
-      </details>
-      <h5>Forecast <small>${M.H} ${s.A.g.nouns}, analytic ranges</small></h5>
-      <div class="ts-boardwrap"><table class="ts-board"><thead><tr><th>Period</th><th>Forecast</th><th>80% range</th><th>95% range</th></tr></thead><tbody>${fcRows}</tbody></table></div>
-      <details class="ts-arima-tried"><summary>Models tried, best first</summary><table class="ts-board"><thead><tr><th>Model</th><th>AICc</th></tr></thead><tbody>${tried}</tbody></table></details>
-      <p class="ts-note">Method: Hyndman and Khandakar 2008 [auto.arima]; the likelihood is exact, by Kalman filter; ranges from the model's own formulas. Not part of Auto: it is here to be read and compared, and joins the board once run.</p>
-      ${r.averaged.length > 1 ? `<p class="ts-note"><b>The forecast averages ${r.averaged.length} models.</b> The search tried many orders and several were nearly as good as the winner, so the forecast below is their average, weighted by how well each fitted (Akaike weights: ${r.averaged.slice(0, 4).map((a) => `${escapeHtml(a.label)} ${Math.round(a.weight * 100)}%`).join(", ")}${r.averaged.length > 4 ? ", …" : ""}). On 250 series the archive was not tuned on, this beat the single lowest-AICc model by about 2%. The ranges include the models' disagreement. The parameters above are the top model's.</p>` : ""}
-      <div class="ts-boardbar"><button type="button" class="ts-ghost" data-ref="arimaCsv">Download parameters and forecast (CSV)</button></div>`;
-  }
   /** The ranked table's AutoARIMA row while it searches, or why it has no result. */
   function arimaStatusRow(span: number): string {
     const st = arimaStatus();
@@ -2098,18 +1898,27 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     run.hidden = !running;
     const label = (voted: boolean, name: string): string => (running && arima!.vote === voted ? "Searching…" : arima?.result && arima.vote === voted ? `Run ${name} again` : `${name}…`);
     btn.textContent = label(false, "AutoARIMA");
-    vbtn.textContent = label(true, "DV-ARIMA");
+    // DV-ARIMA runs by itself after AutoARIMA: the button shows that run rather than starting a second one.
+    const dvLive = !!arimaLive("dv"), dvBusy = !!dv?.running && dv.key === arimaKey(s);
+    vbtn.textContent = dvBusy ? "DV-ARIMA: running in the background…" : dvLive ? "Show DV-ARIMA" : label(true, "DV-ARIMA");
     (btn as HTMLButtonElement).disabled = running;
-    (vbtn as HTMLButtonElement).disabled = running;
+    (vbtn as HTMLButtonElement).disabled = running || dvBusy;
     if (running) ref("arimaProg").innerHTML = arimaProgressText();
-    const res = arima && !arima.running && arima.key === arimaKey(s) ? arima.result : null;
+    const res = writeupResult();
     if (!res) { out.hidden = true; return; }
     out.hidden = false;
-    out.innerHTML = res.ok ? cite(arimaHtml(res, s, M).replace("[auto.arima]", "[ref:forecastpkg]")) : `<p class="ts-warn">${escapeHtml(res.reason)}</p>`;
+    out.innerHTML = res.ok ? cite(arimaHtml(res, s, M, ui.metric, times()).replace("[auto.arima]", "[ref:forecastpkg]")) : `<p class="ts-warn">${escapeHtml(res.reason)}</p>`;
     renderCompact();
   }
+  /** The ARIMA run the write-up describes: DV-ARIMA while it is on the chart, else AutoARIMA (or the run you started). */
+  function writeupResult(): ArimaResult | null {
+    const s = snap;
+    if (!s) return null;
+    if (arimaShown === "dv" && arimaLive("dv")) return dv!.result;
+    return arima && !arima.running && arima.key === arimaKey(s) ? arima.result : null;
+  }
   function downloadArima(): void {
-    const s = snap, M = models(), res = arima?.result;
+    const s = snap, M = models(), res = writeupResult();
     if (!s || !M || !res || !res.ok) return;
     const rows: string[][] = [["section", "name", "value", "std_error", "extra"]];
     rows.push(["model", res.label, "", "", `${res.searched}; ${res.tried.length} tried`]);
@@ -2124,59 +1933,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const btn = ref("deepBtn");
     if (!M || !pick || !deep || deep.key !== deepKey(s, pick) || !deep.result) { box.hidden = true; btn.textContent = deepBusy ? "Checking…" : "Deep check"; return; }
     btn.textContent = "Run deep check again";
-    const d = deep.result, name = (k: ModelKey): string => MODEL_INFO[k].name, gr = s.A.g;
-    const pv = (p: number): string => (!(p === p) ? "–" : p < 0.001 ? "< 0.001" : p.toFixed(3));
-    // 1. Significance.
-    const dmRows = [...d.dm].sort((a, b) => a.p - b.p).map((t) => {
-      let verdict: string;
-      if (!(t.p === t.p)) verdict = "too few folds";
-      else if (t.p < 0.05) verdict = t.diff < 0 ? `<span class="ts-ok">significantly better</span>` : `<span class="ts-warn">significantly worse</span>`;
-      else verdict = COMPLEXITY[t.other] < COMPLEXITY[pick] ? `no significant difference: <b>prefer ${name(t.other)}</b>, the simpler model` : "no significant difference";
-      return `<tr><td>${name(t.other)}</td><td>${t.diff === t.diff ? signed(t.diff) : "–"}</td><td>${t.stat === t.stat ? t.stat.toFixed(2) : "–"}</td><td>${pv(t.p)}</td><td>${verdict}</td></tr>`;
-    }).join("");
-    const nF = d.dm[0]?.n ?? 0;
-    const sig = `<section><h4>Is ${name(pick)} really better? <small>Diebold–Mariano tests</small></h4>
-      <table class="ts-deep-table"><thead><tr><th>Against</th><th>Mean |error| difference <small>${escapeHtml(measureWord(s))}, negative = ${name(pick)} better</small></th><th>DM statistic</th><th>p-value</th><th>Verdict at 5%</th></tr></thead><tbody>${dmRows}</tbody></table>
-      <p class="ts-note">Loss: absolute error, averaged per fold over the ${nF} selection folds (the lockbox is left out). Overlapping folds are dependent, so the variance is Newey–West with lag ${d.dmLag}, with the Harvey–Leybourne–Newbold small-sample correction and a t distribution on ${Math.max(0, nF - 1)} degrees of freedom. ${nF < 10 ? `With only ${nF} folds the test has little power: "no significant difference" is common, and it means the data cannot separate the two, so the simpler one is the safer choice.` : ""}</p></section>`;
-    // 2. Error by horizon: the pick, the runner-up and the baseline.
-    const ranked = [...MODEL_KEYS].filter((k) => k !== pick && k !== "sn").sort((a, b) => M.models[a].mase - M.models[b].mase);
-    const show: [ModelKey, string][] = [[pick, "var(--ts-forecast)"], ...(ranked[0] ? [[ranked[0], "var(--ts-season2)"] as [ModelKey, string]] : []), ["sn", "var(--ts-dim)"]];
-    const W = 420, Hh = 150, L = 46, B = 22, top = 8, steps = d.horizon.steps;
-    const allV = show.flatMap(([k]) => d.horizon.mae[k]).filter((v) => v === v);
-    const hi = Math.max(...allV, 1e-9) * 1.05;
-    const sx = (i: number): number => L + (steps.length > 1 ? (i / (steps.length - 1)) * (W - L - 8) : 0), sy = (v: number): number => top + (1 - v / hi) * (Hh - top - B);
-    // Steps with no scored actual (e.g. weekends with no rows) are skipped; the line joins across them.
-    const pathOf = (vals: number[]): string => { let started = false; return vals.map((v, i) => { if (!(v === v)) return ""; const c = `${started ? "L" : "M"}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`; started = true; return c; }).join(""); };
-    const lines = show.map(([k, col]) => `<path d="${pathOf(d.horizon.mae[k])}" style="stroke:${col}"/>`).join("");
-    const hz = `<section><h4>Error by steps ahead <small>MAE on the selection folds</small></h4>
-      <div class="ts-deep-row"><svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" class="ts-deep-svg" role="img" aria-label="Error by steps ahead">${lines}<text x="${L - 4}" y="${sy(hi / 1.05) + 4}" text-anchor="end">${compact(hi / 1.05)}</text><text x="${L - 4}" y="${sy(0) + 4}" text-anchor="end">0</text><text x="${L}" y="${Hh - 6}">1 ${gr.noun}</text><text x="${W - 8}" y="${Hh - 6}" text-anchor="end">${steps[steps.length - 1]} ${nounFor(gr, steps[steps.length - 1] ?? 1)} ahead</text></svg>
-      <div class="ts-deep-legend">${show.map(([k, col]) => `<span><i style="background:${col}"></i>${name(k)}</span>`).join("")}<p class="ts-note">One average hides where a model wins: a model can lead a few ${gr.nouns} ahead and fall behind further out. If you care about a particular horizon, judge the models there.</p></div></div></section>`;
-    // 3. Calibration.
-    const cRows = [...(models()?.shown ?? MODEL_KEYS)].map((k) => {
-      const c = d.calib[k], bad80 = c.cov80 < 0.7 || c.cov80 > 0.9, bad95 = c.cov95 < 0.88;
-      return `<tr${k === pick ? ' class="ts-deep-pick"' : ""}><td>${name(k)}</td><td${bad80 ? ' class="ts-warn"' : ""}>${c.n ? `${Math.round(c.cov80 * 100)}%` : "–"}</td><td${bad95 ? ' class="ts-warn"' : ""}>${c.n ? `${Math.round(c.cov95 * 100)}%` : "–"}</td><td>${c.winkler === c.winkler ? c.winkler.toFixed(2) : "–"}</td></tr>`;
-    }).join("");
-    const cal = `<section><h4>Are the bands honest? <small>coverage on every fold</small></h4>
-      <table class="ts-deep-table"><thead><tr><th>Model</th><th>Inside 80% band <small>aim 80%</small></th><th>Inside 95% band <small>aim 95%</small></th><th>Winkler score (80%) <small>scaled like MASE, lower is better</small></th></tr></thead><tbody>${cRows}</tbody></table>
-      <p class="ts-note">Each fold's actuals are checked against bands built from the other folds' errors (leave one fold out), so no fold judges a band it helped build. Too low means the band is overconfident; well above means it is too wide to be useful. The Winkler score (fpp3 §5.9) is the band's width plus a penalty of 2/α (10 for 80%) times any miss, so it rewards bands that are narrow <i>and</i> right.</p></section>`;
-    // 4. Residuals.
-    let res = `<section><h4>Residuals of ${name(pick)}</h4><p class="ts-note">Too few residuals to test.</p></section>`;
-    if (d.resid) {
-      const r = d.resid, n = r.acf.length, RW = 420, RH = 130, rl = 30, rb = 18;
-      const amax = Math.max(r.crit * 1.6, ...r.acf.map(Math.abs)) * 1.05;
-      const bx = (k: number): number => rl + ((k - 0.5) / n) * (RW - rl - 6), by = (v: number): number => (RH - rb) / 2 - (v / amax) * ((RH - rb) / 2 - 4);
-      const bw = Math.max(1, (RW - rl - 6) / n - 1);
-      const bars = r.acf.map((v, i) => { const k = i + 1, y0 = by(0), y1 = by(v); return `<rect x="${(bx(k) - bw / 2).toFixed(1)}" y="${Math.min(y0, y1).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.abs(y1 - y0).toFixed(1)}" class="${Math.abs(v) > r.crit ? "out" : ""}${r.m > 1 && k % r.m === 0 ? " season" : ""}"><title>Lag ${k}: ${v.toFixed(3)}</title></rect>`; }).join("");
-      const crit = [r.crit, -r.crit].map((c) => `<line x1="${rl}" x2="${RW - 6}" y1="${by(c).toFixed(1)}" y2="${by(c).toFixed(1)}" class="crit"/>`).join("");
-      const outside = r.acf.filter((v) => Math.abs(v) > r.crit).length, expected = Math.round(0.05 * n);
-      const white = r.lb.p >= 0.05;
-      res = `<section><h4>Residuals of ${name(pick)} <small>${escapeHtml(r.kind)} errors on the training data</small></h4>
-        <div class="ts-deep-row"><svg viewBox="0 0 ${RW} ${RH}" width="${RW}" height="${RH}" class="ts-deep-svg ts-acf" role="img" aria-label="Autocorrelation of residuals"><line x1="${rl}" x2="${RW - 6}" y1="${by(0)}" y2="${by(0)}" class="zero"/>${crit}${bars}<text x="${rl - 4}" y="${by(r.crit) + 3}" text-anchor="end">${r.crit.toFixed(2)}</text><text x="${rl}" y="${RH - 4}">lag 1</text><text x="${RW - 6}" y="${RH - 4}" text-anchor="end">lag ${n}</text></svg>
-        <div class="ts-deep-read"><p><b>Ljung–Box</b>: Q = ${r.lb.q.toFixed(1)} on ${r.lb.lag} lags, p = ${pv(r.lb.p)}. ${white ? `<span class="ts-ok">Consistent with white noise</span>: no pattern left that the model missed.` : `<span class="ts-warn">Structure left in the residuals</span>: the model misses some autocorrelation${r.m > 1 && r.acf[r.m - 1]! > r.crit ? `, notably at the seasonal lag ${r.m}` : ""}, so a better model may exist and the bands may be too narrow.`}</p>
-        <p>${outside} of ${n} lags fall outside ±${r.crit.toFixed(2)} (about ${expected} would by chance). Mean residual ${signed(r.mean)}${Math.abs(r.mean) > 0 ? " (a mean far from 0 means bias)" : ""}. Seasonal lags are outlined.</p>
-        <p class="ts-note">fpp3 §5.4: good residuals are uncorrelated with mean zero. Clean residuals do not prove the model is right: an overfitted model can have very clean in-sample residuals and still forecast badly, which is why the backtest and the lockbox, not the residuals, rank the models. ${r.kind !== "one-step" ? "For this model the residuals are fitted values, not one-step forecasts, so they flatter it." : ""}</p></div></div></section>`;
-    }
-    box.innerHTML = `<div class="ts-deep-head"><h3>Deep check of ${name(pick)}</h3><span class="ts-note">took ${Math.round(d.ms)} ms</span></div>${sig}${hz}${cal}${res}`;
+    box.innerHTML = deepHtml(s, M, pick, deep.result);
     box.hidden = false;
   }
 
@@ -2211,7 +1968,6 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
    * The answer to what a forecaster asks: what simple model can I use, what high-performing model can I use, and how much better is it.
    * One ranked list below it, lowest error first, with every ARIMA run you started mixed in.
    */
-  type Cand = { id: string; key: ModelKey | null; name: string; plain: string; ratio: number; held: number | null; simple: boolean; arima: boolean; tag: string; verdict: Verdict | null };
   function candidates(s: TsSnapshot, M: ModelRun): Cand[] {
     const mk = ui.metric, snLock = lockValue(M, "sn", mk), pick = M.auto[mk].pick;
     const heldOf = (k: ModelKey): number | null => {
@@ -2222,10 +1978,12 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       id: k, key: k, name: MODEL_INFO[k].name, plain: PLAIN[k] ?? "", ratio: ratioOf(s, k), held: heldOf(k), simple: BENCHMARKS.includes(k), arima: false,
       tag: k === pick ? "Auto" : "", verdict: CORE_KEYS.includes(k) ? verdictFor(s, M, k) : null,
     }));
-    const ar = arimaRow(s, M);
-    if (ar) {
-      const lock = arimaLive()?.backtest?.lockMase ?? null, sn = M.models.sn.lock?.mase ?? NaN;
-      list.push({ id: "arima", key: null, name: ar.label, plain: ar.dv ? `AutoARIMA with the differencing chosen by a forecast vote, ${arimaWho()}` : `The textbook's automatic ARIMA search, ${arimaWho()}`, ratio: ar.ratio, held: lock !== null && sn > 0 ? lock / sn : null, simple: false, arima: true, tag: ar.dv ? "DV-ARIMA" : "AutoARIMA", verdict: ar.verdict });
+    for (const slot of ["arima", "dv"] as const) {
+      const ar = arimaRow(s, M, slot);
+      if (!ar) continue;
+      const who = slot === "dv" ? "runs automatically after AutoARIMA" : arimaWho();
+      const lock = arimaLive(slot)?.backtest?.lockMase ?? null, sn = M.models.sn.lock?.mase ?? NaN;
+      list.push({ id: slot, key: null, name: ar.label, plain: ar.dv ? `AutoARIMA with the differencing chosen by a forecast vote, ${who}` : `The textbook's automatic ARIMA search, ${who}`, ratio: ar.ratio, held: lock !== null && sn > 0 ? lock / sn : null, simple: false, arima: true, tag: ar.dv ? "DV-ARIMA" : "AutoARIMA", verdict: ar.verdict });
     }
     // Lowest error first; on a tie the simpler method leads.
     return list.sort((p, q) => p.ratio - q.ratio || Number(q.simple) - Number(p.simple));
@@ -2255,27 +2013,18 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (st?.kind === "running") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note ts-provisional" role="status"><span class="ts-donut ts-donut-sm" aria-hidden="true"></span> Provisional: AutoARIMA is still searching. It joins this ranking when it finishes, and if it has the lowest error the forecast changes over to it with a note.</p>`);
     else if (st?.kind === "note") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note" role="status">${escapeHtml(st.text)}</p>`);
   }
-  /** The model on the chart, how it did, and the two alternatives one click away. */
+  /** The model on the chart in a list: the ARIMA run that is shown, else the selected page model. */
+  function shownCand(s: TsSnapshot, list: Cand[]): Cand | null {
+    const sel = selectedModel(s, ui) as ModelKey;
+    return list.find((c) => (arimaShown ? c.id === arimaShown : c.key === sel)) ?? null;
+  }
   function renderPickSide(s: TsSnapshot, M: ModelRun, list: Cand[]): void {
     const side = host.querySelector<HTMLElement>("[data-ref=pickSide]");
     if (!side) return;
-    const sel = selectedModel(s, ui) as ModelKey;
-    const shown = list.find((c) => (arimaShown ? c.arima : c.key === sel)) ?? list[0]!;
-    const best = list[0]!, simple = list.find((c) => c.simple) ?? null;
-    const x = (v: number | null): string => (v !== null && Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
-    const ar = shown.arima ? arimaRow(s, M) : null;
+    const shown = shownCand(s, list) ?? list[0]!;
+    const ar = shown.arima && isArSlot(shown.id) ? arimaRow(s, M, shown.id) : null;
     const mae = ar ? ar.mae : shown.key ? M.models[shown.key].metrics.mae : NaN;
-    const worse = shown.held !== null && shown.held > shown.ratio * 1.05;
-    const tags = [shown.tag ? `<span class="ts-autotag">${escapeHtml(shown.tag)}</span>` : "", shown === best ? '<span class="ts-besttag">Lowest error</span>' : "", shown === simple ? '<span class="ts-simpletag">Best simple</span>' : ""].join("");
-    const go = (c: Cand, what: string): string => `<button type="button" class="ts-ghost" data-ans-show="${c.arima ? "arima" : c.key}"><span>Show ${escapeHtml(c.name)}</span><small>${what} · ${x(c.ratio)}</small></button>`;
-    side.innerHTML = `<div class="ts-pick-kick">On the chart</div><div class="ts-pick-name${shown.arima ? " ts-mono" : ""}">${escapeHtml(shown.name)}</div><div class="ts-pick-tags">${tags}</div>
-      <dl class="ts-pick-kv">
-        <dt>Backtest error</dt><dd>${x(shown.ratio)}</dd>
-        <dt>Held-back error</dt><dd${worse ? ' class="ts-warn"' : ""}>${x(shown.held)}</dd>
-        ${shown === best ? "" : `<dt>vs lowest error</dt><dd>+${Math.round((shown.ratio / best.ratio - 1) * 100)}%</dd>`}
-        ${Number.isFinite(mae) ? `<dt>Typical miss</dt><dd>${escapeHtml(compact(mae))}</dd><dd class="ts-pick-unit">per ${s.A.g.noun}, ${unitsOf(s)}</dd>` : ""}
-      </dl>
-      <div class="ts-pick-go">${shown === best ? "" : go(best, "lowest error")}${simple && shown !== simple ? go(simple, "best simple") : ""}${ui.model !== "auto" || arimaShown ? '<button type="button" class="ts-ghost" data-ans-show="auto"><span>Back to Auto</span></button>' : ""}</div>`;
+    side.innerHTML = pickSideHtml(s, list, shown, mae, ui.model !== "auto" || !!arimaShown);
   }
   /** Draws the scatter at the plot's real width; called on render and on resize. */
   function drawPick(): void {
@@ -2283,53 +2032,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (!svg || !pick) return;
     const { s, list } = pick;
     const W = Math.max(280, svg.clientWidth || 600), H = svg.clientHeight || 320;
-    const L = 44, R = 14, T = 14, B = 44;
-    const sel = selectedModel(s, ui) as ModelKey;
-    const shown = list.find((c) => (arimaShown ? c.arima : c.key === sel)) ?? null;
-    const best = list[0]!, simple = list.find((c) => c.simple) ?? null;
-    const vals = list.flatMap((c) => [c.ratio, c.held ?? NaN]).filter(Number.isFinite);
-    // One wild model must not squash the rest: the scale stops at 1.6×, and anything above sits on the edge with its value.
-    const top = Math.min(1.6, Math.max(1.1, ...vals) + 0.05), lo = Math.max(0, Math.floor((Math.min(...vals) - 0.05) * 10) / 10);
-    const sy = (v: number): number => T + (H - T - B) * (1 - (Math.min(v, top) - lo) / (top - lo));
-    const cw = (W - L - R) / TIERS.length;
-    const tierOfC = (c: Cand): number => tierOf(c.arima ? "arima" : c.key!);
-    const byTier = TIERS.map((_, t) => list.filter((c) => tierOfC(c) === t).sort((p, q) => p.ratio - q.ratio));
-    const pts = list.map((c) => { const g = byTier[tierOfC(c)]!, i = g.indexOf(c), n = g.length; return { c, x: L + cw * tierOfC(c) + cw * (n === 1 ? 0.5 : 0.2 + (0.6 * i) / (n - 1)), y: sy(c.ratio), yh: c.held !== null && Number.isFinite(c.held) ? sy(c.held) : null }; });
-    const short = W < 760;
-    let o = "";
-    for (let v = Math.ceil(lo * 5) / 5; v <= top + 1e-9; v += 0.2) o += `<line class="ts-pk-grid" x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}"/><text class="ts-pk-tick" x="${L - 6}" y="${sy(v) + 4}" text-anchor="end">${v.toFixed(1)}×</text>`;
-    if (1 >= lo && 1 <= top) o += `<line class="ts-pk-base" x1="${L}" x2="${W - R}" y1="${sy(1)}" y2="${sy(1)}"/>`;
-    TIERS.forEach((t, i) => {
-      if (i) o += `<line class="ts-pk-col" x1="${L + cw * i}" x2="${L + cw * i}" y1="${T}" y2="${H - B}"/>`;
-      o += `<text class="ts-pk-tier" x="${L + cw * (i + 0.5)}" y="${H - B + 18}" text-anchor="middle">${escapeHtml(short ? TIER_SHORT[i]! : t)}</text>`;
-    });
-    o += `<text class="ts-pk-tick" x="${L}" y="${H - 6}">← simpler</text><text class="ts-pk-tick" x="${W - R}" y="${H - 6}" text-anchor="end">more complex →</text>`;
-    // Labels for the three marked models: beside their dot, nudged up or down only when they would overlap another label.
-    const labels: { y: number; x0: number; x1: number; html: string }[] = [];
-    for (const p of pts) {
-      const c = p.c, id = c.arima ? "arima" : c.key!, isShown = c === shown;
-      const worse = p.yh !== null && c.held! > c.ratio * 1.05;
-      const cls = isShown ? "shown" : c === simple ? "simple" : "";
-      let g = `<g class="ts-pt ${cls}" tabindex="0" role="button" data-pcard="${id}" data-ans-show="${id}" data-ans-stay="1" data-errs="Backtest ${c.ratio.toFixed(2)}× · held-back ${c.held !== null ? `${c.held.toFixed(2)}×` : "not tested"}" aria-label="${escapeHtml(c.name)}: ${c.ratio.toFixed(2)} times the error of repeating the last cycle${c.held !== null ? `, ${c.held.toFixed(2)} on held-back data` : ""}. Show on the chart.">`;
-      if (p.yh !== null) g += `<line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x}" x2="${p.x}" y1="${p.y}" y2="${p.yh}"/><line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x - 4}" x2="${p.x + 4}" y1="${p.yh}" y2="${p.yh}"/>`;
-      if (isShown) g += `<circle class="ts-pk-ring" cx="${p.x}" cy="${p.y}" r="11"/>`;
-      g += c === best ? `<path class="ts-pk-dot best" d="M${p.x} ${p.y - 7}L${p.x + 7} ${p.y}L${p.x} ${p.y + 7}L${p.x - 7} ${p.y}Z"/>`
-        : c === simple ? `<path class="ts-pk-dot simple" d="${starPath(p.x, p.y)}"/>`
-        : `<circle class="ts-pk-dot" cx="${p.x}" cy="${p.y}" r="5.5"/>`;
-      if (c.ratio > top) g += `<text class="ts-pk-tick" x="${p.x}" y="${p.y - 8}" text-anchor="middle">↑ ${c.ratio.toFixed(1)}×</text>`;
-      g += `<circle class="ts-pk-hit" cx="${p.x}" cy="${p.y}" r="13"/></g>`;
-      o += g;
-      if (isShown || c === best || c === simple) {
-        const text = `${c.name.length > 26 && short ? c.name.slice(0, 24) + "…" : c.name} ${c.ratio.toFixed(2)}×`;
-        const right = p.x < W - 170, tw = text.length * 7, lx = right ? p.x + 15 : p.x - 15;
-        const x0 = right ? lx : lx - tw, x1 = right ? lx + tw : lx;
-        const clash = (y: number): boolean => labels.some((l) => Math.abs(l.y - y) < 15 && l.x0 < x1 && x0 < l.x1);
-        const ly = [0, -15, 15, -30, 30, -45, 45].map((d) => p.y + 4 + d).find((y) => !clash(y) && y > T + 8 && y < H - B - 4) ?? p.y + 4;
-        labels.push({ y: ly, x0, x1, html: `<text class="ts-pk-lab" x="${lx}" y="${ly}" text-anchor="${right ? "start" : "end"}">${escapeHtml(text)}</text>` });
-      }
-    }
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.innerHTML = o + labels.map((l) => l.html).join("");
+    svg.innerHTML = pickSvg(list, shownCand(s, list), W, H);
     // A dot picked from the keyboard keeps focus through the redraw that its click causes.
     if (pickFocus) { svg.querySelector<SVGElement>(`g.ts-pt[data-pcard="${pickFocus}"]`)?.focus({ preventScroll: true }); pickFocus = null; }
   }
@@ -2340,7 +2044,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (!s || !M || !anchor.isConnected) return;
     const id = anchor.dataset.pcard ?? "";
     let card: ParamCard, name: string;
-    if (id === "arima") { const r = arimaLive(); if (!r) return; card = arimaCard(r); name = r.label; }
+    if (isArSlot(id)) { const r = arimaLive(id); if (!r) return; card = arimaCard(r); name = r.label; }
     else if ((MODEL_KEYS as readonly string[]).includes(id)) { const k = id as ModelKey; card = paramCard(k, M.models, { m: M.m, seasonal: M.season.mode !== "none", fmt: compact }); name = MODEL_INFO[k].name; }
     else return;
     const rows = card.rows.map(([lab, val, mean]) => `<div class="ts-pc-row"><span>${escapeHtml(lab)}</span><b class="ts-mono">${escapeHtml(val)}</b>${mean ? `<small>${escapeHtml(mean)}</small>` : ""}</div>`).join("");
@@ -2378,12 +2082,12 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       return `<span class="ts-dot" style="background:${colour}"></span>${c.held.toFixed(2)}× <small>${note}</small>`;
     };
     const rows = list.map((c, i) => {
-      const tags = [c === best && c !== simple ? '<span class="ts-besttag" title="The model with the least backtest error of all, AutoARIMA included">Lowest error</span>' : "", c === simple ? '<span class="ts-simpletag" title="The simple method with the least backtest error here">Best simple</span>' : c.key === yardKey ? '<span class="ts-yardtag" title="The simple method the verdict compares the forecast with">Yardstick</span>' : "", c.tag ? `<span class="ts-autotag" title="${c.arima ? (arimaWho() === "run by you" ? "Run by you" : "Runs automatically") : "What the chart shows by default: a steady all-rounder unless another model clearly wins"}">${c.tag}</span>` : "", c.arima ? '<button type="button" class="ts-link" data-arima-params="1" title="The fitted terms, their meaning and the models tried">Parameters</button>' : ""].join("");
+      const tags = [c === best && c !== simple ? '<span class="ts-besttag" title="The model with the least backtest error of all, AutoARIMA included">Lowest error</span>' : "", c === simple ? '<span class="ts-simpletag" title="The simple method with the least backtest error here">Best simple</span>' : c.key === yardKey ? '<span class="ts-yardtag" title="The simple method the verdict compares the forecast with">Yardstick</span>' : "", c.tag ? `<span class="ts-autotag" title="${c.id === "dv" ? "Runs automatically in the background, after AutoARIMA" : c.arima ? (arimaWho() === "run by you" ? "Run by you" : "Runs automatically") : "What the chart shows by default: a steady all-rounder unless another model clearly wins"}">${c.tag}</span>` : "", c.id === "arima" ? '<button type="button" class="ts-link" data-arima-params="1" title="The fitted terms, their meaning and the models tried">Parameters</button>' : ""].join("");
       const info = c.arima ? "autoarima" : c.key;
-      const selected = c.arima ? arimaShown : !arimaShown && c.key === sel;
-      return `<tr ${c.arima ? 'data-arima="1"' : `data-model="${c.key}"`} aria-selected="${selected}">
+      const selected = c.arima ? arimaShown === c.id : !arimaShown && c.key === sel;
+      return `<tr ${c.arima ? `data-arima="${c.id}"` : `data-model="${c.key}"`} aria-selected="${selected}">
         <td class="ts-rank">${i + 1}</td>
-        <td><span class="ts-mname${c.arima ? " ts-mono" : ""}" tabindex="0" data-pcard="${c.arima ? "arima" : c.key}" aria-describedby="ts-pcard">${escapeHtml(c.name)}</span>${tags}<button type="button" class="ts-info" data-info="${info}" aria-label="How ${escapeHtml(c.name)} works" title="How it works: equations, fitting, sources">ⓘ</button><div class="ts-plain">${escapeHtml(c.plain)}</div></td>
+        <td><span class="ts-mname${c.arima ? " ts-mono" : ""}" tabindex="0" data-pcard="${c.id}" aria-describedby="ts-pcard">${escapeHtml(c.name)}</span>${tags}<button type="button" class="ts-info" data-info="${info}" aria-label="How ${escapeHtml(c.name)} works" title="How it works: equations, fitting, sources">ⓘ</button><div class="ts-plain">${escapeHtml(c.plain)}</div></td>
         <td><span class="ts-errtrack"><span class="ts-errbar" style="width:${Math.min(100, Math.max(3, (c.ratio / top) * 100)).toFixed(0)}%;opacity:${c.simple ? 0.45 : 0.85}"></span></span><span class="ts-ratio">${c.ratio.toFixed(2)}×</span></td>
         <td>${heldCell(c)}</td></tr>`;
     }).join("");
@@ -2418,11 +2122,14 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
           <td>${k === "sn" ? "–" : `${m.folds.won} of ${m.folds.of}`}</td>${M.lockbox ? `<td>${m.lock ? `${metricText(mk, m.lock[mk])} <small>#${lockRank(M, k, mk)}</small>` : "–"}</td>` : ""}
           <td>${chk}</td></tr>`;
       }).join("") + (() => {
-        const ar = arimaRow(s, M);
-        if (!ar) return arimaStatusRow(M.lockbox ? 6 : 5);
+        // AutoARIMA, and DV-ARIMA once its background run has finished.
+        return (["arima", "dv"] as const).map((slot) => {
+        const ar = arimaRow(s, M, slot);
+        if (!ar) return slot === "arima" ? arimaStatusRow(M.lockbox ? 6 : 5) : "";
         const gd = grade(ar.ratio, "ets");
-        return `<tr data-arima="1" title="Click for the parameters"><td><span class="ts-mname ts-mono">${escapeHtml(ar.label)}</span><button type="button" class="ts-info" data-info="autoarima" aria-label="How AutoARIMA works" title="How AutoARIMA works">ⓘ</button><span class="ts-auto">${arimaWho() === "run by you" ? "Run by you" : "Automatic"}</span><span class="ts-mmeth">${ar.dv ? "DV-ARIMA, AutoARIMA with the differencing chosen by a forecast vote" : "AutoARIMA, the textbook's automatic search"}; scored on these folds with its order held</span></td>
+        return `<tr data-arima="${slot}" title="${slot === "arima" ? "Click for the parameters" : "Click to show it on the chart"}"><td><span class="ts-mname ts-mono">${escapeHtml(ar.label)}</span><button type="button" class="ts-info" data-info="autoarima" aria-label="How AutoARIMA works" title="How AutoARIMA works">ⓘ</button><span class="ts-auto">${slot === "arima" && arimaWho() === "run by you" ? "Run by you" : "Automatic"}</span><span class="ts-mmeth">${ar.dv ? "DV-ARIMA, AutoARIMA with the differencing chosen by a forecast vote" : "AutoARIMA, the textbook's automatic search"}; scored on these folds with its order held</span></td>
           <td>${mk === "mase" ? ar.mase.toFixed(2) : "<small>MASE only</small>"}</td><td>${ar.ratio.toFixed(2)}×</td><td><span class="ts-pill ${gd.cls}">${gd.text}</span></td><td>${ar.won} of ${ar.of}</td>${M.lockbox ? `<td>${ar.lockMase !== null ? `${ar.lockMase.toFixed(2)}${ar.rank !== null ? ` <small>#${ar.rank}</small>` : ""}` : "–"}</td>` : ""}<td>–</td></tr>`;
+        }).join("");
       })() + "</tbody>";
     card.innerHTML = modelRows(s, sel, mk).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
     renderCompact();
@@ -2855,7 +2562,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const arimaRowEl = target.closest<HTMLElement>("tr[data-arima]");
     if (arimaRowEl && !info) {
       if (target.closest("[data-arima-params]")) { folds.compute = true; applyFolds(); ref("arimaOut").scrollIntoView({ block: "start", behavior: "smooth" }); return; }
-      showArima();
+      showArima(arimaRowEl.dataset.arima === "dv" ? "dv" : "arima");
       return;
     }
     const ansShow = target.closest<HTMLElement>("[data-ans-show]");
@@ -2863,9 +2570,10 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       let k = ansShow.dataset.ansShow!;
       const Mx = models();
       if (Mx && k === Mx.auto[ui.metric].pick) k = "auto";
-      if (k === "arima") showArima(); else uiChange({ model: k as ModelKey | "auto" });
       // A dot on the scatter updates the scatter in place; the buttons take you up to the chart.
-      if (!ansShow.dataset.ansStay) ref("hero").scrollIntoView({ block: "center", behavior: "smooth" });
+      const stay = !!ansShow.dataset.ansStay;
+      if (isArSlot(k)) showArima(k, !stay); else uiChange({ model: k as ModelKey | "auto" });
+      if (!stay && !isArSlot(k)) ref("hero").scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
     const row = target.closest<HTMLElement>("tr[data-model]");
@@ -2944,8 +2652,10 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   applyFolds();
   on("deepBtn", "click", () => runDeep());
   on("arimaBtn", "click", () => { arimaStopped = ""; runArima(false); });
-  on("arimaVoteBtn", "click", () => runArima(true));
-  on("arimaCancel", "click", () => { if (arima) arimaStopped = arima.key; arima?.running?.cancel(); arima = null; invalidate("ui", "panel"); });
+  on("arimaVoteBtn", "click", () => { if (arimaLive("dv")) showArima("dv"); else runArima(true); });
+  const stopArima = (): void => { if (arima) arimaStopped = arima.key; arima?.running?.cancel(); arima = null; invalidate("ui", "panel"); renderBg(); };
+  on("arimaCancel", "click", stopArima);
+  on("bgCard", "click", (e) => { const b = (e.target as Element).closest<HTMLElement>("[data-bg-stop]"); if (b) { if (b.dataset.bgStop === "dv") stopDv(); else stopArima(); } });
   on("arimaAll", "change", () => invalidate("ui", "panel"));
   ref("arimaOut").addEventListener("click", (e) => { if ((e.target as Element).closest("[data-ref=arimaCsv]")) downloadArima(); });
   on("flexCurve", "click", (e) => { const b = (e.target as Element).closest<HTMLElement>("[data-flexpick]"); if (b) change({ flex: Number(b.dataset.flexpick) }, { fade: false }); });
@@ -2964,7 +2674,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   on("exportBtn", "click", () => openExportMenu(ref("exportBtn")));
   const hoverRow = (e: Event): void => {
     const t = e.target as Element, r = t.closest<HTMLElement>("tr[data-model], [data-yard]");
-    const k = ((r?.dataset.model ?? r?.dataset.yard) as ModelKey | undefined) ?? null, ar = !!t.closest("tr[data-arima]");
+    const arEl = t.closest<HTMLElement>("tr[data-arima]");
+    const k = ((r?.dataset.model ?? r?.dataset.yard) as ModelKey | undefined) ?? null, ar: false | ArSlot = arEl ? (arEl.dataset.arima === "dv" ? "dv" : "arima") : false;
     if (k !== ghostModel || ar !== ghostArima) { ghostModel = k; ghostArima = ar; invalidate("stat"); }
   };
   const hoverEnd = (): void => { ghostModel = null; ghostArima = false; invalidate("stat"); };
