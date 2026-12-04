@@ -80,6 +80,8 @@ export interface ModelSummary {
   reg?: { K: number; Ky: number; Kw: number; Kd: number; logY: boolean; drivers: { col: string; log: boolean; beta: number; flag: boolean }[] };
   theta?: { alpha: number; b0: number; seasonal: boolean };
   clim?: { m: number };
+  /** The simple benchmarks' fitted values at the end of the history: last value, average change, mean, smoothed level. */
+  bench?: { level: number; slope?: number; alpha?: number };
 }
 /** How the smoothing models treated the season (see runModels). */
 export interface SeasonInfo {
@@ -572,7 +574,10 @@ export function runModels(A: Aggregated, table: TsTable, cfg: TsConfig, splitReq
     for (let h = 0; h < H; h++) { oc.croston[k * H + h] = cr; oc.sba[k * H + h] = sb; oc.tsb[k * H + h] = ts; oc.imapa[k * H + h] = im; }
   });
   const [crF, sbF, tsF, imF] = intermittent ? rates(yMo.subarray(0, T)) : [NaN, NaN, NaN, NaN];
-  const benchFinal = { naive: naiveLevel(yMo, T), slope: driftSlope(yMo, T), mean: meanLevel(yMo, T), ses: sesAt(T, etsFrom(T, m)), croston: crF, sba: sbF, tsb: tsF, imapa: imF };
+  // The final simple smoothing fit, kept whole: the forecast uses its level, the parameter card its alpha.
+  const sesSeg = yMo.subarray(etsFrom(T, m), T);
+  const sesFinal = sesSeg.length >= 2 ? fitSes(sesSeg, sesSeg.length) : { alpha: NaN, level: naiveLevel(sesSeg, sesSeg.length) };
+  const benchFinal = { naive: naiveLevel(yMo, T), slope: driftSlope(yMo, T), mean: meanLevel(yMo, T), ses: sesFinal.level, croston: crF, sba: sbF, tsb: tsF, imapa: imF };
 
   // Smoothing parameters for the backtest are fitted on data before the first origin
   // only, so no model is scored on periods it was tuned on (that would flatter it).
@@ -769,6 +774,10 @@ export function runModels(A: Aggregated, table: TsTable, cfg: TsConfig, splitReq
   models.reg.reg = { K: reg.K, Ky: reg.Ky, Kw: reg.Kw, Kd: reg.Kd, logY: reg.logY, drivers: reg.drv.map((v, j) => ({ col: v.d.col, log: v.log, beta: reg.beta[reg.iDrv + j], flag: !!table.flags[v.d.col] })) };
   models.theta.theta = { alpha: theta.alpha, b0: theta.b0, seasonal: long !== null || theta.prof !== null || theta.scale !== null };
   models.clim.clim = { m: climM };
+  models.naive.bench = { level: benchFinal.naive };
+  models.drift.bench = { level: benchFinal.naive, slope: benchFinal.slope };
+  models.mean.bench = { level: benchFinal.mean };
+  models.ses.bench = { level: benchFinal.ses, alpha: sesFinal.alpha };
   const order: ModelKey[] = ["comb", "ets", "hw", "reg", "ens", "theta", "clim", "sn"];
   const size = (key: ModelKey, mk: MetricKey): number => { const v = models[key].metrics[mk]; return v === v ? (mk === "bias" ? Math.abs(v) : v) : Infinity; };
   const bestBy = Object.fromEntries(METRIC_KEYS.map((mk) => [mk, order.reduce((a, b) => (size(b, mk) < size(a, mk) ? b : a))])) as Record<MetricKey, ModelKey>;

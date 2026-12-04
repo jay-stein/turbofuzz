@@ -34,8 +34,16 @@ export function modelParams(m: ModelSummary, season: number): string {
   }
   if (m.theta) return `Theta: alpha=${num(m.theta.alpha)} slope=${num(m.theta.b0)} (half used) deseasonalised=${m.theta.seasonal}`;
   if (m.clim) return `mean of the same phase, cycle=${m.clim.m}`;
-  if (m.key === "sn") return `copies one cycle back, season=${season}`;
-  return "mean of best smoothing, steady trend, and trend, seasons and drivers";
+  switch (m.key) {
+    case "sn": return `copies one cycle back, season=${season}`;
+    case "naive": return `last_value=${num(m.bench?.level)}`;
+    case "drift": return `last_value=${num(m.bench?.level)} slope_per_period=${num(m.bench?.slope)}`;
+    case "mean": return `mean=${num(m.bench?.level)}`;
+    case "ses": return `Simple exponential smoothing: alpha=${num(m.bench?.alpha)} level=${num(m.bench?.level)}`;
+    case "comb": return "mean of best smoothing, steady trend and smooth and damp";
+    case "ens": return "mean of best smoothing, steady trend, and trend, seasons and drivers";
+    default: return MODEL_INFO[m.key].meth;
+  }
 }
 
 /** One row per model: every measure, the checks, how it was validated and its parameters. */

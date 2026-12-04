@@ -16265,6 +16265,18 @@ button.qp-tile:hover {
 .ts-mx-h { display: block; color: var(--text); }
 @media (max-width: 860px) { .ts-metric-exp { grid-template-columns: minmax(0, 1fr); } }
 
+/* Parameter card: hover or focus a model's name in All models, ranked */
+.ts-board-compact .ts-mname[data-pcard] { cursor: help; text-decoration: underline dotted color-mix(in srgb, var(--ts-dim) 60%, transparent); text-underline-offset: 3px; }
+.ts-board-compact .ts-mname[data-pcard]:focus-visible { outline: 2px solid var(--ts-forecast); outline-offset: 2px; border-radius: 3px; }
+.ts-pcard { position: fixed; z-index: 60; width: min(340px, calc(100vw - 16px)); padding: 10px 12px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); font-size: var(--fs-sm); line-height: 1.4; pointer-events: none; }
+.ts-pc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ts-pc-tier { flex: none; font-size: 12px; font-weight: 600; color: var(--ts-forecast); background: color-mix(in srgb, var(--ts-forecast) 12%, transparent); padding: 1px 7px; border-radius: 4px; }
+.ts-pc-count { color: var(--ts-dim); margin: 2px 0 6px; }
+.ts-pc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 4px 0; border-top: 1px solid var(--border-subtle); }
+.ts-pc-row b { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.ts-pc-row small { grid-column: 1 / -1; color: var(--ts-dim); font-size: 12px; }
+.ts-pc-note, .ts-pc-foot { margin: 6px 0 0; color: var(--ts-dim); font-size: 12px; }
+
 /* Judge by drives the Auto model: make it stand out in the Forecast toolbar */
 .ts-ctl-key label { color: var(--text); font-weight: 600; }
 .ts-select-key { border-color: var(--ts-forecast); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ts-forecast) 18%, transparent); font-weight: 600; }

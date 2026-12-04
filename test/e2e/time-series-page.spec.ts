@@ -571,6 +571,25 @@ test("a holiday region can be chosen on the page, and the calendar is then offer
   await expect(page.locator(".ts-page").getByText("Public holiday cuts the error by").first()).toBeVisible({ timeout: 30_000 });
 });
 
+test("hovering or focusing a model's name shows its tier, how many values it fits and what they are", async ({ page }) => {
+  await openPage(page);
+  await page.locator(".ts-modes [data-mode=forecast]").click();
+  const fold = page.locator(".ts-fold[data-fold=compare]");
+  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+  const card = page.locator(".ts-page [data-ref=pcard]");
+  await page.locator(".ts-board-compact [data-pcard=ets]").hover({ timeout: 30_000 });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Full smoothing");
+  await expect(card).toContainText(/Fits about \d+ values/);
+  await expect(card).toContainText("α (alpha)");
+  await page.mouse.move(5, 5);
+  await expect(card).toBeHidden();
+  await page.locator(".ts-board-compact [data-pcard=comb]").focus();
+  await expect(card).toContainText("none of its own");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+});
+
 test("the forecast verdict says the typical miss in the series' own units and as a share of the total, by name", async ({ page }) => {
   await openPage(page);
   await page.locator(".ts-modes [data-mode=forecast]").click();

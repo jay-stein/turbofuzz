@@ -17,6 +17,7 @@ import { METRIC_INFO, metricText, openModelGuide } from "./timeseries-metrics.js
 import { emptyState, EMPTY_ICONS, type EmptyAction } from "./empty-state.js";
 import { dateLikeTextColumns, listNames, measureColumnNames } from "./tab-availability.js";
 import { backtestRows, forecastRows, scorecardRows } from "./timeseries-export.js";
+import { arimaCard, paramCard, type ParamCard } from "./timeseries-params.js";
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
 import type { ArimaJob, ArimaProgress, ArimaResult } from "../data/timeseries/arima-run.js";
@@ -213,6 +214,7 @@ const TEMPLATE = `
         <button class="ts-fold" type="button" data-fold="compare" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><b>All models, ranked</b><span class="ts-note">Lowest error first: click a row to see its forecast</span></button>
         <div class="ts-fold-body" data-ref="foldCompare" hidden>
         <div class="ts-boardwrap"><table class="ts-board ts-board-compact" data-ref="boardCompact" aria-label="Models, compared"></table></div>
+        <div class="ts-pcard" data-ref="pcard" id="ts-pcard" role="tooltip" hidden></div>
         </div>
         <button class="ts-fold" type="button" data-fold="compute" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><svg class="ts-fold-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5A3 3 0 0 0 6.3 4.3 3.5 3.5 0 0 0 4 8a3.5 3.5 0 0 0 .8 2.3A3.6 3.6 0 0 0 4 12.5a3.5 3.5 0 0 0 2 3.2A3.2 3.2 0 0 0 9 19.5a3 3 0 0 0 3-2.2V5.5Z"/><path d="M12 5.5a3 3 0 0 1 5.7-1.2A3.5 3.5 0 0 1 20 8a3.5 3.5 0 0 1-.8 2.3 3.6 3.6 0 0 1 .8 2.2 3.5 3.5 0 0 1-2 3.2 3.2 3.2 0 0 1-3 3.8 3 3 0 0 1-3-2.2V5.5Z"/><path d="M8 9.5a2 2 0 0 1 2-1M16 9.5a2 2 0 0 0-2-1M8 14a2.2 2.2 0 0 0 2.2 1.2M16 14a2.2 2.2 0 0 1-2.2 1.2"/></svg><b>Compute-intense models</b><span class="ts-note">ARIMA runs you start yourself; each joins the ranked list when it finishes</span></button>
         <div class="ts-fold-body" data-ref="foldCompute" hidden>
@@ -2215,8 +2217,29 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (st?.kind === "running") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note ts-provisional" role="status"><span class="ts-donut ts-donut-sm" aria-hidden="true"></span> Provisional: AutoARIMA is still searching. It joins this ranking when it finishes, and if it has the lowest error the forecast changes over to it with a note.</p>`);
     else if (st?.kind === "note") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note" role="status">${escapeHtml(st.text)}</p>`);
   }
+  /** The hover card for one model: its complexity tier, how many values it fits, and each fitted value in plain words. */
+  function showPcard(anchor: HTMLElement): void {
+    const s = snap, M = models(), box = ref("pcard");
+    if (!s || !M || !anchor.isConnected) return;
+    const id = anchor.dataset.pcard ?? "";
+    let card: ParamCard, name: string;
+    if (id === "arima") { const r = arimaLive(); if (!r) return; card = arimaCard(r); name = r.label; }
+    else if ((MODEL_KEYS as readonly string[]).includes(id)) { const k = id as ModelKey; card = paramCard(k, M.models, { m: M.m, seasonal: M.season.mode !== "none", fmt: compact }); name = MODEL_INFO[k].name; }
+    else return;
+    const rows = card.rows.map(([lab, val, mean]) => `<div class="ts-pc-row"><span>${escapeHtml(lab)}</span><b class="ts-mono">${escapeHtml(val)}</b>${mean ? `<small>${escapeHtml(mean)}</small>` : ""}</div>`).join("");
+    box.innerHTML = `<div class="ts-pc-head"><b>${escapeHtml(name)}</b><span class="ts-pc-tier">${escapeHtml(card.tier)}</span></div>`
+      + `<div class="ts-pc-count">Fits ${escapeHtml(card.count)}</div>${rows}`
+      + (card.note ? `<p class="ts-pc-note">${escapeHtml(card.note)}</p>` : "")
+      + `<p class="ts-pc-foot">Every model's values at once: Export, then Model scorecard</p>`;
+    box.hidden = false;
+    const r = anchor.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    const top = r.bottom + 6 + h <= window.innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - h - 6);
+    box.style.left = `${left}px`; box.style.top = `${top}px`;
+  }
   /** Compare models: every model in one list, lowest error first. */
   function renderCompact(): void {
+    ref("pcard").hidden = true;
     const s = snap as TsSnapshot, table = ref("boardCompact"), M = models();
     if (!M || !s.futures) { table.innerHTML = ""; ref("answer").innerHTML = ""; return; }
     const sel = selectedModel(s, ui) as ModelKey;
@@ -2243,7 +2266,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       const selected = c.arima ? arimaShown : !arimaShown && c.key === sel;
       return `<tr ${c.arima ? 'data-arima="1"' : `data-model="${c.key}"`} aria-selected="${selected}">
         <td class="ts-rank">${i + 1}</td>
-        <td><span class="ts-mname${c.arima ? " ts-mono" : ""}">${escapeHtml(c.name)}</span>${tags}<button type="button" class="ts-info" data-info="${info}" aria-label="How ${escapeHtml(c.name)} works" title="How it works: equations, fitting, sources">ⓘ</button><div class="ts-plain">${escapeHtml(c.plain)}</div></td>
+        <td><span class="ts-mname${c.arima ? " ts-mono" : ""}" tabindex="0" data-pcard="${c.arima ? "arima" : c.key}" aria-describedby="ts-pcard">${escapeHtml(c.name)}</span>${tags}<button type="button" class="ts-info" data-info="${info}" aria-label="How ${escapeHtml(c.name)} works" title="How it works: equations, fitting, sources">ⓘ</button><div class="ts-plain">${escapeHtml(c.plain)}</div></td>
         <td><span class="ts-errtrack"><span class="ts-errbar" style="width:${Math.min(100, Math.max(3, (c.ratio / top) * 100)).toFixed(0)}%;opacity:${c.simple ? 0.45 : 0.85}"></span></span><span class="ts-ratio">${c.ratio.toFixed(2)}×</span></td>
         <td>${heldCell(c)}</td></tr>`;
     }).join("");
@@ -2822,6 +2845,26 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   const hoverEnd = (): void => { ghostModel = null; ghostArima = false; invalidate("stat"); };
   on("board", "pointerover", hoverRow); on("board", "pointerleave", hoverEnd);
   on("boardCompact", "pointerover", hoverRow); on("boardCompact", "pointerleave", hoverEnd);
+  // The parameter card: hover or focus a model's name.
+  let pcardFor: HTMLElement | null = null, pcardTimer = 0;
+  const pcardOpen = (e: Event): void => {
+    const a = (e.target as Element).closest<HTMLElement>("[data-pcard]");
+    if (!a || a === pcardFor) return;
+    window.clearTimeout(pcardTimer);
+    pcardFor = a;
+    pcardTimer = window.setTimeout(() => { if (pcardFor === a) showPcard(a); }, e.type === "focusin" ? 0 : 180);
+  };
+  const pcardClose = (e: Event): void => {
+    const to = (e as PointerEvent | FocusEvent).relatedTarget as Node | null;
+    if (pcardFor && to && pcardFor.contains(to)) return;
+    window.clearTimeout(pcardTimer); pcardFor = null; ref("pcard").hidden = true;
+  };
+  on("boardCompact", "pointerover", pcardOpen); on("boardCompact", "focusin", pcardOpen);
+  on("boardCompact", "pointerout", (e) => { if ((e.target as Element).closest("[data-pcard]")) pcardClose(e); });
+  on("boardCompact", "focusout", pcardClose);
+  on("boardCompact", "keydown", (e) => { if ((e as KeyboardEvent).key === "Escape") { pcardFor = null; ref("pcard").hidden = true; } });
+  // The card is pinned to the window: a scroll would leave it behind its row, so it closes.
+  document.addEventListener("scroll", () => { if (!ref("pcard").hidden) { pcardFor = null; ref("pcard").hidden = true; } }, { capture: true, passive: true });
   on("heroBadge", "pointerover", hoverRow); on("heroBadge", "pointerleave", hoverEnd);
   on("tableBtn", "click", (e) => {
     tableOpen = !tableOpen;
