@@ -184,6 +184,7 @@ export function buildCleanHero(
     const limit = actions.limitRanges;
     root.append(
       el("div", { class: "cl-hammers", role: "group", "aria-label": "Quick fixes for every column" }, [
+        el("span", { class: "cl-row-label" }, ["Quick fixes"]),
         ...(hammer === undefined
           ? []
           : [
@@ -255,6 +256,8 @@ export function buildCleanHero(
     );
   }
 
+  // The card's foot: the step to do now, then progress, the report and Fix all, on one tinted band.
+  const foot = el("div", { class: "cl-foot" });
   const row = el("div", { class: "cl-progress" });
   if (steps.length > 0) row.append(el("span", { class: "cl-progress-text" }, [`${n(doneCount)} of ${n(steps.length)} ${plural(steps.length, "step", "steps")} done`]));
   row.append(el("span", { class: "cl-spacer" }));
@@ -269,7 +272,6 @@ export function buildCleanHero(
     if (left > 0) row.append(decisionNote(left));
     row.append(all);
   }
-  root.append(row);
 
   const next = input.next;
   if (next !== null) {
@@ -279,7 +281,7 @@ export function buildCleanHero(
     if (next.safe > 0) button.title = `Fix every ${next.title.toLowerCase()} issue that needs no decision, in one preview`;
     button.addEventListener("click", next.safe > 0 ? actions.fixNext : actions.openNext);
     const at = steps.findIndex((step) => step.id === next.id);
-    root.append(
+    foot.append(
       el("div", { class: "cl-next", "data-group": next.id }, [
         el("span", { class: "cl-next-label" }, [at < 0 ? "Next" : `Step ${n(at + 1)} of ${n(steps.length)}`]),
         el("span", { class: "cl-next-title" }, [next.title]),
@@ -290,6 +292,8 @@ export function buildCleanHero(
       ]),
     );
   }
+  foot.append(row);
+  root.append(foot);
   return root;
 }
 
@@ -317,8 +321,12 @@ export function buildAdvancedSection(loading: boolean, findings: readonly Findin
     section.append(el("div", { class: "qp-advanced-empty" }, ["✓ No additional signals found."]));
     return section;
   }
+  // One card, a row per signal behind a hairline; a dot gives each its weight.
+  const list = el("div", { class: "qp-advanced-list" });
+  section.append(list);
   for (const finding of findings.slice(0, 12)) {
     const row = el("div", { class: `advanced-finding severity-${finding.severity}` }, [
+      el("span", { class: "advanced-finding-dot", "aria-hidden": "true" }),
       el("div", { class: "advanced-finding-body" }, [
         el("span", { class: "advanced-finding-title" }, [finding.title]),
         el("span", { class: "advanced-finding-evidence" }, [finding.evidence.map((entry) => `${entry.metric}: ${entry.value}`).join(" · ")]),
@@ -329,7 +337,7 @@ export function buildAdvancedSection(loading: boolean, findings: readonly Findin
       action.addEventListener("click", () => run(finding));
       row.append(action);
     }
-    section.append(row);
+    list.append(row);
   }
   return section;
 }
@@ -549,6 +557,9 @@ export function buildIssuesTab(
   },
 ): HTMLElement {
   const root = el("div", { class: "qp-issues" });
+  // A section heading like the Overview's, with Expand all beside it rather than floating above the groups.
+  const head = el("div", { class: "qp-issues-head" }, [el("h2", { class: "overview-heading" }, ["Issues"])]);
+  root.append(head);
   if (sensitiveBanner !== null) root.append(sensitiveBanner);
   if (actions.applyAllSafe !== undefined && (actions.safeCount ?? 0) > 1) {
     const all = el("button", { class: "ghost outlined qp-apply-all", type: "button" }, [
@@ -585,7 +596,7 @@ export function buildIssuesTab(
       else closedGroups.clear();
       actions.toggleAll();
     });
-    root.append(all);
+    head.append(all);
   }
   // The first fixable issue on the page gets its one solid button.
   const firstFixable = groups.flatMap((entry) => entry.issues).find((issue) => (issue.fixes.length > 0 && issue.fixLabel !== null) || (issue.dedupe !== undefined && actions.dedupe !== undefined))?.id;

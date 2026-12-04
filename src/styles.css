@@ -7663,9 +7663,9 @@ details.outliers-landscape-explain > summary { cursor: pointer; color: var(--acc
 
 /* ---------- advanced DQ signals ---------- */
 
+/* The same width and heading as the issues above; the signals sit in one card, a row each. */
 .qp-advanced {
-  max-width: 1100px;
-  margin: 18px auto 0;
+  margin: 24px 0 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -7677,26 +7677,44 @@ details.outliers-landscape-explain > summary { cursor: pointer; color: var(--acc
   line-height: 1.5;
 }
 .qp-advanced-empty {
-  padding: 10px 2px;
+  padding: 14px 18px;
   font-size: var(--fs-md);
   color: var(--text-dim);
+  background: var(--panel);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-card);
+}
+.qp-advanced-list {
+  margin-top: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 .advanced-finding {
+  --sig: var(--text-dim);
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-subtle);
-  border-left-width: 3px;
-  border-radius: 9px;
-  background: var(--panel);
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 18px;
 }
-.advanced-finding.severity-fix { border-left-color: var(--accent); }
-.advanced-finding.severity-review { border-left-color: var(--qa-warn); }
-.advanced-finding.severity-info { border-left-color: var(--border); }
-.advanced-finding-body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.advanced-finding-title { font-size: var(--fs-md); font-weight: 600; }
-.advanced-finding-evidence { font-size: var(--fs-sm); color: var(--text-dim); }
+.advanced-finding + .advanced-finding { border-top: 1px solid var(--border-subtle); }
+.advanced-finding.severity-fix { --sig: var(--danger); }
+.advanced-finding.severity-review { --sig: var(--qa-warn); }
+.advanced-finding.severity-info { --sig: color-mix(in srgb, var(--text-dim) 60%, var(--panel)); }
+.advanced-finding-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--sig);
+}
+.advanced-finding > button { flex: none; align-self: center; }
+.advanced-finding-body { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.advanced-finding-title { font-size: var(--fs-md); font-weight: 600; line-height: 1.4; }
+.advanced-finding-evidence { font-size: var(--fs-xs); color: var(--text-dim); line-height: 1.5; }
 
 /* ---------- slick table ---------- */
 
@@ -14541,14 +14559,28 @@ button.qp-tile:hover {
 }
 
 /* Clean's foot: what the Data Quality Report held, as tabs, then the exports. */
+/* One card, like the hero: the heading, the tabs along its top, the open tab, then the exports on a
+   tinted foot. */
 .cl-details {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   margin-top: 24px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
+  padding: 18px 22px 0;
+  background: var(--panel);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
   scroll-margin-top: 12px;
+}
+/* The open tab's report is already inside this card: no second card around it. */
+.cl-details .qc { padding: 0; border: 0; border-radius: 0; background: none; }
+.cl-details > .cl-exports {
+  margin: 4px -22px 0;
+  padding: 12px 22px;
+  border-top: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--panel-2) 45%, var(--panel));
 }
 .cl-details-title {
   margin: 0;
@@ -14575,18 +14607,22 @@ button.qp-tile:hover {
   gap: 8px;
 }
 
+/* A quiet note, not an alert: an ordinary card with the sensitive-data dot and a purple lead. */
 .qp-sens-banner {
   display: flex;
   gap: 8px;
   align-items: baseline;
   flex-wrap: wrap;
-  padding: 8px 12px;
-  background: var(--sens-soft);
-  border: 1px solid var(--sens-border);
-  border-radius: 10px;
-  color: var(--sens-text);
-  font-size: 13px;
+  margin-bottom: 4px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-card);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
 }
+.qp-sens-banner > b,
+.qp-sens-banner > strong { color: var(--sens-text); }
 
 .qp-sens-banner .dot {
   background: var(--sens);
@@ -14990,7 +15026,6 @@ button.qp-tile:hover {
 
 .qp-col-chips .qp-chip2:first-child { flex: 1 1 auto; }
 .qp-col-chips .qp-chip2.chip-sens { flex: none; }
-.qp-advanced { margin-top: 10px; }
 
 @media (max-width: 720px) {
   .qp-tile-value { font-size: 18px; overflow-wrap: anywhere; }
@@ -15026,7 +15061,8 @@ button.qp-tile:hover {
 .qp-trend { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
 .qp-spark { width: 160px; height: 36px; color: var(--accent); }
 
-.quality-page { max-width: 100%; }
+/* The same centred 1100px column as the Overview, so the two pages line up; never wider than the window. */
+.quality-page { max-width: min(1100px, 100%); }
 .quality-page > * { min-width: 0; max-width: 100%; }
 
 .std-review-modal { max-width: 720px; width: 94vw; }
@@ -21297,11 +21333,15 @@ select.chart-add-agg {
 }
 
 /* Data Quality issues grouped by the kind of work: one card per group, opening to its issues. */
-.qp-expand-all {
-  align-self: flex-end;
-  /* Close to the groups it opens, not floating halfway between them and the hero. */
-  margin: -14px 0 -4px;
+/* The issues' heading row: the label on the left, Expand all on the right. */
+.qp-issues-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
 }
+.qp-expand-all { margin-left: auto; }
 
 .qp-group {
   margin-bottom: 12px;
@@ -21458,10 +21498,34 @@ select.chart-add-agg {
 .cl-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .cl-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 .cl-bands { margin-left: auto; }
-.cl-progress { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cl-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* With a step to do, progress sits under it as a quieter line, behind a hairline. */
+.cl-next + .cl-progress { padding-top: 10px; border-top: 1px solid var(--border-subtle); }
 /* Clean steps: numbered, done ones ticked green, the one to do now lit. */
-.cl-steps { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: none; }
-.cl-step { flex: 1 1 170px; min-width: 0; --step-hue: #64748b; }
+/* Lined up under Quick fixes: the same label column, then the steps. */
+.cl-steps {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 92px repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+.cl-steps::before {
+  content: "Steps";
+  align-self: center;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--label-track);
+  color: var(--text-dim);
+}
+@media (max-width: 720px) {
+  .cl-steps { grid-template-columns: 1fr; }
+}
+.cl-step { min-width: 0; --step-hue: #64748b; }
 .cl-step[data-step="standardise"] { --step-hue: #7c3aed; }
 .cl-step[data-step="junk"] { --step-hue: #d97706; }
 .cl-step[data-step="dates"] { --step-hue: #0284c7; }
@@ -21554,59 +21618,94 @@ select.chart-add-agg {
 .dd-removed { color: var(--danger); }
 .dd-gone td:not(.dd-status) { opacity: 0.6; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text) 40%, transparent); }
 .dd-blank { color: var(--text-dim); font-style: italic; }
-.cl-progress-text { font-weight: 600; font-size: var(--fs-md); }
+.cl-progress-text { font-weight: 600; font-size: var(--fs-sm); color: var(--text-dim); }
 .cl-spacer { flex: 1 1 0; }
-.cl-next {
+/* The hero's foot: a tinted band to the card's edges, the step to do now on top, progress and the
+   report beneath it. */
+.cl-foot {
   grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px -24px -22px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: color-mix(in srgb, var(--panel-2) 45%, var(--panel));
+}
+.cl-next {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 12px 16px;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border-card));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accent-soft) 35%, var(--panel));
+  font-size: var(--fs-lg);
 }
-.cl-next-label { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.cl-next-label {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  /* Pulled toward the text colour: plain accent on its own tint is too faint at this size. */
+  color: color-mix(in srgb, var(--accent) 72%, var(--text));
+}
 
-/* The two big hammers at the top of Clean: trim spaces, change case, across every text column. */
+/* The quick fixes at the top of Clean (trim spaces, change case, limit ranges): a labelled strip of
+   compact tool buttons behind a hairline, so they read as tools rather than three more big cards. */
 .cl-hammers {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 12px;
+  grid-template-columns: 92px repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: stretch;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+.cl-row-label {
+  align-self: center;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--label-track);
+  color: var(--text-dim);
 }
 .cl-hammer {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 10px;
+  padding: 8px 12px 8px 8px;
   text-align: left;
   font: inherit;
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--border-card);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
+  border-radius: 10px;
   cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
 }
-.cl-hammer:hover { border-color: var(--text-dim); }
+.cl-hammer:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, var(--panel)); }
 .cl-hammer:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cl-hammer-icon {
   flex: none;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--primary-bg);
-  color: var(--primary-fg);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
   font-weight: 700;
-  font-size: 16px;
+  font-size: 13px;
 }
-.cl-hammer-text { display: grid; gap: 2px; min-width: 0; }
-.cl-hammer-text b { font-size: 15px; }
-.cl-hammer-text span { color: var(--text-dim); font-size: var(--fs-sm); }
+.cl-hammer:hover .cl-hammer-icon { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); color: var(--accent); }
+.cl-hammer-text { display: grid; gap: 1px; min-width: 0; }
+.cl-hammer-text b { font-size: var(--fs-md); font-weight: 600; }
+.cl-hammer-text span { color: var(--text-dim); font-size: var(--fs-xs); line-height: 1.35; }
+@media (max-width: 720px) {
+  .cl-hammers { grid-template-columns: 1fr; }
+}
 
 /* The hammer's confirm: Apply at the top, every column one line, the list scrolls. */
 .hammer-modal { width: min(760px, 96vw); }
