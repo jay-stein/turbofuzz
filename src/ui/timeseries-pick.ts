@@ -78,10 +78,36 @@ function heldRatio(M: ModelRun, k: ModelKey, mk: MetricKey): number {
   return M.lockbox && Number.isFinite(v) && Number.isFinite(sn) && sn > 0 ? v / sn : NaN;
 }
 
+/**
+ * A model in a simpler tier than the pick that is about as good: within 5% of its error on the selection folds and,
+ * when there is a lockbox fold, no worse there. The page's own advice is to prefer the simpler model when scores are
+ * this close; Auto does not apply it (tools/ts-eval/tiebreak.ts tests whether it should), so the page says so.
+ */
+export function simplerAlternative(M: ModelRun, mk: MetricKey, pick: ModelKey): { key: ModelKey; gap: number; heldBetter: boolean } | null {
+  const sel = (k: ModelKey): number => { const v = M.models[k].metrics[mk]; return mk === "bias" ? Math.abs(v) : v; };
+  const lock = (k: ModelKey): number => { const v = M.models[k].lock?.[mk] ?? NaN; return mk === "bias" ? Math.abs(v) : v; };
+  const ok = M.shown.filter((k) => k !== "sn" && k !== pick && tierOf(k) < tierOf(pick) && Number.isFinite(sel(k)) && sel(k) <= sel(pick) * 1.05
+    && (!M.lockbox || (Number.isFinite(lock(k)) && lock(k) <= lock(pick))));
+  if (!ok.length) return null;
+  const key = ok.sort((x, y) => tierOf(x) - tierOf(y) || sel(x) - sel(y))[0]!;
+  return { key, gap: sel(key) / sel(pick) - 1, heldBetter: M.lockbox && lock(key) < lock(pick) };
+}
+
 /** One plain sentence: why the chart shows this model and not the lowest-error one. picked: chosen by hand. HTML. */
 export function whyLineHtml(M: ModelRun, mk: MetricKey, picked: boolean): string {
   const a = M.auto[mk], nm = (k: ModelKey): string => `<b>${escapeHtml(MODEL_INFO[k].name)}</b>`;
   if (picked) return `Picked by you. Auto would show ${nm(a.pick)}. <button type="button" class="ts-link" data-ans-show="auto">Back to Auto</button>`;
+  return whyAuto(M, mk, nm) + simplerLine(M, mk, a.pick, nm);
+}
+/** The simpler model about as good as Auto's pick, in one sentence with a button, or nothing. */
+function simplerLine(M: ModelRun, mk: MetricKey, pick: ModelKey, nm: (k: ModelKey) => string): string {
+  const alt = simplerAlternative(M, mk, pick);
+  if (!alt) return "";
+  const gap = alt.gap <= 0 ? `${Math.round(-alt.gap * 100)}% less error` : `within ${Math.max(1, Math.round(alt.gap * 100))}% of its error`;
+  return ` <span class="ts-why-alt">${nm(alt.key)} is about as accurate (${gap} in the backtests${alt.heldBetter ? ", and better on the held-back stretch" : ""}) and simpler: a fair pick if you want simple. <button type="button" class="ts-link" data-ans-show="${alt.key}">Use it</button></span>`;
+}
+function whyAuto(M: ModelRun, mk: MetricKey, nm: (k: ModelKey) => string): string {
+  const a = M.auto[mk];
   if (M.autoPolicy !== "combination" || !a.stop) return `<b>Why this model:</b> ${escapeHtml(a.why.split(/(?<=\.)\s/)[0] ?? a.why)}`;
   const size = (k: ModelKey): number => { const v = M.models[k].metrics[mk]; return mk === "bias" ? Math.abs(v) : v; };
   const r = a.rival, gain = r ? Math.round((1 - size(r) / size("comb")) * 100) : 0;

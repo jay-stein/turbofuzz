@@ -4,6 +4,7 @@ import { buildTable } from "../src/data/timeseries/base.js";
 import { defaultConfig, TsEngine } from "../src/data/timeseries/engine.js";
 import { scorecardRows } from "../src/ui/timeseries-export.js";
 import { paramCard, tierOf, TIERS } from "../src/ui/timeseries-params.js";
+import { simplerAlternative } from "../src/ui/timeseries-pick.js";
 
 function run() {
   const n = 144;
@@ -53,6 +54,18 @@ test("Auto records which rival it weighed and which test settled it, for the pla
     else assert.equal(a.pick, "comb");
     if (a.stop !== "none" && a.stop !== "short") assert.ok(a.rival && a.rival !== "comb");
   }
+});
+
+test("a simpler model about as good as Auto's pick is named only when it is simpler, close and no worse on the lockbox", () => {
+  const s = run(), M = s.models as Exclude<typeof s.models, { error: string }>;
+  const pick = M.auto.mase.pick, alt = simplerAlternative(M, "mase", pick);
+  if (alt) {
+    assert.ok(tierOf(alt.key) < tierOf(pick), "simpler tier");
+    assert.ok(M.models[alt.key].metrics.mase <= M.models[pick].metrics.mase * 1.05, "within 5% on the selection folds");
+    if (M.lockbox) assert.ok(M.models[alt.key].lock!.mase <= M.models[pick].lock!.mase, "no worse on the lockbox");
+  }
+  // Nothing is simpler than a benchmark.
+  assert.equal(simplerAlternative(M, "mase", "naive"), null);
 });
 
 test("the scorecard export no longer gives every simple model the Blend's description", () => {
