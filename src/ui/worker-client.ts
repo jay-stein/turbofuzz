@@ -468,6 +468,7 @@ export class SearchWorkerClient {
       chartFilter?: { column: number; code: number };
       chartExclude?: ChartExclusion[];
       respectFilters?: boolean;
+      checks?: boolean;
     },
   ): Promise<CorrelationMessage> {
     return this.request<CorrelationMessage>({ type: "getCorrelation", columns, ...scope });

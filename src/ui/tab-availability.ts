@@ -1,7 +1,7 @@
 import { detectGeoPair } from "../data/geo.js";
 import { looksLikeIdName } from "../data/identifier.js";
 import type { ColumnMeta } from "../worker/protocol.js";
-import { isIdLikeColumn, isNumericType } from "./chart-utils.js";
+import { isCategoryType, isIdLikeColumn, isNumericType } from "./chart-utils.js";
 import type { ViewId } from "./view-tabs.js";
 
 const usable = (meta: ColumnMeta): boolean => meta.role !== "provenance";
@@ -28,6 +28,24 @@ export function groupableNumberColumns(metas: readonly ColumnMeta[], rowCount: n
     if (usable(meta) && isNumericType(meta.type) && !isIdLikeColumn(meta, rowCount)) out.push({ index, meta });
   });
   return out;
+}
+
+/**
+ * The columns the Relationships page's correlation map compares: measured numbers (as above, IDs left out), plus
+ * scores: categories whose values are all numbers, at least three of them (wine quality 3 to 8, a 1–5 rating). The
+ * loader types those as categories because they have few values, but their order means something, so they belong
+ * in a correlation. scores names them, so the page can say it treated them as numbers.
+ */
+export function correlationColumns(metas: readonly ColumnMeta[], rowCount: number): { indexes: number[]; scores: string[] } {
+  const numbers = new Set(groupableNumberColumns(metas, rowCount).map((entry) => entry.index));
+  const scores: string[] = [], indexes: number[] = [];
+  metas.forEach((meta, index) => {
+    if (numbers.has(index)) { indexes.push(index); return; }
+    const labels = meta.categories?.labels ?? [];
+    if (!usable(meta) || !isCategoryType(meta.type) || labels.length < 3 || isIdLikeColumn(meta, rowCount)) return;
+    if (labels.every((label) => label.trim() !== "" && Number.isFinite(Number(label.trim())))) { indexes.push(index); scores.push(meta.name); }
+  });
+  return { indexes, scores };
 }
 
 /** Text columns that probably hold dates, by the loader's own suggestion. */

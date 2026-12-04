@@ -213,7 +213,7 @@ import { openTransformPanel } from "./transform-panel.js";
 import { RESEARCH_VIEWS, ViewTabs, viewSwitchHint, type ViewId } from "./view-tabs.js";
 import { expandButton, setButtonLabel, showWhyDisabled } from "./toolbar-buttons.js";
 import { ClustersPage } from "./clusters-page.js";
-import { researchGaps } from "./tab-availability.js";
+import { correlationColumns, researchGaps } from "./tab-availability.js";
 import { TableNav } from "./table-nav.js";
 import { openNewColumn } from "./new-column-dialog.js";
 import { confirmCellEdit } from "./cell-edit-confirm.js";
@@ -5127,7 +5127,20 @@ export class App {
       this.relationshipsPanel.setData(this.metas, stats, this.rowCount, this.resultCount);
       return;
     }
-    this.relationshipsPanel = new RelationshipsPage(this.relationshipsHost, this.outliersPanelOptions());
+    this.relationshipsPanel = new RelationshipsPage(this.relationshipsHost, {
+      ...this.outliersPanelOptions(),
+      requestCorrelationMap: () => {
+        // Measured numbers and numeric scores; row numbers and IDs say nothing in a correlation.
+        const columns = correlationColumns(this.metas, this.rowCount).indexes.slice(0, 40);
+        if (columns.length < 2) return Promise.resolve(null);
+        return this.client.getCorrelation(columns, { respectFilters: true, checks: true }).catch(() => null);
+      },
+      onScatter: (x, y) => {
+        this.ensureCharts();
+        this.setView("chart");
+        this.chartsPanel?.addChart({ kind: "scatter", x, y });
+      },
+    });
     this.relationshipsPanel.setData(this.metas, stats, this.rowCount, this.resultCount);
   }
 

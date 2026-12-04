@@ -38,6 +38,7 @@ import type { ChartBinOptions, ChartBins } from "../data/chart-bins.js";
 import type { RelLineBand, RelLineResult, RelLineStat } from "../data/rel-line.js";
 import type { SeriesMode, SeriesResult } from "../data/chart-series.js";
 import type { BoxStatsResult, CorrelationResult, CrossTabResult } from "../data/chart-stats.js";
+import type { CorrelationChecks } from "../data/correlation-checks.js";
 import type { CleanOp } from "../data/clean-ops.js";
 import type { KnnEvaluation, KnnPredictorScore } from "../data/knn.js";
 import type { HistogramData, NullTokenCount } from "../data/column.js";
@@ -617,6 +618,8 @@ export type GetCorrelationRequest = {
   type: "getCorrelation";
   requestId: number;
   columns: number[];
+  /** Also the split-half matrices and "same number" pairs (the Relationships page's correlation map). */
+  checks?: boolean;
   chartFilter?: { column: number; code: number };
   /** Chart-scoped exclusions applied after the filter above. */
   chartExclude?: ChartExclusion[];
@@ -631,6 +634,8 @@ export interface CorrelationMessage {
   labels: string[];
   ms: number;
   result: CorrelationResult;
+  /** With checks: the matrices on the even and the odd rows, and the pairs that are one number in two units. */
+  checks?: CorrelationChecks;
 }
 
 export type ExportScope = "all" | "filtered";

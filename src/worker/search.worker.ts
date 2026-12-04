@@ -60,6 +60,7 @@ import {
   computeGridCounts,
   type GridMeasure,
 } from "../data/chart-stats.js";
+import { correlationChecks } from "../data/correlation-checks.js";
 import { BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED, bootstrapIntervals, formulaInterval, type GroupInterval } from "../data/error-bars.js";
 import { computeBarFrames, computeBubbleFrames, computeHistogramFrames, computePlaceFrames } from "../data/chart-frames.js";
 import type { FileEncoding } from "../parse/encoding.js";
@@ -3318,17 +3319,19 @@ function handleGetCorrelation(message: GetCorrelationRequest): void {
   const { dataset } = state();
   const seen = new Set<number>();
   const indexes: number[] = [];
+  // Charts draw at most 12; the Relationships page's map takes every number column up to 40.
+  const cap = message.checks === true ? 40 : 12;
   for (const index of message.columns) {
     if (index < 0 || index >= dataset.columnCount || seen.has(index)) continue;
     seen.add(index);
     indexes.push(index);
-    if (indexes.length >= 12) break;
+    if (indexes.length >= cap) break;
   }
   const started = performance.now();
-  const result = computeCorrelation(
-    indexes.map((index) => dataset.columns[index].numbers()),
-    chartScopedIds(message.respectFilters, message.chartFilter, message.chartExclude),
-  );
+  const columns = indexes.map((index) => dataset.columns[index].numbers());
+  const ids = chartScopedIds(message.respectFilters, message.chartFilter, message.chartExclude);
+  const result = computeCorrelation(columns, ids);
+  const checks = message.checks === true ? correlationChecks(columns, ids, result) : undefined;
   post(
     {
       type: "correlation",
@@ -3337,8 +3340,9 @@ function handleGetCorrelation(message: GetCorrelationRequest): void {
       labels: indexes.map((index) => dataset.columns[index].name),
       ms: performance.now() - started,
       result,
+      ...(checks === undefined ? {} : { checks }),
     },
-    [result.values.buffer, result.counts.buffer],
+    [result.values.buffer, result.counts.buffer, ...(checks === undefined ? [] : checks.halves.map((h) => h.buffer))],
   );
 }
 

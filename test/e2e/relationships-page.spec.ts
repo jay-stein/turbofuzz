@@ -1,0 +1,57 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// The rebuilt Relationships page (next_steps.md, "PLAN (owner, 2026-12-05)"), section by section.
+
+/** 300 rows: spend and visits rise together, price moves against spend, weight in pounds and tonnes, a region. */
+function csv(): string {
+  const rows = ["spend,visits,price,weight_lb,weight_t,region"];
+  for (let i = 0; i < 300; i++) {
+    const spend = 100 + i * 3 + ((i * 7919) % 41);
+    const visits = Math.round(spend / 10 + ((i * 104729) % 61));
+    const price = 500 - spend / 2 + ((i * 2654435761) % 301);
+    const lb = 1000 + ((i * 31) % 500) * 12;
+    rows.push(`${spend},${visits},${price.toFixed(1)},${lb},${(lb / 2204.62).toFixed(2)},${["North", "South", "East"][i % 3]}`);
+  }
+  return rows.join("\n");
+}
+
+async function open(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({ name: "shop.csv", mimeType: "text/csv", buffer: Buffer.from(csv()) });
+  await page.locator(".nav-row").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".view-tabs button", { hasText: "Relationships" }).click();
+}
+
+test("the correlation map covers the number columns, names one number in two units, and explains a pair", async ({ page }) => {
+  await open(page);
+  const map = page.locator(".rel-corr");
+  await expect(map.getByRole("heading", { name: "How the number columns move together" })).toBeVisible();
+  // Pounds and tonnes are one number: named, and tonnes left out of the map.
+  await expect(map.locator(".rel-same")).toContainText(/weight_t is weight_lb ÷ 2,20\d/);
+  await expect(map.locator(".rel-corr-row", { hasText: "weight_t" })).toHaveCount(0);
+  // Four number columns remain: six pairs, the strongest one chosen to start.
+  await expect(map.locator("button.rel-corr-cell")).toHaveCount(6);
+  const detail = map.locator(".rel-corr-detail");
+  await expect(detail.locator("h3")).toHaveText(/spend|visits|price/);
+  await expect(detail).toContainText(/correlation [−-]?0\.\d\d/);
+  await expect(detail.locator(".rel-tag")).toHaveText(/^(holds|shaky)$/);
+  // Price moves against spend: blue, and said in words.
+  const pair = map.getByRole("button", { name: /^price and spend: −0\.\d\d$/ });
+  await pair.click();
+  await expect(pair).toHaveAttribute("aria-pressed", "true");
+  await expect(detail.locator("h3")).toHaveText("price and spend");
+  await expect(detail).toContainText("move in opposite directions");
+  await expect(detail).toContainText(/accounts for about \d+% of the other's ups and downs/);
+  // The scatter opens on the Chart page.
+  await detail.getByRole("button", { name: "Scatter plot" }).click();
+  await expect(page.getByRole("tab", { name: "Chart" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("the previous views are still on the page, under All pairs and methods", async ({ page }) => {
+  await open(page);
+  const fold = page.locator(".rel-analysts");
+  await expect(fold.locator("summary")).toHaveText("All pairs and methods (for analysts)");
+  await expect(fold).toHaveAttribute("open", "");
+});
