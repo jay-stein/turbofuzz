@@ -6780,6 +6780,62 @@ tr.views-drop-after > td {
 .rel-corr-detail p { margin: 0; }
 .rel-corr-detail .mono { font-family: var(--mono); }
 
+/* The column network: one colour per kind of link, set by class (the deployed CSP blocks style attributes). */
+.rel-net { --k-same: rgb(220 38 38); --k-rollup: var(--ok); --k-code: var(--text-dim); --k-rule: var(--qa-warn); --k-drives: #7c3aed; --k-linked: color-mix(in srgb, var(--text-dim) 70%, transparent); }
+.rel-net-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rel-net-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; }
+.rel-net-filter[aria-pressed="false"] { opacity: 0.45; }
+.rel-net-filter i { display: inline-block; width: 22px; height: 0; border-top: 3px solid var(--text-dim); }
+.rel-net-filter.k-same i { border-top: 5px double var(--k-same); }
+.rel-net-filter.k-rollup i { border-top-color: var(--k-rollup); }
+.rel-net-filter.k-code i { border-top: 3px dotted var(--k-code); }
+.rel-net-filter.k-rule i { border-top: 3px dashed var(--k-rule); }
+.rel-net-filter.k-drives i { border-top-color: var(--k-drives); }
+.rel-net-filter.k-moves i { border-image: linear-gradient(90deg, rgb(37 99 235) 50%, rgb(220 38 38) 50%) 1; }
+.rel-net-filter.k-linked i { border-top-color: var(--k-linked); }
+.rel-net-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .rel-net-body { grid-template-columns: minmax(0, 1fr); } }
+.rel-net-fig { padding: 0; overflow: hidden; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, #7c3aed 6%, var(--panel)), var(--panel) 70%); }
+.rel-net-svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; }
+.rel-net-svg text { font: 12px var(--font-sans, inherit); fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.rel-net-link { cursor: pointer; }
+.rel-net-link .hit { stroke: transparent; stroke-width: 14; }
+.rel-net-link .stroke { stroke-linecap: round; opacity: 0.8; }
+.rel-net-link.picked .stroke { opacity: 1; filter: drop-shadow(0 0 2px color-mix(in srgb, var(--text) 40%, transparent)); }
+.rel-net-link.k-same .stroke { stroke: var(--k-same); }
+.rel-net-link.k-same .gap { stroke: var(--panel); }
+.rel-net-link.k-rollup .stroke { stroke: var(--k-rollup); }
+.rel-net-link.k-code .stroke { stroke: var(--k-code); stroke-dasharray: 2 5; }
+.rel-net-link.k-rule .stroke { stroke: var(--k-rule); stroke-dasharray: 8 5; }
+.rel-net-link.k-drives .stroke { stroke: var(--k-drives); }
+.rel-net-link.k-moves.pos .stroke { stroke: rgb(220 38 38); }
+.rel-net-link.k-moves.neg .stroke { stroke: rgb(37 99 235); }
+.rel-net-link.k-linked .stroke { stroke: var(--k-linked); }
+.rel-net-arrow.k-rollup path { fill: var(--k-rollup); }
+.rel-net-arrow.k-rule path { fill: var(--k-rule); }
+.rel-net-arrow.k-drives path { fill: var(--k-drives); }
+.rel-net-svg .dim { opacity: 0.12; }
+.rel-net-node { cursor: grab; }
+.rel-net-node circle, .rel-net-node rect { stroke: var(--panel); stroke-width: 2.5; }
+.rel-net-node.r-number circle { fill: #7c3aed; }
+.rel-net-node.r-category rect { fill: #d97706; }
+.rel-net-node.r-text rect { fill: #2563eb; }
+.rel-net-node.r-date rect { fill: #0e7490; }
+.rel-net-node.r-code rect { fill: #64748b; }
+.rel-net-detail { display: flex; flex-direction: column; gap: 6px; }
+.rel-net-detail h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.rel-net-detail p { margin: 0; }
+.rel-net-kind { align-self: flex-start; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--panel-2); color: var(--text-dim); }
+.rel-net-kind.k-rollup { color: var(--k-rollup); }
+.rel-net-kind.k-rule { color: var(--k-rule); }
+.rel-net-kind.k-drives { color: var(--k-drives); }
+.rel-net-kind.k-same { color: var(--k-same); }
+.rel-net-mine { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.rel-net-all > summary { cursor: pointer; font-size: var(--fs-sm); color: var(--text-dim); }
+.rel-net-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rel-net-item { font: inherit; font-size: var(--fs-sm); text-align: left; background: none; border: 0; padding: 3px 4px; border-radius: 5px; color: var(--text); cursor: pointer; }
+.rel-net-item:hover, .rel-net-item:focus-visible { background: var(--panel-2); }
+
 .outliers-content,
 .outliers-outliers,
 .outliers-relationships {

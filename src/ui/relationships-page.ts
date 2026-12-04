@@ -6,11 +6,13 @@
  */
 
 import type { DatasetStats } from "../data/stats.js";
-import type { ColumnMeta, CorrelationMessage } from "../worker/protocol.js";
+import type { ColumnMeta, ColumnNetworkMessage, CorrelationMessage, DependenciesMessage } from "../worker/protocol.js";
 import { el } from "./dom.js";
 import { OutliersPanel, type OutliersPanelOptions } from "./outliers-panel.js";
 import { pageHead } from "./page-head.js";
 import { CorrelationMap } from "./relationships-corr.js";
+import { buildLinks } from "./relationships-links.js";
+import { ColumnNetwork } from "./relationships-net.js";
 import { correlationColumns } from "./tab-availability.js";
 
 export interface RelationshipsPageOptions extends OutliersPanelOptions {
@@ -26,16 +28,24 @@ export class RelationshipsPage {
   /** Today's matrix, ranked list, heatmap and dependency graph, for analysts. */
   private readonly analysts: OutliersPanel;
   private readonly corr: CorrelationMap;
+  private readonly net = new ColumnNetwork();
   private metas: readonly ColumnMeta[] = [];
   private rowCount = 0;
+  /** The rows the filters leave: a new count means the analysis must run again. */
+  private visible = -1;
   /** Bumped whenever the rows or the data change, so a late answer for old rows is dropped. */
   private token = 0;
   private loaded = false;
+  /**
+   * One worker request per kind and scope, shared by the new sections and the analysts' views, so a big file's
+   * network and lookup rules are worked out once. Emptied whenever the rows or the data change.
+   */
+  private readonly cache = new Map<string, Promise<unknown>>();
 
   constructor(root: HTMLElement, private readonly options: RelationshipsPageOptions) {
     root.classList.add("relationships-page");
     this.corr = new CorrelationMap({ onScatter: (x, y) => options.onScatter(x, y) });
-    this.main.append(this.corr.element);
+    this.main.append(this.corr.element, this.net.element);
     const host = el("div", { class: "rel-analysts-body" });
     // Open for now: until the new sections land, the old views are still a working part of the page.
     const fold = el("details", { class: "rel-analysts", open: "" }, [
@@ -47,20 +57,33 @@ export class RelationshipsPage {
       this.main,
       fold,
     );
-    this.analysts = new OutliersPanel(host, options, "relationships", false);
+    this.analysts = new OutliersPanel(host, {
+      ...options,
+      requestColumnNetwork: (respectFilters) => this.shared(`net:${respectFilters}`, () => options.requestColumnNetwork(respectFilters)),
+      requestDependencies: (respectFilters) => this.shared(`deps:${respectFilters}`, () => options.requestDependencies(respectFilters)),
+    }, "relationships", false);
+  }
+
+  private shared<T>(key: string, ask: () => Promise<T>): Promise<T> {
+    let p = this.cache.get(key) as Promise<T> | undefined;
+    if (p === undefined) { p = ask(); this.cache.set(key, p); }
+    return p;
   }
 
   setData(metas: readonly ColumnMeta[], stats: DatasetStats, rowCount = 0, visibleRowCount = rowCount): void {
     const schema = metas.length !== this.metas.length || metas.some((m, i) => m.name !== this.metas[i]?.name || m.type !== this.metas[i]?.type);
     this.metas = metas;
     this.rowCount = rowCount;
-    // The map asks first: the worker answers in order, and the old views' text analysis can take seconds on big files.
-    if (schema || !this.loaded) this.reload();
+    const rowsChanged = visibleRowCount !== this.visible;
+    this.visible = visibleRowCount;
+    // The new sections ask first: the worker answers in order, and the old views' text analysis can take seconds.
+    if (schema || rowsChanged || !this.loaded) this.reload();
     this.analysts.setData(metas, stats, rowCount, visibleRowCount);
   }
 
+  /** The app also calls this when nothing changed (on opening the page): only a new count means new rows. */
   setVisibleRowCount(count: number): void {
-    this.reload();
+    if (count !== this.visible) { this.visible = count; this.reload(); }
     this.analysts.setVisibleRowCount(count);
   }
 
@@ -76,12 +99,20 @@ export class RelationshipsPage {
   private reload(): void {
     const token = ++this.token;
     this.loaded = true;
+    this.cache.clear();
     // The same rule the map's request uses: measured numbers and numeric scores, IDs left out.
     const { indexes, scores } = correlationColumns(this.metas, this.rowCount);
     this.corr.set(null, true, indexes.length, scores);
-    void this.options.requestCorrelationMap().then(
-      (message) => { if (token === this.token) this.corr.set(message, false, indexes.length, scores); },
-      () => { if (token === this.token) this.corr.set(null, false, indexes.length, scores); },
-    );
+    this.net.set(null, true);
+    const fresh = (): boolean => token === this.token;
+    const corr = this.options.requestCorrelationMap().catch(() => null);
+    const deps = this.shared("deps:true", () => this.options.requestDependencies(true)).catch(() => null) as Promise<DependenciesMessage | null>;
+    const net = this.shared("net:true", () => this.options.requestColumnNetwork(true)).catch(() => null) as Promise<ColumnNetworkMessage | null>;
+    void corr.then((message) => { if (fresh()) this.corr.set(message, false, indexes.length, scores); });
+    void Promise.all([corr, deps, net]).then(([c, d, n]) => {
+      if (!fresh()) return;
+      const model = buildLinks({ metas: this.metas, rowCount: this.rowCount, corr: c, deps: d, net: n, scores });
+      this.net.set(c === null && d === null && n === null ? null : model, false);
+    });
   }
 }

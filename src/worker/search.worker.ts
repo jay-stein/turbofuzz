@@ -2422,7 +2422,9 @@ function handleGetDependencies(message: GetDependenciesRequest): void {
     all.setAll();
     ids = withoutExcluded(all).toIndices();
   }
-  const pairs = computeDependencies(dataset.columns, dataset.rowCount, {}, ids);
+  // Wide enough to find hierarchies (region › country › province) and code-name pairs across a table, not only
+  // around its few busiest columns: each pair is one pass that stops early once it clearly is no rule.
+  const pairs = computeDependencies(dataset.columns, dataset.rowCount, { maxDeterminants: 12, maxDependents: 12, maxPairs: 40 }, ids);
   post({
     type: "dependencies",
     requestId: message.requestId,
