@@ -11,7 +11,6 @@
  */
 
 import type { ColumnData } from "./column.js";
-import { hashedHalves } from "./correlation-checks.js";
 
 export interface RuleBreak {
   /** The determinant's value. */
@@ -85,23 +84,32 @@ export function computeRuleFindings(
     const d = columns[determinant], e = columns[dependent];
     if (d === undefined || e === undefined) continue;
     const val = (c: ColumnData, row: number): string => (c.nullMask.get(row) ? "" : (c.raw[row] ?? "").trim());
-    const learn = (rows: Uint32Array): Map<string, Map<string, number>> => {
-      const m = new Map<string, Map<string, number>>();
-      for (const row of rows) {
-        const k = val(d, row), v = val(e, row);
-        if (k === "" || v === "") continue;
-        let counts = m.get(k);
-        if (counts === undefined) { counts = new Map(); m.set(k, counts); }
-        counts.set(v, (counts.get(v) ?? 0) + 1);
-      }
-      return m;
-    };
     const usualOf = (counts: Map<string, number>): string => {
       let best = "", n = -1;
       for (const [v, c] of counts) if (c > n || (c === n && v < best)) { best = v; n = c; }
       return best;
     };
-    const all = learn(ids);
+    // One pass: each half's key → value counts (halves by a hash of the row, as hashedHalves), and the blanks.
+    const halves = [new Map<string, Map<string, number>>(), new Map<string, Map<string, number>>()] as const;
+    const blanks = new Map<string, number>();
+    for (const row of ids) {
+      const k = val(d, row);
+      if (k === "") continue;
+      const v = val(e, row);
+      if (v === "") { blanks.set(k, (blanks.get(k) ?? 0) + 1); continue; }
+      const m = halves[Math.imul(row + 1, 2654435761) >>> 31]!;
+      let counts = m.get(k);
+      if (counts === undefined) { counts = new Map(); m.set(k, counts); }
+      counts.set(v, (counts.get(v) ?? 0) + 1);
+    }
+    const all = new Map<string, Map<string, number>>();
+    for (const m of halves) {
+      for (const [k, counts] of m) {
+        let into = all.get(k);
+        if (into === undefined) { into = new Map(); all.set(k, into); }
+        for (const [v, n] of counts) into.set(v, (into.get(v) ?? 0) + n);
+      }
+    }
     // The column's common values, to catch a rare value misspelling one of them under another key ("Kitchn" on a
     // Mat row, where the usual is Floor): busiest first, capped for speed.
     const columnCounts = new Map<string, number>();
@@ -128,30 +136,20 @@ export function computeRuleFindings(
     typos.sort((p, q) => q.rows - p.rows);
     others.sort((p, q) => q.rows - p.rows);
 
-    // Blanks the rule can fill.
-    const fillCount = new Map<string, number>();
-    let fillRows = 0;
-    for (const row of ids) {
-      const k = val(d, row);
-      if (k === "" || val(e, row) !== "") continue;
-      if (!all.has(k)) continue;
-      fillRows++;
-      fillCount.set(k, (fillCount.get(k) ?? 0) + 1);
-    }
-    const fills = [...fillCount.entries()].sort((p, q) => q[1] - p[1]).slice(0, EXAMPLES).map(([key, n]) => ({ key, value: usualOf(all.get(key)!), rows: n }));
+    // Blanks the rule can fill: their key has a known value.
+    const fillable = [...blanks.entries()].filter(([k]) => all.has(k));
+    const fillRows = fillable.reduce((s, [, n]) => s + n, 0);
+    const fills = fillable.sort((p, q) => q[1] - p[1]).slice(0, EXAMPLES).map(([key, n]) => ({ key, value: usualOf(all.get(key)!), rows: n }));
 
-    // How often the rule is right on rows it never saw.
-    const [h0, h1] = hashedHalves(ids);
+    // How often the rule is right on rows it never saw: each half's usual value per key, checked against the other
+    // half's rows of that key (the rows carrying that value are the ones it gets right).
     let right = 0, tried = 0;
-    for (const [from, to] of [[h0, h1], [h1, h0]] as const) {
-      const rule = learn(from);
-      for (const row of to) {
-        const k = val(d, row), v = val(e, row);
-        if (k === "" || v === "") continue;
-        const counts = rule.get(k);
-        if (counts === undefined) continue;
-        tried++;
-        if (usualOf(counts) === v) right++;
+    for (const [from, to] of [[halves[0], halves[1]], [halves[1], halves[0]]] as const) {
+      for (const [k, counts] of to) {
+        const rule = from.get(k);
+        if (rule === undefined) continue;
+        for (const n of counts.values()) tried += n;
+        right += counts.get(usualOf(rule)) ?? 0;
       }
     }
     out.push({
