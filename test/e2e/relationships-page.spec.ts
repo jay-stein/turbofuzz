@@ -2,15 +2,20 @@ import { expect, test, type Page } from "@playwright/test";
 
 // The rebuilt Relationships page (next_steps.md, "PLAN (owner, 2026-12-05)"), section by section.
 
-/** 300 rows: spend and visits rise together, price moves against spend, weight in pounds and tonnes, a region. */
+/**
+ * 300 rows: spend and visits rise together, price moves against spend, weight in pounds and tonnes, and a city
+ * that rolls up into its region (six cities, three regions).
+ */
 function csv(): string {
-  const rows = ["spend,visits,price,weight_lb,weight_t,region"];
+  const rows = ["spend,visits,price,weight_lb,weight_t,city,region"];
+  const cities = [["Leeds", "North"], ["York", "North"], ["Bath", "South"], ["Exeter", "South"], ["Ely", "East"], ["Diss", "East"]];
   for (let i = 0; i < 300; i++) {
     const spend = 100 + i * 3 + ((i * 7919) % 41);
     const visits = Math.round(spend / 10 + ((i * 104729) % 61));
     const price = 500 - spend / 2 + ((i * 2654435761) % 301);
     const lb = 1000 + ((i * 31) % 500) * 12;
-    rows.push(`${spend},${visits},${price.toFixed(1)},${lb},${(lb / 2204.62).toFixed(2)},${["North", "South", "East"][i % 3]}`);
+    const [city, region] = cities[(i * 7) % 6]!;
+    rows.push(`${spend},${visits},${price.toFixed(1)},${lb},${(lb / 2204.62).toFixed(2)},${city},${region}`);
   }
   return rows.join("\n");
 }
@@ -47,6 +52,30 @@ test("the correlation map covers the number columns, names one number in two uni
   // The scatter opens on the Chart page.
   await detail.getByRole("button", { name: "Scatter plot" }).click();
   await expect(page.getByRole("tab", { name: "Chart" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("the network draws each kind of link, filters by kind and reads a link in plain words", async ({ page }) => {
+  await open(page);
+  const net = page.locator(".rel-net");
+  await expect(net.getByRole("heading", { name: "The whole table as a network" })).toBeVisible();
+  await expect(net.locator(".rel-net-filter", { hasText: "Same number" })).toBeVisible({ timeout: 30_000 });
+  await expect(net.locator(".rel-net-filter", { hasText: "Rolls up into" })).toBeVisible();
+  await expect(net.locator(".rel-net-node").first()).toBeVisible();
+  // The keyboard list reads a link into the detail panel.
+  await net.locator(".rel-net-all summary").click();
+  await net.locator(".rel-net-item", { hasText: "city → region" }).click();
+  const detail = net.locator(".rel-net-detail");
+  await expect(detail.locator("h3")).toHaveText("city → region");
+  await expect(detail).toContainText("Each of the 6 values of city sits in exactly one region (3 values)");
+  // Switching a kind off takes its lines away; on again brings them back.
+  const rolls = net.locator(".rel-net-filter", { hasText: "Rolls up into" });
+  const before = await net.locator(".rel-net-link.k-rollup").count();
+  expect(before).toBeGreaterThan(0);
+  await rolls.click();
+  await expect(rolls).toHaveAttribute("aria-pressed", "false");
+  await expect(net.locator(".rel-net-link.k-rollup")).toHaveCount(0);
+  await rolls.click();
+  await expect(net.locator(".rel-net-link.k-rollup")).toHaveCount(before);
 });
 
 test("the previous views are still on the page, under All pairs and methods", async ({ page }) => {
