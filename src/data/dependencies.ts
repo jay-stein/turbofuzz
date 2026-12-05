@@ -84,10 +84,12 @@ export function computeDependencies(
       .slice(0, maxDependents);
 
     for (const dependent of dependents) {
-      const mapping = new Map<string, string>();
-      const examples: DependencyExample[] = [];
+      // Rows break the rule when they differ from their key's most common value, not from the first one seen: a
+      // misspelling on a key's first row would otherwise turn all its correct rows into breaks and hide the rule.
+      const mapping = new Map<string, Map<string, number>>();
       let rows = 0;
-      let violations = 0;
+      // Every key value pair beyond one per key is at least one break: a bound that stops a hopeless pair early.
+      let extra = 0;
       let aborted = false;
 
       const determinantRaw = determinant.column.raw;
@@ -100,26 +102,34 @@ export function computeDependencies(
         const value = dependentRaw[row] ?? "";
         if (key === "" || value === "") continue;
         rows++;
-        const previous = mapping.get(key);
-        if (previous === undefined) {
-          mapping.set(key, value);
+        let counts = mapping.get(key);
+        if (counts === undefined) {
+          mapping.set(key, new Map([[value, 1]]));
           continue;
         }
-        if (previous === value) continue;
-        violations++;
-        if (examples.length < 3 && !examples.some((example) => example.determinant === key)) {
-          examples.push({
-            determinant: key,
-            values: [...new Set([previous, value])].slice(0, 3),
-          });
+        const seen = counts.get(value);
+        if (seen !== undefined) {
+          counts.set(value, seen + 1);
+          continue;
         }
-        if (violations > maxViolations) {
+        counts.set(value, 1);
+        if (++extra > maxViolations) {
           aborted = true;
           break;
         }
       }
+      if (aborted || rows === 0) continue;
 
-      if (aborted || rows === 0 || violations > maxViolations) continue;
+      let violations = 0;
+      const examples: DependencyExample[] = [];
+      for (const [key, counts] of mapping) {
+        if (counts.size < 2) continue;
+        // Most common first: the usual value, then the ones that break the rule.
+        const values = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+        violations += values.slice(1).reduce((sum, [, n]) => sum + n, 0);
+        if (examples.length < 3) examples.push({ determinant: key, values: values.slice(0, 3).map(([v]) => v) });
+      }
+      if (violations > maxViolations) continue;
       pairs.push({
         determinantColumn: determinant.index,
         dependentColumn: dependent.index,
