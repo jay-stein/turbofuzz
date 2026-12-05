@@ -1985,16 +1985,23 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       const v = lockValue(M, k, mk);
       return M.lockbox && M.models[k].lock && Number.isFinite(v) && Number.isFinite(snLock) && snLock > 0 ? v / snLock : null;
     };
-    const list: Cand[] = M.shown.filter((k) => Number.isFinite(ratioOf(s, k))).map((k) => ({
-      id: k, key: k, name: MODEL_INFO[k].name, plain: PLAIN[k] ?? "", ratio: ratioOf(s, k), held: heldOf(k), simple: BENCHMARKS.includes(k), arima: false,
+    // Error on the Judge by measure over repeating the last cycle's, on the same folds; after a dragged split, on the held-out actuals.
+    const val = (k: ModelKey): number => { const v = M.models[k].metrics[mk]; return mk === "bias" ? Math.abs(v) : v; };
+    const base = val("sn");
+    const ratio = (k: ModelKey): number => (s.futures?.[k].held?.ratio != null ? ratioOf(s, k) : base > 0 && Number.isFinite(val(k)) ? val(k) / base : NaN);
+    const list: Cand[] = M.shown.filter((k) => Number.isFinite(ratio(k))).map((k) => ({
+      id: k, key: k, name: MODEL_INFO[k].name, plain: PLAIN[k] ?? "", ratio: ratio(k), held: heldOf(k), simple: BENCHMARKS.includes(k), arima: false,
       tag: k === pick ? "Auto" : "", verdict: CORE_KEYS.includes(k) ? verdictFor(s, M, k) : null,
     }));
     for (const slot of ["arima", "dv"] as const) {
-      const ar = arimaRow(s, M, slot);
-      if (!ar) continue;
+      const ar = arimaRow(s, M, slot), bt = arimaLive(slot)?.backtest;
+      // ARIMA's backtest keeps MASE, MAE and WAPE: on another measure it sits out, and the page says so.
+      const r = !ar || !bt ? NaN : mk === "mase" ? ar.ratio : mk === "mae" ? bt.mae / M.models.sn.metrics.mae : mk === "wape" ? bt.wape / M.models.sn.metrics.wape : NaN;
+      if (!ar || !Number.isFinite(r)) continue;
       const who = slot === "dv" ? "runs automatically after AutoARIMA" : arimaWho();
-      const lock = arimaLive(slot)?.backtest?.lockMase ?? null, sn = M.models.sn.lock?.mase ?? NaN;
-      list.push({ id: slot, key: null, name: ar.label, plain: ar.dv ? `AutoARIMA with the differencing chosen by a forecast vote, ${who}` : `The textbook's automatic ARIMA search, ${who}`, ratio: ar.ratio, held: lock !== null && sn > 0 ? lock / sn : null, simple: false, arima: true, tag: ar.dv ? "DV-ARIMA" : "AutoARIMA", verdict: ar.verdict });
+      const lock = mk === "mae" ? bt?.lockMae ?? null : mk === "mase" ? bt?.lockMase ?? null : null;
+      const sn = mk === "mae" ? M.models.sn.lock?.mae ?? NaN : M.models.sn.lock?.mase ?? NaN;
+      list.push({ id: slot, key: null, name: ar.label, plain: ar.dv ? `AutoARIMA with the differencing chosen by a forecast vote, ${who}` : `The textbook's automatic ARIMA search, ${who}`, ratio: r, held: lock !== null && sn > 0 ? lock / sn : null, simple: false, arima: true, tag: ar.dv ? "DV-ARIMA" : "AutoARIMA", verdict: ar.verdict });
     }
     // Lowest error first; on a tie the simpler method leads.
     return list.sort((p, q) => p.ratio - q.ratio || Number(q.simple) - Number(p.simple));
@@ -2012,12 +2019,12 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     pick = { s, M, list };
     const cycle = cycleWord(s);
     box.innerHTML = `<div class="ts-pick">
-      <div class="ts-pick-plot"><div class="ts-pick-head"><b>Most accurate, or simple and good enough?</b><span class="ts-note">Each dot is a model: lower is less error in the backtests; the whisker runs to its error on the held-back stretch. Hover a dot for its fitted values, click it to forecast with it.</span></div>
+      <div class="ts-pick-plot"><div class="ts-pick-head"><b>Most accurate, or simple and good enough?</b><span class="ts-note">Each dot is a model: lower is less error in the backtests, judged by <b>${METRIC_INFO[ui.metric].label}</b>; the whisker runs to its error on the held-back stretch. Hover a dot for its fitted values, click it to forecast with it.</span></div>
         <div class="ts-pick-fig"><svg class="ts-pick-svg" data-ref="pickSvg" role="group" aria-label="Backtest error of each model against how complex it is"></svg></div>
         <div class="ts-pick-legend"><span><i class="ts-lg-ring"></i>forecasting with</span><span><i class="ts-lg-best">◆</i>lowest backtest error</span><span><i class="ts-lg-simple">★</i>best simple model</span><span><i class="ts-lg-whisk"></i>to held-back error</span><span><i class="ts-lg-whisk warn"></i>worse on held-back</span><span><i class="ts-lg-base"></i>repeating the last ${cycle} = 1.00×</span></div>
       </div>
       <aside class="ts-pick-side" data-ref="pickSide"></aside>
-    </div><p class="ts-note ts-answer-note">Errors are compared with repeating the last ${cycle}, which is 1.00×; lower is better. They come from forecasting ${M.origins.length} earlier stretches of your own history the model had not seen.${M.lockbox ? " The held-back data is one more stretch kept aside, never used to rank or pick." : ""} Complexity runs from benchmarks to blends by how hard a model is to explain and check, not by how many values it fits.</p>`;
+    </div><p class="ts-note ts-answer-note">${arimaLive() && !["mase", "mae", "wape"].includes(ui.metric) ? `AutoARIMA is scored on MASE, MAE and WAPE only, so it is not on the plot for ${METRIC_INFO[ui.metric].label}. ` : ""}${METRIC_INFO[ui.metric].label} errors are compared with repeating the last ${cycle}, which is 1.00×; lower is better. They come from forecasting ${M.origins.length} earlier stretches of your own history the model had not seen.${M.lockbox ? " The held-back data is one more stretch kept aside, never used to rank or pick." : ""} Complexity runs from benchmarks to blends by how hard a model is to explain and check, not by how many values it fits.</p>`;
     drawPick();
     renderPickSide(s, M, list);
     renderSearchNote();
@@ -2104,7 +2111,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
         <td><span class="ts-errtrack"><span class="ts-errbar" style="width:${Math.min(100, Math.max(3, (c.ratio / top) * 100)).toFixed(0)}%;opacity:${c.simple ? 0.45 : 0.85}"></span></span><span class="ts-ratio">${c.ratio.toFixed(2)}×</span></td>
         <td>${heldCell(c)}</td></tr>`;
     }).join("");
-    table.innerHTML = `<thead><tr><th>#</th><th>Model <small>click a row to see its forecast</small></th><th title="Error divided by the error of repeating the last ${cycleWord(s)}: below 1× is better">Error vs repeating the last ${cycleWord(s)}</th><th title="One more stretch of history, kept aside and never used to rank or pick">On held-back data</th></tr></thead><tbody>${rows}</tbody>`;
+    table.innerHTML = `<thead><tr><th>#</th><th>Model <small>click a row to see its forecast</small></th><th title="The model's ${METRIC_INFO[ui.metric].label} divided by that of repeating the last ${cycleWord(s)}: below 1× is better. Follows Judge by.">${METRIC_INFO[ui.metric].label}<br><small>vs repeating the last ${cycleWord(s)}</small></th><th title="One more stretch of history, kept aside and never used to rank or pick; the same measure">On held-back data</th></tr></thead><tbody>${rows}</tbody>`;
   }
   function renderBoard(): void {
     const s = snap as TsSnapshot, board = ref("board"), card = ref("modelCard");

@@ -172,7 +172,7 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
   // Down the left edge, turned to read upwards: "←" then points down, to less error.
   o += `<text class="ts-pk-axis" transform="translate(15 ${bottom}) rotate(-90)">← More accurate</text><text class="ts-pk-axis" transform="translate(15 ${T}) rotate(-90)" text-anchor="end">Less accurate →</text>`;
   // Labels for the three marked models: beside their dot, moved only when they would cover another label or dot.
-  const labels: { y: number; x0: number; x1: number; html: string }[] = [];
+  const labels: { y: number; x0: number; x1: number; html: string }[] = [], pinned: number[] = [];
   // The model we forecast with gets a tag above its dot (below, near the top edge), placed first so the others avoid it.
   const sp = shown ? pts.find((p) => p.c === shown) : undefined;
   if (sp) {
@@ -193,7 +193,8 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
     g += c === best ? `<path class="ts-pk-dot best" d="M${p.x} ${p.y - 7}L${p.x + 7} ${p.y}L${p.x} ${p.y + 7}L${p.x - 7} ${p.y}Z"/>`
       : c === simple ? `<path class="ts-pk-dot simple" d="${starPath(p.x, p.y)}"/>`
       : `<circle class="ts-pk-dot" cx="${p.x}" cy="${p.y}" r="${isShown ? 8 : 5.5}"/>`;
-    if (c.ratio > top) g += `<text class="ts-pk-tick" x="${p.x}" y="${p.y - 8}" text-anchor="middle">↑ ${c.ratio.toFixed(1)}×</text>`;
+    // Off the top of the scale: its value above it, unless a neighbour's already sits there (its hover card has it).
+    if (c.ratio > top && !pinned.some((x) => Math.abs(x - p.x) < 40)) { pinned.push(p.x); g += `<text class="ts-pk-tick" x="${p.x}" y="${p.y - 8}" text-anchor="middle">↑ ${c.ratio.toFixed(1)}×</text>`; }
     g += `<circle class="ts-pk-hit" cx="${p.x}" cy="${p.y}" r="13"/></g>`;
     o += g;
     if (!(isShown || c === best || c === simple)) continue;
