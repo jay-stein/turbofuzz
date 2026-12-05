@@ -17,6 +17,17 @@ export function splitHalves(ids: Uint32Array): [Uint32Array, Uint32Array] {
   return [even, odd];
 }
 
+/**
+ * Two halves by a hash of the row number, for fitting on one and checking on the other. Not alternate rows: a file
+ * sorted in a repeating pattern (cities in turn) would put each group in one half only, so nothing learned on one
+ * half could be checked on the other. The same row always lands in the same half.
+ */
+export function hashedHalves(ids: Uint32Array): [Uint32Array, Uint32Array] {
+  const a: number[] = [], b: number[] = [];
+  for (const row of ids) (Math.imul(row + 1, 2654435761) >>> 31 === 0 ? a : b).push(row);
+  return [Uint32Array.from(a), Uint32Array.from(b)];
+}
+
 /** One column as an exact straight-line function of another: b = slope × a + intercept on every row that has both. */
 export interface SameNumber {
   /** Positions in the column list: b is the one the map leaves out. */

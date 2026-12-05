@@ -6,13 +6,13 @@
  *   number    r²: the share explained by a straight line
  *
  * Both overfit when the data are few or a category has many small groups (a column with a value per row explains
- * everything). So each is also scored out of sample: fitted on half the rows (even positions) and scored on the
+ * everything). So each is also scored out of sample: fitted on half the rows (chosen by a hash of the row number) and scored on the
  * other half, then the other way round, and averaged. A group unseen in the fitting half predicts that half's mean.
  * "On new rows" is that score, floored at 0.
  */
 
 import type { ColumnData } from "./column.js";
-import { splitHalves } from "./correlation-checks.js";
+import { hashedHalves } from "./correlation-checks.js";
 
 export interface DriverGroup {
   label: string;
@@ -143,7 +143,7 @@ export function computeDrivers(
   const y = columns[target]!.numbers();
   let n = 0, sum = 0;
   for (const row of ids) { const v = y[row]!; if (Number.isFinite(v)) { n++; sum += v; } }
-  const halves = splitHalves(ids);
+  const halves = hashedHalves(ids);
   const drivers: Driver[] = [];
   for (const c of candidates) {
     const column = columns[c.column];
