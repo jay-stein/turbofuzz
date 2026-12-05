@@ -170,7 +170,7 @@ export function openModelGuide(names: Record<ModelKey, string>): void {
     <ul>
       <li><b>Lockbox</b>: with 4 or more folds, the last one is held back. Models are ranked, and Auto picks, on the others only; the pick is then scored once on the held-back fold. The best of seven on the same folds is optimistic (selection bias, the "winner's curse"); the lockbox score is not. If the pick ranks low there, its lead was luck.</li>
       <li><b>Folds beaten</b>: in how many folds the model beat repeating the last cycle. One that is best overall but wins few folds may have been lucky once.</li>
-      <li><b>Close scores</b>: when two models score within about 5%, prefer the simpler one. It has less room to have learned noise.</li>
+      <li><b>Close scores</b>: when two models score within about 5%, either is a fair choice. The simpler one is easier to explain and check. On 5,400 benchmark series, switching to it made forecasts about 2% worse on average, so do it for clarity, not for accuracy.</li>
       <li><b>Expanding vs rolling</b>: if a model ranks well under one and badly under the other, it depends on how much history it gets.</li>
     </ul>
     <h3>How Auto chooses</h3>

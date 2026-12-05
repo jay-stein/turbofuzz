@@ -104,7 +104,7 @@ function simplerLine(M: ModelRun, mk: MetricKey, pick: ModelKey, nm: (k: ModelKe
   const alt = simplerAlternative(M, mk, pick);
   if (!alt) return "";
   const gap = alt.gap <= 0 ? `${Math.round(-alt.gap * 100)}% less error` : `within ${Math.max(1, Math.round(alt.gap * 100))}% of its error`;
-  return ` <span class="ts-why-alt">${nm(alt.key)} is about as accurate (${gap} in the backtests${alt.heldBetter ? ", and better on the held-back stretch" : ""}) and simpler: a fair pick if you want simple. <button type="button" class="ts-link" data-ans-show="${alt.key}">Use it</button></span>`;
+  return ` <span class="ts-why-alt">${nm(alt.key)} is about as accurate (${gap} in the backtests${alt.heldBetter ? ", and better on the held-back stretch" : ""}) and simpler: a fair pick if you want simple (on benchmarks, about 2% less accurate on average). <button type="button" class="ts-link" data-ans-show="${alt.key}">Use it</button></span>`;
 }
 function whyAuto(M: ModelRun, mk: MetricKey, nm: (k: ModelKey) => string): string {
   const a = M.auto[mk];

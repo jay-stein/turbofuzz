@@ -603,7 +603,7 @@ export function modelRows(s: TsSnapshot, sel: ModelKey, metric: MetricKey = "mas
     const size = (k: ModelKey): number => { const v = M.models[k].metrics?.[metric] ?? NaN; return metric === "bias" ? Math.abs(v) : v; };
     const others = (Object.keys(M.models) as ModelKey[]).filter((k) => k !== sel && k !== "sn" && size(k) === size(k)).sort((a, b) => size(a) - size(b));
     const next = others[0], mine = size(sel);
-    if (next && mine === mine && mine > 0 && Math.abs(size(next) - mine) / mine < 0.05) rows.push(["Close call", `${MODEL_INFO[next].name} scores within 5% on ${METRIC_INFO[metric].label}; when scores are this close, the simpler model is the safer bet (less room to have learned noise)`]);
+    if (next && mine === mine && mine > 0 && Math.abs(size(next) - mine) / mine < 0.05) rows.push(["Close call", `${MODEL_INFO[next].name} scores within 5% on ${METRIC_INFO[metric].label}; when scores are this close either is a fair choice. The simpler one is easier to explain; on benchmark series, switching to it cost about 2% accuracy on average`]);
   }
   const f = s.futures[sel];
   if (f.held) rows.push(["Held-out check", `${f.held.hit} of ${f.held.tot} actual ${g.nouns} after the split fell inside the 80% band (${f.held.tot ? ((f.held.hit / f.held.tot) * 100).toFixed(0) : 0}%)${f.held.tot && f.held.hit / f.held.tot < 0.6 ? `. <span class="ts-warn">The band was too narrow here: the series changed after the backtest stretch.</span>` : ""}`]);
