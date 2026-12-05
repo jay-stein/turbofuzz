@@ -3588,18 +3588,22 @@ export class App {
     return this.sends.inOrder(send);
   }
 
-  /** Chart actions apply ordinary, removable filters; only "show rows" navigates. */
+  /**
+   * Chart actions apply ordinary, removable filters; only "show rows" navigates. `ordered`: never replaced by a later
+   * send (a finding's "see the rows" right after an edit, when the table may queue its own update).
+   */
   private applyChartFilters(
     filters: readonly { column: number; filter: ColumnFilter }[],
     label: string,
     showRows: boolean,
+    ordered = false,
   ): void {
     if (filters.length === 0) return;
     for (const item of filters) this.filters.set(item.column, item.filter);
     this.renderFilterChips();
     this.table?.refreshFilters();
     this.table?.setHighlights(this.highlightRules());
-    this.queueSend(() =>
+    void (ordered ? this.sendInOrder.bind(this) : this.queueSend.bind(this))(() =>
       this.client
         .setFilters([...filters])
         .then((message) => {
@@ -5145,23 +5149,25 @@ export class App {
       requestHierarchy: (columns, measure) => this.client.getHierarchy(columns, measure).catch(() => null),
       requestDrivers: (target, candidates) => this.client.getDrivers(target, candidates).catch(() => null),
       requestRuleFindings: (pairs) => this.client.getRuleFindings(pairs).catch(() => null),
-      onShowRows: (filters) => {
-        for (const f of filters) {
-          this.changeFilter(f.column, f.value === null ? { kind: "blank", negate: false } : { kind: "text", mode: "exact", query: f.value });
+      // One request for all the filters, in order: a separate send per column could be replaced by a later one.
+      onShowRows: (filters) => this.applyChartFilters(filters.map((f) => ({ column: f.column, filter: f.value === null ? { kind: "blank", negate: false } : { kind: "text", mode: "exact", query: f.value } })), filters.map((f) => `${this.metas[f.column]?.name ?? "?"} ${f.value === null ? "blank" : `“${f.value}”`}`).join(", "), true, true),
+      onRemedy: (remedy) => {
+        if (remedy.kind === "merge") {
+          this.setView("table");
+          this.openMerge(remedy.column);
+          return;
         }
-        this.setView("table");
-        if (filters[0] !== undefined) this.table?.flashColumn(filters[filters.length - 1]!.column);
+        const target = this.metas[remedy.column]?.name ?? "?", from = this.metas[remedy.from]?.name ?? "?";
+        const label = `Fill ${target} from ${from}`;
+        this.confirmFix(
+          `${label}?`,
+          `${remedy.rows.toLocaleString()} blank ${target} cell${remedy.rows === 1 ? "" : "s"} will get the usual ${target} for their ${from}. Rows whose ${from} has no known ${target} stay blank. This is recorded in the Recipe and can be undone.`,
+          "Fill the blanks",
+          () => this.applyTransform([...this.transformOps, { kind: "impute", column: remedy.column, strategy: { kind: "mode" }, groupColumn: remedy.from, groupOnly: true }], label),
+        );
       },
-      onPivot: (dimension, measure) => {
-        this.ensureViews();
-        this.setView("views");
-        this.viewsPanel?.addGroupedView(dimension, measure);
-      },
-      onBox: (values, groups) => {
-        this.ensureCharts();
-        this.setView("chart");
-        this.chartsPanel?.addChart({ kind: "box", x: values, y: groups });
-      },
+      onPivot: (dimension, measure) => { this.ensureViews(); this.setView("views"); this.viewsPanel?.addGroupedView(dimension, measure); },
+      onBox: (values, groups) => { this.ensureCharts(); this.setView("chart"); this.chartsPanel?.addChart({ kind: "box", x: values, y: groups }); },
     });
     this.relationshipsPanel.setData(this.metas, stats, this.rowCount, this.resultCount);
   }

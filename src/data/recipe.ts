@@ -892,7 +892,18 @@ function transformLines(
             }
             break;
           case "mode":
-            if (op.groupColumn !== null && names[op.groupColumn] !== undefined) {
+            if (op.groupOnly === true && op.groupColumn !== null && names[op.groupColumn] !== undefined) {
+              // A lookup fill: each blank takes its group's most common value. Rows with a blank group get NaN from
+              // the transform (pandas drops null keys), so fillna leaves them as they were.
+              lines.push(
+                `${column} = ${column}.fillna(df.groupby(${py(names[op.groupColumn])})[${py(columnName)}].transform(lambda s: s.mode().iloc[0] if not s.mode().empty else None))`,
+              );
+              entries.push({
+                label: `impute: ${columnName} from ${names[op.groupColumn]} (lookup)`,
+                status: "supported_with_warning",
+                note: "pandas picks the smallest mode on ties; TurboFuzz picks the most frequent",
+              });
+            } else if (op.groupColumn !== null && names[op.groupColumn] !== undefined) {
               const group = target(names[op.groupColumn]);
               lines.push(
                 `${column} = df.groupby(${group})[${py(columnName)}].transform(lambda s: s.fillna(s.mode().iloc[0]) if not s.mode().empty else s)`,

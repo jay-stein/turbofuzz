@@ -16,7 +16,18 @@ import type { Link } from "./relationships-links.js";
 /** A filter to show some rows: a column equal to a value, or blank when value is null. */
 export type RowFilter = { column: number; value: string | null };
 
-type Card = { kind: "fix" | "fill" | "exceptions" | "watch"; title: string; body: (HTMLElement | string)[]; filters?: RowFilter[]; action?: string; weight: number };
+/** A remedy recorded in the Recipe with Undo: merge spellings in a column, or fill blanks from a lookup rule. */
+export type Remedy = { kind: "merge"; column: number } | { kind: "fill"; column: number; from: number; rows: number };
+
+type Card = {
+  kind: "fix" | "fill" | "exceptions" | "watch";
+  title: string;
+  body: (HTMLElement | string)[];
+  filters?: RowFilter[];
+  action?: string;
+  remedy?: { label: string; remedy: Remedy };
+  weight: number;
+};
 
 const KIND_LABEL = { fix: "Fix", fill: "Fill", exceptions: "Exceptions", watch: "Watch" } as const;
 const ORDER = { fix: 0, fill: 1, exceptions: 2, watch: 3 } as const;
@@ -68,6 +79,7 @@ export function findingCards(findings: readonly RuleFinding[], linked: readonly 
         ],
         filters: [{ column: f.determinant, value: t.key }, { column: f.dependent, value: t.odd }],
         action: `See the ${q(t.odd)} rows`,
+        remedy: { label: `Merge spellings in ${e}`, remedy: { kind: "merge", column: f.dependent } },
       });
     }
     if (f.fillRows > 0 && Number.isFinite(f.fillAccuracy)) {
@@ -82,6 +94,7 @@ export function findingCards(findings: readonly RuleFinding[], linked: readonly 
         ],
         filters: [{ column: f.dependent, value: null }, ...(f.fills.length === 1 ? [{ column: f.determinant, value: f.fills[0]!.key }] : [])],
         action: "See the blanks",
+        ...(good ? { remedy: { label: "Fill the blanks", remedy: { kind: "fill" as const, column: f.dependent, from: f.determinant, rows: f.fillRows } } } : {}),
       });
     }
     if (f.otherRows > 0) {
@@ -116,7 +129,10 @@ export function findingCards(findings: readonly RuleFinding[], linked: readonly 
 export class TextFindings {
   readonly element = el("section", { class: "rel-section rel-text", "aria-labelledby": "rel-text-title" });
 
-  constructor(private readonly onShowRows: (filters: RowFilter[]) => void) {}
+  constructor(
+    private readonly onShowRows: (filters: RowFilter[]) => void,
+    private readonly onRemedy: (remedy: Remedy) => void,
+  ) {}
 
   set(cards: Card[] | null, loading: boolean): void {
     const box = this.element;
@@ -147,12 +163,20 @@ export class TextFindings {
       el("h3", {}, [c.title]),
       ...c.body,
     ];
+    const actions = el("div", { class: "rel-actions" });
+    if (c.remedy !== undefined) {
+      const { label, remedy } = c.remedy;
+      const fix = el("button", { type: "button", class: "button primary" }, [label]);
+      fix.addEventListener("click", () => this.onRemedy(remedy));
+      actions.append(fix);
+    }
     if (c.filters !== undefined && c.action !== undefined) {
       const b = el("button", { type: "button", class: "button" }, [c.action]);
       const filters = c.filters;
       b.addEventListener("click", () => this.onShowRows(filters));
-      parts.push(el("div", { class: "rel-actions" }, [b]));
+      actions.append(b);
     }
+    if (actions.childElementCount > 0) parts.push(actions);
     return el("article", { class: `rel-panel rel-text-card k-${c.kind}` }, parts);
   }
 }

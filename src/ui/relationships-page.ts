@@ -14,7 +14,7 @@ import { CorrelationMap } from "./relationships-corr.js";
 import { DriverPanel, type DriverCandidate } from "./relationships-drivers.js";
 import { buildLinks, leftOut, roleOf, type Link } from "./relationships-links.js";
 import { ColumnNetwork } from "./relationships-net.js";
-import { TextFindings, findingCards, type RowFilter } from "./relationships-text.js";
+import { TextFindings, findingCards, type Remedy, type RowFilter } from "./relationships-text.js";
 import { HierarchyTree, hierarchyChains } from "./relationships-tree.js";
 import { correlationColumns } from "./tab-availability.js";
 
@@ -35,6 +35,8 @@ export interface RelationshipsPageOptions extends OutliersPanelOptions {
   requestRuleFindings(pairs: { determinant: number; dependent: number }[]): Promise<RuleFindingsMessage | null>;
   /** Shows the Table filtered to some columns' values (null = blank). */
   onShowRows(filters: RowFilter[]): void;
+  /** Merges spellings or fills blanks from a lookup rule, with a preview or confirmation, into the Recipe. */
+  onRemedy(remedy: Remedy): void;
 }
 
 export class RelationshipsPage {
@@ -70,7 +72,7 @@ export class RelationshipsPage {
       onBox: (values, groups) => options.onBox(values, groups),
       onScatter: (x, y) => options.onScatter(x, y),
     });
-    this.text = new TextFindings((filters) => options.onShowRows(filters));
+    this.text = new TextFindings((filters) => options.onShowRows(filters), (remedy) => options.onRemedy(remedy));
     this.main.append(this.corr.element, this.net.element, this.tree.element, this.drivers.element, this.text.element);
     const host = el("div", { class: "rel-analysts-body" });
     // Open for now: until the new sections land, the old views are still a working part of the page.

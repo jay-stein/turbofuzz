@@ -950,7 +950,20 @@ function polarsTransformLines(
             );
             break;
           case "mode":
-            if (groupName !== undefined) {
+            if (groupName !== undefined && op.groupOnly === true) {
+              // A lookup fill: only rows whose group is known, from that group's most common value.
+              lines.push(
+                assign(
+                  `pl.when(${col(groupName)}.is_not_null()).then(${col(columnName)}.fill_null(${col(columnName)}.mode().sort().first().over(${py(groupName)}))).otherwise(${col(columnName)})`,
+                  columnName,
+                ),
+              );
+              entries.push({
+                label: `impute: ${columnName} from ${groupName} (lookup)`,
+                status: "supported_with_warning",
+                note: "Polars picks the smallest mode on ties; TurboFuzz picks the most frequent",
+              });
+            } else if (groupName !== undefined) {
               lines.push(
                 assign(
                   `${col(columnName)}.fill_null(${col(columnName)}.mode().sort().first().over(${py(groupName)}))`,

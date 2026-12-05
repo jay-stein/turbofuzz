@@ -52,7 +52,8 @@ export type TransformOp =
   | { kind: "drop"; column: number }
   | { kind: "round"; column: number; decimals: number }
   | { kind: "groupBy"; dimension: number; measure: number | null; aggregate: Aggregate }
-  | { kind: "impute"; column: number; strategy: ImputeStrategy; groupColumn: number | null }
+  /** groupOnly: fill only from the row's own group (a lookup rule), never from the whole column. */
+  | { kind: "impute"; column: number; strategy: ImputeStrategy; groupColumn: number | null; groupOnly?: boolean }
   | { kind: "knn"; fill: number[]; predictors: number[]; k: number }
   | {
       kind: "melt";
@@ -853,8 +854,11 @@ function imputeColumns(
         }
         rows.push(i);
       }
-      const fallback = computeFill(column, numbers, strategy, null);
-      for (const rows of groups.values()) {
+      // A lookup fill ("each product has one category") fills only from the row's own group, never from the whole
+      // column, and never for a row whose group is blank.
+      const fallback = op.groupOnly === true ? null : computeFill(column, numbers, strategy, null);
+      for (const [key, rows] of groups) {
+        if (op.groupOnly === true && (key === undefined || group.isNull(key))) continue;
         const fill = computeFill(column, numbers, strategy, rows) ?? fallback;
         if (fill === null) continue;
         for (const row of rows) {
@@ -1185,7 +1189,9 @@ export function describeTransformOp(op: TransformOp, headers: readonly string[])
       const group =
         op.groupColumn === null
           ? ""
-          : `, computed within ${quoted(nameAt(op.groupColumn))}`;
+          : op.groupOnly === true
+            ? `, taken from ${quoted(nameAt(op.groupColumn))} (each blank gets the usual value for its ${quoted(nameAt(op.groupColumn))}; rows without one stay blank)`
+            : `, computed within ${quoted(nameAt(op.groupColumn))}`;
       return `Fill missing values in ${name} using ${strategyLabel(op.strategy)}${group}`;
     }
     case "knn": {

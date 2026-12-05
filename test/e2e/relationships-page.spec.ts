@@ -144,6 +144,11 @@ test("text findings name a misspelling to fix and blanks to fill, and show the r
   const fill = text.locator(".rel-text-card.k-fill");
   await expect(fill.locator("h3")).toHaveText("6 blank values of category can be filled from product");
   await expect(fill).toContainText("Safe to fill");
+  // Fill the blanks: confirmed, recorded in the Recipe, and the finding goes away.
+  await fill.getByRole("button", { name: "Fill the blanks" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Fill the blanks" }).click();
+  await expect(text.locator(".rel-text-card.k-fill")).toHaveCount(0, { timeout: 30_000 });
+  await expect(fix.locator("h3")).toHaveText("1 row of category look misspelt");
   // See the misspelt row: the Table, filtered to it.
   await fix.getByRole("button", { name: /See the “Kitchn” rows/ }).click();
   await expect(page.getByRole("tab", { name: "Table" })).toHaveAttribute("aria-selected", "true");

@@ -196,6 +196,22 @@ test("impute fills with the mode and a constant", () => {
   assert.deepEqual(constant.columns[0].raw, ["red", "blue", "red", "unknown", "blue", "red"]);
 });
 
+test("a lookup fill takes each blank from its own group only, never the whole column", () => {
+  const ds = buildDataset("t", ["product", "category"], [
+    ["Kettle", "Kitchen"], ["Kettle", ""], ["Lamp", "Lighting"], ["Lamp", ""], ["Rug", ""], ["", ""], ["Kettle", "Kitchen"],
+  ]);
+  const lookup = applyTransformOps("t", ds.columns, [
+    { kind: "impute", column: 1, strategy: { kind: "mode" }, groupColumn: 0, groupOnly: true },
+  ]);
+  // Rug has no known category and the last-but-one row no product: both stay blank.
+  assert.deepEqual(lookup.columns[1].raw, ["Kitchen", "Kitchen", "Lighting", "Lighting", "", "", "Kitchen"]);
+  // Without groupOnly the whole column's mode fills what the group cannot.
+  const grouped = applyTransformOps("t", ds.columns, [
+    { kind: "impute", column: 1, strategy: { kind: "mode" }, groupColumn: 0 },
+  ]);
+  assert.equal(grouped.columns[1].raw[4], "Kitchen");
+});
+
 test("impute carries values forward and backward", () => {
   const ds = buildDataset("t", ["v"], [["1"], [""], [""], ["4"]]);
   const forward = applyTransformOps("t", ds.columns, [
