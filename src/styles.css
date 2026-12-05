@@ -16458,8 +16458,9 @@ button.qp-tile:hover {
 .ts-cv-explain { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; }
 .ts-cv-explain p { margin: 2px 0 0; color: var(--text-dim); }
 .ts-folds { display: grid; gap: 4px; margin: 6px 0; }
-.ts-fold { display: flex; height: 9px; }
-.ts-fold span { display: block; height: 100%; border-radius: 2px; }
+/* The fold bars in the measures guide; scoped, as .ts-fold is also the Forecast tab's section buttons. */
+.ts-folds .ts-fold { display: flex; height: 9px; }
+.ts-folds .ts-fold span { display: block; height: 100%; border-radius: 2px; }
 .ts-fold-train, .ts-fold-key.train { background: #3b82f6; }
 .ts-fold-test, .ts-fold-key.test { background: #f59e0b; margin-left: 2px; }
 .ts-fold-key { display: inline-block; width: 12px; height: 8px; border-radius: 2px; vertical-align: middle; }
@@ -16783,6 +16784,7 @@ button.qp-tile:hover {
 .ts-hood-detail { margin: 0 0 10px; }
 .ts-fold .ts-note { margin: 0; line-height: 1.3; }
 .ts-fold { min-height: 44px; }
+.ts-fold > b { white-space: nowrap; }
 
 /* AutoARIMA: a deep run started by hand */
 .ts-arima { margin: 0 0 12px; }
