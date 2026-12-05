@@ -2482,9 +2482,11 @@ column at a time.
 Mock-up the owner signed off: https://claude.ai/artifact/UvbEteRdwtZQDxoxbToPTy.
 Decisions: memory `decision-relationships-overhaul`.
 
-**Progress (2026-12-05).** Steps 0–4 done: own class (5c3425d), correlation map (0532de3), network (193bd69,
-49d211a), tentacle tree (20a92f3), What drives a number? (this commit). Next: step 5, text findings. The tree still
-lacks the "Open all" button the decision memory names.
+**Done (2026-12-05).** All steps: own class (5c3425d), correlation map (0532de3), network (193bd69, 49d211a),
+tentacle tree (20a92f3), What drives a number? (4f56234), text findings (3abfc86) with Fix/Fill into the Recipe
+(8bfae4d), headline cards and layout (97577d0), bench in the gate (cc92511). Fixed on the way: the dependency
+finder dropped a rule whose first row was a typo (6d56240); drivers split halves by a hash (7b81554).
+Left open: the correlation map's own holds/shaky halves still alternate rows (splitHalves), unlike drivers and text.
 
 **Order on the page.** Headline cards (three findings with actions) → the two lead features, **How the number
 columns move together** (the correlation map) and **The whole table as a network** → "Next look": **Hierarchies**
