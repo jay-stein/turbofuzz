@@ -225,7 +225,11 @@ test("the board validates on an expanding or rolling window, ranks by any measur
   await expect(page.getByRole("button", { name: "Rolling window" })).toHaveAttribute("aria-pressed", "true");
   await expect(card).toContainText(/each trained on the \d+ days before it \(rolling window\)/);
 
+  // The measure's explainer opens from the ? beside Judge by.
   const exp = page.locator(".ts-page [data-ref=metricExp]");
+  await expect(exp).toBeHidden();
+  await page.getByRole("button", { name: "What this measure means, on this series" }).click();
+  await expect(exp).toBeVisible();
   await expect(exp).toContainText("MASE: mean absolute scaled error");
   await page.getByLabel("Judge by").selectOption("wape");
   await expect(exp).toContainText("WAPE: weighted absolute percentage error");
@@ -460,6 +464,7 @@ test("a slow calculation shows a Calculating pill with a spinner, and quick ones
   await expect(busy).toBeHidden();
   await page.evaluate(() => { (window as unknown as { __slowTs: boolean }).__slowTs = true; });
   await page.locator(".ts-modes [data-mode=forecast]").click();
+  await page.getByRole("button", { name: "More settings ▾" }).click();
   await page.locator(".ts-page [data-ref=hPresets] button").first().click();
   await expect(busy).toBeVisible();
   await expect(busy).toContainText("Calculating");
@@ -608,6 +613,14 @@ test("the verdict says why Auto chose its model, and the scatter picks another i
   // Back to Auto undoes it.
   await answer.getByRole("button", { name: "Back to Auto" }).click();
   await expect(why).not.toContainText("Picked by you");
+  // The Model select in the toolbar says Auto, and choosing a model there does what a click on its dot does.
+  const modelSel = page.locator(".ts-page [data-ref=modelSel]");
+  await expect(modelSel).toHaveValue("auto");
+  await modelSel.selectOption(id);
+  await expect(answer.locator(`g.ts-pt.shown[data-pcard="${id}"]`)).toHaveCount(1);
+  await expect(modelSel).toHaveValue(id);
+  await modelSel.selectOption("auto");
+  await expect(why).not.toContainText("Picked by you");
   // Enter on a focused dot picks it, and focus stays on that dot through the redraw.
   const third = answer.locator("g.ts-pt:not(.shown)").nth(1);
   const id3 = (await third.getAttribute("data-pcard"))!;
@@ -717,6 +730,10 @@ test("the band levels can be set, are remembered, and the outer band can be turn
   await page.locator(".ts-modes [data-mode=forecast]").click();
   const inner = page.locator(".ts-page [data-ref=bandInner]");
   const outer = page.locator(".ts-page [data-ref=bandOuter]");
+  // Bands are under More settings: out of sight until asked for.
+  await expect(inner).toBeHidden();
+  await page.getByRole("button", { name: "More settings ▾" }).click();
+  await expect(page.locator(".ts-page [data-ref=moreBtn]")).toHaveAttribute("aria-expanded", "true");
   await expect(inner).toHaveValue("80");
   await expect(outer).toHaveValue("95");
   await expect(page.locator(".ts-page [data-ref=legend]")).toContainText("80% and 95% range");

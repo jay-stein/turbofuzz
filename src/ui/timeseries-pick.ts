@@ -67,7 +67,13 @@ export function metricExpHtml(s: TsSnapshot, M: ModelRun, sel: ModelKey, mk: Met
   const caution = percentErrorCaution(mk, s.A.yModel.slice(0, s.A.modelN));
   return `<div><span class="ts-mx-k">What it is</span><b class="ts-mx-h">${info.label}: ${escapeHtml(info.short.toLowerCase())}</b><p>${escapeHtml(info.plain)}</p></div>`
     + `<div><span class="ts-mx-k">On this series</span><p>${eg || "Not available for this model."}</p></div>`
-    + `<div><span class="ts-mx-k">When to use it</span><p>${escapeHtml(info.pick)}${caution ? ` <span class="ts-warn">${escapeHtml(caution)}.</span>` : ""}</p></div>`;
+    + `<div><span class="ts-mx-k">When to use it</span><p>${escapeHtml(info.pick)}${caution ? ` <span class="ts-warn">${escapeHtml(caution)}.</span>` : ""} <button type="button" class="ts-link" data-measure-guide="1">Every measure, with its formula</button></p></div>`;
+}
+
+/** The Model select in the toolbar: Auto (naming its pick), then every model, lowest error first. value: the one shown. */
+export function modelOptionsHtml(list: Cand[], autoName: string, value: string): string {
+  const opt = (v: string, label: string): string => `<option value="${escapeHtml(v)}"${v === value ? " selected" : ""}>${escapeHtml(label)}</option>`;
+  return opt("auto", `Auto (${autoName})`) + list.map((c) => opt(c.id, `${c.name}, ${c.ratio.toFixed(2)}×`)).join("");
 }
 
 /** Lockbox error relative to repeating the last cycle on the same fold, as the scatter and the model list show it. */

@@ -15419,6 +15419,10 @@ button.qp-tile:hover {
 .ts-card { background: var(--panel); border: 1px solid var(--border-card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); min-width: 0; }
 .ts-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 9px 14px; border-bottom: 1px solid var(--border-subtle); min-height: 50px; border-top: 3px solid var(--ts-mode); border-radius: var(--radius) var(--radius) 0 0; transition: border-color 200ms; }
 .ts-tb { display: contents; }
+/* Forecast: three controls on show; the rest under More settings, on a row of their own. */
+.ts-more-btn { margin-left: auto; min-height: 32px; }
+.ts-more { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding-top: 8px; border-top: 1px dashed var(--border-subtle); }
+.ts-more[hidden] { display: none; }
 .ts-card-head { display: flex; align-items: center; gap: 10px; padding: 9px 14px 0; flex-wrap: wrap; }
 .ts-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--ts-dim); }
 .ts-legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -16943,6 +16947,7 @@ button.qp-tile:hover {
 .ts-pick-side .ts-pick-go { margin-top: 4px; }
 .ts-choice.simple { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); background: color-mix(in srgb, var(--ok) 7%, var(--panel)); }
 .ts-choice > span { font-weight: 600; }
+.ts-choice, .ts-choice small { white-space: normal; line-height: 1.35; }
 .ts-choice.simple i { color: var(--ok); font-style: normal; }
 .ts-choice.best i { color: var(--ts-forecast); font-style: normal; }
 /* Under the hood: a bold heading over the evidence cards, and the background searches' status line. */

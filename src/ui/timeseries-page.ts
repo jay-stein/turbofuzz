@@ -21,7 +21,7 @@ import { arimaCard, paramCard, type ParamCard } from "./timeseries-params.js";
 import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
-import { bgCardHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, searchNoteHtml, simplerNote, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
+import { bgCardHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
@@ -1520,11 +1520,13 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const share = Number.isFinite(wape) ? `, <b>${(wape * 100).toFixed(wape < 0.1 ? 1 : 0)}%</b> of the total <abbr title="Weighted absolute percentage error: total absolute error over total actuals">(WAPE)</abbr>` : "";
     return `<div class="ts-miss">On earlier stretches of this series it missed by <b>${metricText("mae", mae)}</b> ${s.cfg.agg === "count" ? "rows " : ""}per ${s.A.g.noun} on average${s.cfg.agg === "count" ? "" : `, ${unitsOf(s)}`} <abbr title="Mean absolute error, in the series' own units">(MAE)</abbr>${share}. <button type="button" class="ts-link" data-miss-metric="1" title="Change which measure ranks the models">Judge by another measure</button></div>`;
   }
-  /** The strip under the toolbar that explains the chosen error measure on this series. */
+  /** The strip under the toolbar that explains the chosen error measure on this series: opened with the ? by Judge by. */
+  let metricOpen = false;
   function renderMetricExp(s: TsSnapshot, M: ModelRun, sel: ModelKey | null): void {
     const box = ref("metricExp");
-    box.hidden = ui.mode !== "forecast" || !sel;
-    if (!box.hidden) box.innerHTML = metricExpHtml(s, M, sel!, ui.metric, cycleWord(s));
+    if (sel) box.innerHTML = metricExpHtml(s, M, sel, ui.metric, cycleWord(s));
+    box.hidden = ui.mode !== "forecast" || !sel || !metricOpen;
+    ref("metricHelp").setAttribute("aria-expanded", String(!box.hidden));
   }
   /** Whether the verdict's three checks are unfolded; kept across re-renders. */
   let badgeMore = true;
@@ -2019,6 +2021,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     drawPick();
     renderPickSide(s, M, list);
     renderSearchNote();
+    ref("modelSel").innerHTML = modelOptionsHtml(list, MODEL_INFO[M.auto[ui.metric].pick].name, arimaShown || (ui.model === "auto" ? "auto" : ui.model));
     const st = arimaStatus();
     if (st?.kind === "running") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note ts-provisional" role="status"><span class="ts-donut ts-donut-sm" aria-hidden="true"></span> Provisional: AutoARIMA is still searching. It joins this ranking when it finishes, and if it has the lowest error the forecast changes over to it with a note.</p>`);
     else if (st?.kind === "note") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note" role="status">${escapeHtml(st.text)}</p>`);
@@ -2563,6 +2566,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (regrain?.dataset.grain) choose("grain", regrain.dataset.grain);
     const st = target.closest<HTMLElement>("[data-stat]");
     if (st) change({ smoothStat: st.dataset.stat as TsConfig["smoothStat"] }, { fade: false });
+    if (target.closest("[data-measure-guide]")) { ref("guideBtn").click(); return; }
     const info = target.closest<HTMLElement>("[data-info]");
     if (info) { openDocs(info.dataset.info!); return; }
     const yardUse = target.closest<HTMLElement>("[data-yard-use]");
@@ -2674,7 +2678,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   on("trSeg", "click", (e) => { const b = (e.target as Element).closest<HTMLButtonElement>("button[data-tr]"); if (b) change({ transform: b.dataset.tr as TsConfig["transform"] }); });
   on("cvSeg", "click", (e) => { const b = (e.target as Element).closest<HTMLButtonElement>("button[data-cv]"); if (b) change({ cv: b.dataset.cv as TsConfig["cv"] }, { fade: false }); });
   on("metricSel", "change", (e) => { uiChange({ metric: (e.target as HTMLSelectElement).value as MetricKey }); invalidate("panel"); });
-  on("guideBtn2", "click", () => openModelGuide(Object.fromEntries(MODEL_KEYS.map((k) => [k, MODEL_INFO[k].name])) as Record<ModelKey, string>));
+  on("metricHelp", "click", () => { metricOpen = !metricOpen; invalidate("panel"); });
+  on("moreBtn", "click", () => { const box = ref("moreBox"), open = box.hidden; box.hidden = !open; ref("moreBtn").setAttribute("aria-expanded", String(open)); ref("moreBtn").textContent = open ? "Fewer settings ▴" : "More settings ▾"; });
+  on("modelSel", "change", () => { const k = ref<HTMLSelectElement>("modelSel").value; if (isArSlot(k)) showArima(k, false); else uiChange({ model: k as ModelKey | "auto" }); });
   on("docsBtn", "click", () => openDocs(snap && selectedModel(snap, ui) || "auto"));
   on("guideBtn", "click", () => openModelGuide(Object.fromEntries(MODEL_KEYS.map((k) => [k, MODEL_INFO[k].name])) as Record<ModelKey, string>));
   on("hMinus", "click", () => { if (snap) change({ horizon: Math.max(1, snap.H - 1) }, { fade: false }); });
