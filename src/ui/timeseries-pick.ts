@@ -138,7 +138,7 @@ function starPath(x: number, y: number): string {
  * lowest error, a star on the best simple model. list is lowest error first; shown is the id on the chart.
  */
 export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number): string {
-  const L = 44, R = 14, T = 14, B = 44;
+  const L = 62, R = 14, T = 14, B = 50;
   const best = list[0]!, simple = list.find((c) => c.simple) ?? null;
   const vals = list.flatMap((c) => [c.ratio, c.held ?? NaN]).filter(Number.isFinite);
   // One wild model must not squash the rest: the scale stops at 1.6×, and anything above sits on the edge with its value.
@@ -149,31 +149,52 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
   const byTier = TIERS.map((_, t) => list.filter((c) => tierOfC(c) === t).sort((p, q) => p.ratio - q.ratio));
   const pts = list.map((c) => { const g = byTier[tierOfC(c)]!, i = g.indexOf(c), n = g.length; return { c, x: L + cw * tierOfC(c) + cw * (n === 1 ? 0.5 : 0.2 + (0.6 * i) / (n - 1)), y: sy(c.ratio), yh: c.held !== null && Number.isFinite(c.held) ? sy(c.held) : null }; });
   const short = W < 760;
-  let o = "";
+  const x0 = (t: number): number => L + cw * t, bottom = H - B;
+  // The plot on a tint so it stands out, the shown model's column, and the two corners: simple and within 10% of the
+  // lowest error (where to aim), complex and no better than repeating the last cycle (where not to).
+  let o = `<rect class="ts-pk-bg" x="${L}" y="${T}" width="${W - L - R}" height="${bottom - T}" rx="6"/>`;
+  if (shown) o += `<rect class="ts-pk-shown-col" x="${x0(tierOfC(shown))}" y="${T}" width="${cw}" height="${bottom - T}"/>`;
+  const goodY = sy(Math.min(top, best.ratio * 1.1)), simpleTiers = TIERS.indexOf("Combination");
+  if (goodY < bottom - 4 && simpleTiers > 0) o += `<rect class="ts-pk-good" x="${L}" y="${goodY}" width="${cw * simpleTiers}" height="${bottom - goodY}" rx="4"/><text class="ts-pk-zlab good" x="${L + 8}" y="${bottom - 7}">Simple and good enough</text>`;
+  const complexFrom = TIERS.indexOf("ARIMA");
+  if (1 < top && complexFrom > 0) o += `<rect class="ts-pk-bad" x="${x0(complexFrom)}" y="${T}" width="${W - R - x0(complexFrom)}" height="${sy(1) - T}" rx="4"/><text class="ts-pk-zlab bad" x="${W - R - 8}" y="${T + 16}" text-anchor="end">Complex and no better</text>`;
   for (let v = Math.ceil(lo * 5) / 5; v <= top + 1e-9; v += 0.2) o += `<line class="ts-pk-grid" x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}"/><text class="ts-pk-tick" x="${L - 6}" y="${sy(v) + 4}" text-anchor="end">${v.toFixed(1)}×</text>`;
   if (1 >= lo && 1 <= top) o += `<line class="ts-pk-base" x1="${L}" x2="${W - R}" y1="${sy(1)}" y2="${sy(1)}"/>`;
   TIERS.forEach((t, i) => {
     if (i) o += `<line class="ts-pk-col" x1="${L + cw * i}" x2="${L + cw * i}" y1="${T}" y2="${H - B}"/>`;
     o += `<text class="ts-pk-tier" x="${L + cw * (i + 0.5)}" y="${H - B + 18}" text-anchor="middle">${escapeHtml(short ? TIER_SHORT[i]! : t)}</text>`;
   });
-  o += `<text class="ts-pk-tick" x="${L}" y="${H - 6}">← simpler</text><text class="ts-pk-tick" x="${W - R}" y="${H - 6}" text-anchor="end">more complex →</text>`;
+  o += `<text class="ts-pk-axis" x="${L}" y="${H - 5}">← Simpler</text><text class="ts-pk-axis" x="${W - R}" y="${H - 5}" text-anchor="end">More complex →</text>`;
+  // Down the left edge, turned to read upwards: "←" then points down, to less error.
+  o += `<text class="ts-pk-axis" transform="translate(15 ${bottom}) rotate(-90)">← More accurate</text><text class="ts-pk-axis" transform="translate(15 ${T}) rotate(-90)" text-anchor="end">Less accurate →</text>`;
   // Labels for the three marked models: beside their dot, moved only when they would cover another label or dot.
   const labels: { y: number; x0: number; x1: number; html: string }[] = [];
+  // The model we forecast with gets a tag above its dot (below, near the top edge), placed first so the others avoid it.
+  const sp = shown ? pts.find((p) => p.c === shown) : undefined;
+  if (sp) {
+    const tw = Math.max(96, sp.c.name.length * 7.2 + 20), above = sp.y - 54 >= T;
+    const tx = Math.max(L + 2, Math.min(W - R - tw - 2, sp.x - tw / 2)), ty = above ? sp.y - 54 : sp.y + 18;
+    const arrow = above ? `M${sp.x - 6} ${ty + 36}L${sp.x} ${ty + 43}L${sp.x + 6} ${ty + 36}Z` : `M${sp.x - 6} ${ty}L${sp.x} ${ty - 7}L${sp.x + 6} ${ty}Z`;
+    const name = sp.c.name.length > 30 ? sp.c.name.slice(0, 28) + "…" : sp.c.name;
+    labels.push({ y: ty + 16, x0: tx, x1: tx + tw, html: `<g class="ts-pk-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="36" rx="6"/><path d="${arrow}"/><text class="ts-pk-tag-k" x="${tx + tw / 2}" y="${ty + 14}" text-anchor="middle">FORECASTING</text><text class="ts-pk-tag-n" x="${tx + tw / 2}" y="${ty + 29}" text-anchor="middle">${escapeHtml(name)}</text></g>` });
+    labels.push({ y: ty + 31, x0: tx, x1: tx + tw, html: "" });
+  }
   for (const p of pts) {
     const c = p.c, id = c.id, isShown = c === shown;
     const worse = p.yh !== null && c.held! > c.ratio * 1.05;
     const cls = isShown ? "shown" : c === simple ? "simple" : "";
     let g = `<g class="ts-pt ${cls}" tabindex="0" role="button" data-pcard="${id}" data-ans-show="${id}" data-ans-stay="1" data-errs="Backtest ${c.ratio.toFixed(2)}× · held-back ${c.held !== null ? `${c.held.toFixed(2)}×` : "not tested"}" aria-label="${escapeHtml(c.name)}: ${c.ratio.toFixed(2)} times the error of repeating the last cycle${c.held !== null ? `, ${c.held.toFixed(2)} on held-back data` : ""}. Show on the chart.">`;
     if (p.yh !== null) g += `<line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x}" x2="${p.x}" y1="${p.y}" y2="${p.yh}"/><line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x - 4}" x2="${p.x + 4}" y1="${p.yh}" y2="${p.yh}"/>`;
-    if (isShown) g += `<circle class="ts-pk-ring" cx="${p.x}" cy="${p.y}" r="11"/>`;
+    if (isShown) g += `<circle class="ts-pk-ring" cx="${p.x}" cy="${p.y}" r="15"/>`;
     g += c === best ? `<path class="ts-pk-dot best" d="M${p.x} ${p.y - 7}L${p.x + 7} ${p.y}L${p.x} ${p.y + 7}L${p.x - 7} ${p.y}Z"/>`
       : c === simple ? `<path class="ts-pk-dot simple" d="${starPath(p.x, p.y)}"/>`
-      : `<circle class="ts-pk-dot" cx="${p.x}" cy="${p.y}" r="5.5"/>`;
+      : `<circle class="ts-pk-dot" cx="${p.x}" cy="${p.y}" r="${isShown ? 8 : 5.5}"/>`;
     if (c.ratio > top) g += `<text class="ts-pk-tick" x="${p.x}" y="${p.y - 8}" text-anchor="middle">↑ ${c.ratio.toFixed(1)}×</text>`;
     g += `<circle class="ts-pk-hit" cx="${p.x}" cy="${p.y}" r="13"/></g>`;
     o += g;
     if (!(isShown || c === best || c === simple)) continue;
-    const text = `${c.name.length > 26 && short ? c.name.slice(0, 24) + "…" : c.name} ${c.ratio.toFixed(2)}×`;
+    // The shown model's name is on its tag; beside the dot only its error.
+    const text = isShown ? `${c.ratio.toFixed(2)}×` : `${c.name.length > 26 && short ? c.name.slice(0, 24) + "…" : c.name} ${c.ratio.toFixed(2)}×`;
     const tw = text.length * 7;
     // Beside the dot on the roomier side first, then the other, then a step up or down.
     const sides = p.x < W - 170 ? [true, false] : [false, true];

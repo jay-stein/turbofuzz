@@ -16878,7 +16878,22 @@ button.qp-tile:hover {
 .ts-pk-dot { fill: color-mix(in srgb, var(--ts-dim) 55%, var(--panel-2)); stroke: var(--panel-2); stroke-width: 1.5; }
 .ts-pk-dot.best, .ts-pt.shown .ts-pk-dot { fill: var(--ts-forecast); }
 .ts-pk-dot.simple { fill: var(--ok); }
-.ts-pk-ring { fill: none; stroke: var(--ts-forecast); stroke-width: 2; }
+.ts-pk-ring { fill: color-mix(in srgb, var(--ts-forecast) 16%, transparent); stroke: var(--ts-forecast); stroke-width: 2.5; }
+/* The plot on a tint, the shown model's column, and the corners to aim for and to avoid. */
+.ts-pk-bg { fill: color-mix(in srgb, var(--ts-forecast) 4%, var(--panel)); stroke: var(--border-subtle); }
+.ts-pk-shown-col { fill: color-mix(in srgb, var(--ts-forecast) 8%, transparent); }
+.ts-pk-good { fill: color-mix(in srgb, var(--ok) 14%, transparent); }
+.ts-pk-bad { fill: color-mix(in srgb, var(--danger) 10%, transparent); }
+.ts-pick-svg .ts-pk-zlab { font-weight: 600; stroke: none; }
+.ts-pick-svg .ts-pk-zlab.good { fill: var(--ok-text); }
+.ts-pick-svg .ts-pk-zlab.bad { fill: var(--danger); }
+.ts-pick-svg .ts-pk-axis { font-size: 13.5px; font-weight: 700; fill: var(--text); stroke: none; }
+.ts-pk-tag rect, .ts-pk-tag path { fill: var(--ts-forecast); }
+.ts-pick-svg .ts-pk-tag text { stroke: none; fill: var(--ts-on-forecast, #fff); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ts-page { --ts-on-forecast: #1a1033; } }
+:root[data-theme="dark"] .ts-page { --ts-on-forecast: #1a1033; }
+.ts-pick-svg .ts-pk-tag-k { font-size: 9.5px; font-weight: 600; letter-spacing: .06em; opacity: .85; }
+.ts-pick-svg .ts-pk-tag-n { font-size: 12.5px; font-weight: 700; }
 .ts-pk-whisk { stroke: color-mix(in srgb, var(--ts-dim) 70%, transparent); stroke-width: 1.6; }
 .ts-pk-whisk.warn { stroke: var(--qa-warn); stroke-width: 2; }
 .ts-pk-hit { fill: transparent; }
