@@ -19,6 +19,7 @@ import { coMissingness } from "../data/comissingness.js";
 import { computeDependencies } from "../data/dependencies.js";
 import { buildHierarchy } from "../data/hierarchy.js";
 import { computeDrivers } from "../data/drivers.js";
+import { computeRuleFindings } from "../data/rule-findings.js";
 import { computeGroupAnomalies } from "../data/group-anomalies.js";
 import { computeOutlierAnalysis } from "../data/outliers.js";
 import { runClusterAnalysis } from "../data/cluster-run.js";
@@ -533,6 +534,12 @@ async function handle(message: WorkerRequest): Promise<void> {
     case "getDrivers":
       handleGetDrivers(message);
       break;
+    case "getRuleFindings": {
+      const started = performance.now();
+      const findings = computeRuleFindings(state().dataset.columns, message.pairs, sortedIds);
+      post({ type: "ruleFindings", requestId: message.requestId, findings, ms: performance.now() - started });
+      break;
+    }
     case "getRelationships":
       handleGetRelationships(message);
       break;

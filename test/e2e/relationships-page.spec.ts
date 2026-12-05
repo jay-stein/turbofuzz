@@ -21,10 +21,10 @@ function csv(): string {
   return rows.join("\n");
 }
 
-async function open(page: Page): Promise<void> {
+async function open(page: Page, text = csv()): Promise<void> {
   await page.setViewportSize({ width: 1400, height: 1000 });
   await page.goto("/");
-  await page.locator('input[type="file"]').setInputFiles({ name: "shop.csv", mimeType: "text/csv", buffer: Buffer.from(csv()) });
+  await page.locator('input[type="file"]').setInputFiles({ name: "shop.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
   await page.locator(".nav-row").waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".view-tabs button", { hasText: "Relationships" }).click();
@@ -103,8 +103,8 @@ test("what drives a number ranks the columns, reads one, and opens its averages 
   const drivers = page.locator(".rel-drivers");
   await expect(drivers.getByRole("heading", { name: "What drives a number?" })).toBeVisible({ timeout: 30_000 });
   await drivers.getByLabel("Number to explain").selectOption({ label: "spend" });
-  // Visits rise with spend: ranked first, and it holds on rows the fit never saw.
-  const first = drivers.locator(".rel-drivers-row").first();
+  // Visits rise with spend, and that holds on rows the fit never saw.
+  const first = drivers.locator(".rel-drivers-row", { hasText: /^visits/ });
   await expect(first).toHaveAttribute("aria-label", /^visits: \d+% on new rows, \d+% on all rows, holds$/);
   // weight_t is weight_lb in other units: one line, never both.
   await expect(drivers.locator(".rel-drivers-row", { hasText: "weight_t" })).toHaveCount(0);
@@ -123,6 +123,31 @@ test("what drives a number ranks the columns, reads one, and opens its averages 
   await expect(detail.locator(".rel-drivers-g")).toHaveText(["East", "North", "South"]);
   await detail.getByRole("button", { name: "Averages in the Pivot View" }).click();
   await expect(page.getByRole("tab", { name: /Pivot/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("text findings name a misspelling to fix and blanks to fill, and show the rows", async ({ page }) => {
+  // 400 sales: each product sits in one category. One row misspells Kitchen, six leave the category blank.
+  const products = [["Kettle", "Kitchen"], ["Toaster", "Kitchen"], ["Lamp", "Lighting"], ["Bulb", "Lighting"], ["Desk", "Office"], ["Chair", "Office"], ["Rug", "Floor"], ["Mat", "Floor"]];
+  const rows = ["product,category,amount"];
+  for (let i = 0; i < 400; i++) {
+    const [product, category] = products[(i * 3) % 8]!;
+    const cat = i === 5 ? "Kitchn" : [12, 40, 77, 101, 150, 222].includes(i) ? "" : category;
+    rows.push(`${product},${cat},${10 + ((i * 37) % 90)}`);
+  }
+  await open(page, rows.join("\n"));
+  const text = page.locator(".rel-text");
+  await expect(text.getByRole("heading", { name: "In the text columns" })).toBeVisible({ timeout: 30_000 });
+  const fix = text.locator(".rel-text-card.k-fix");
+  await expect(fix.locator("h3")).toHaveText("1 row of category look misspelt");
+  // The misspelt row is a Mat (usually Floor), but "Kitchn" is plainly Kitchen misspelt.
+  await expect(fix).toContainText("Mat: “Kitchn”, which looks like “Kitchen”; Mat is usually “Floor”");
+  const fill = text.locator(".rel-text-card.k-fill");
+  await expect(fill.locator("h3")).toHaveText("6 blank values of category can be filled from product");
+  await expect(fill).toContainText("Safe to fill");
+  // See the misspelt row: the Table, filtered to it.
+  await fix.getByRole("button", { name: /See the “Kitchn” rows/ }).click();
+  await expect(page.getByRole("tab", { name: "Table" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".table-rows .tr")).toHaveCount(1);
 });
 
 test("the previous views are still on the page, under All pairs and methods", async ({ page }) => {

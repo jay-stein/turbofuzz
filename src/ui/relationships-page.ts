@@ -6,7 +6,7 @@
  */
 
 import type { DatasetStats } from "../data/stats.js";
-import type { ColumnMeta, ColumnNetworkMessage, CorrelationMessage, DependenciesMessage, DriversMessage, HierarchyMessage } from "../worker/protocol.js";
+import type { ColumnMeta, ColumnNetworkMessage, CorrelationMessage, DependenciesMessage, DriversMessage, HierarchyMessage, RuleFindingsMessage } from "../worker/protocol.js";
 import { el } from "./dom.js";
 import { OutliersPanel, type OutliersPanelOptions } from "./outliers-panel.js";
 import { pageHead } from "./page-head.js";
@@ -14,6 +14,7 @@ import { CorrelationMap } from "./relationships-corr.js";
 import { DriverPanel, type DriverCandidate } from "./relationships-drivers.js";
 import { buildLinks, leftOut, roleOf, type Link } from "./relationships-links.js";
 import { ColumnNetwork } from "./relationships-net.js";
+import { TextFindings, findingCards, type RowFilter } from "./relationships-text.js";
 import { HierarchyTree, hierarchyChains } from "./relationships-tree.js";
 import { correlationColumns } from "./tab-availability.js";
 
@@ -30,6 +31,10 @@ export interface RelationshipsPageOptions extends OutliersPanelOptions {
   onPivot(dimension: number, measure: number): void;
   /** Opens a box plot of `values` split by the category `groups`. */
   onBox(values: number, groups: number): void;
+  /** Typo-like breaks, other breaks and fillable blanks for each lookup rule. */
+  requestRuleFindings(pairs: { determinant: number; dependent: number }[]): Promise<RuleFindingsMessage | null>;
+  /** Shows the Table filtered to some columns' values (null = blank). */
+  onShowRows(filters: RowFilter[]): void;
 }
 
 export class RelationshipsPage {
@@ -41,6 +46,7 @@ export class RelationshipsPage {
   private readonly net = new ColumnNetwork();
   private readonly tree: HierarchyTree;
   private readonly drivers: DriverPanel;
+  private readonly text: TextFindings;
   private metas: readonly ColumnMeta[] = [];
   private rowCount = 0;
   /** The rows the filters leave: a new count means the analysis must run again. */
@@ -64,7 +70,8 @@ export class RelationshipsPage {
       onBox: (values, groups) => options.onBox(values, groups),
       onScatter: (x, y) => options.onScatter(x, y),
     });
-    this.main.append(this.corr.element, this.net.element, this.tree.element, this.drivers.element);
+    this.text = new TextFindings((filters) => options.onShowRows(filters));
+    this.main.append(this.corr.element, this.net.element, this.tree.element, this.drivers.element, this.text.element);
     const host = el("div", { class: "rel-analysts-body" });
     // Open for now: until the new sections land, the old views are still a working part of the page.
     const fold = el("details", { class: "rel-analysts", open: "" }, [
@@ -125,6 +132,7 @@ export class RelationshipsPage {
     this.net.set(null, true);
     this.tree.set(null, true);
     this.drivers.set(null, true);
+    this.text.set(null, true);
     const fresh = (): boolean => token === this.token;
     const corr = this.options.requestCorrelationMap().catch(() => null);
     const deps = this.shared("deps:true", () => this.options.requestDependencies(true)).catch(() => null) as Promise<DependenciesMessage | null>;
@@ -143,12 +151,29 @@ export class RelationshipsPage {
       const isScore = (c: number): boolean => scores.includes(this.metas[c]?.name ?? "");
       const targets = indexes.filter((c) => !unsummable.has(c)).sort((p, q) => Number(isScore(q)) - Number(isScore(p)));
       const pairs = new Set(model.links.filter((l) => l.kind === "code" || l.kind === "rollup" || l.kind === "rule").map((l) => `${Math.min(l.a, l.b)}:${Math.max(l.a, l.b)}`));
+      this.loadText(token, d, model.links);
       this.drivers.set({
         metas: this.metas,
         targets,
         candidates: (target) => this.driverCandidates(target, model.links, isScore),
         related: (a, b) => pairs.has(`${Math.min(a, b)}:${Math.max(a, b)}`),
       }, false);
+    });
+  }
+
+  /** Text findings: every lookup rule into a text column, checked for typos, exceptions and fillable blanks. */
+  private loadText(token: number, deps: DependenciesMessage | null, links: readonly Link[]): void {
+    const text = (c: number): boolean => { const r = this.metas[c] === undefined ? "code" : roleOf(this.metas[c]!); return r === "category" || r === "text"; };
+    const pairs = (deps?.pairs ?? [])
+      .filter((p) => text(p.dependentColumn) && !leftOut(this.metas[p.determinantColumn], this.rowCount) && !leftOut(this.metas[p.dependentColumn], this.rowCount))
+      .map((p) => ({ determinant: p.determinantColumn, dependent: p.dependentColumn }));
+    const linked = links.filter((l) => l.kind === "linked");    // A code and its name: their findings repeat each other.
+    const codes = new Set(links.filter((l) => l.kind === "code").map((l) => `${Math.min(l.a, l.b)}:${Math.max(l.a, l.b)}`));
+    const related = (a: number, b: number): boolean => codes.has(`${Math.min(a, b)}:${Math.max(a, b)}`);
+    if (pairs.length === 0) { this.text.set(findingCards([], linked, this.metas, related), false); return; }
+    void this.options.requestRuleFindings(pairs).then((message) => {
+      if (token !== this.token) return;
+      this.text.set(findingCards(message?.findings ?? [], linked, this.metas, related), false);
     });
   }
 

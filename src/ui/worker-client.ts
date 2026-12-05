@@ -49,6 +49,7 @@ import type {
   DependenciesMessage,
   HierarchyMessage,
   DriversMessage,
+  RuleFindingsMessage,
   DistributionChangesMessage,
   GridCountsMessage,
   KeyDuplicatesMessage,
@@ -520,6 +521,11 @@ export class SearchWorkerClient {
 
   getDependencies(respectFilters = true): Promise<DependenciesMessage> {
     return this.request<DependenciesMessage>({ type: "getDependencies", respectFilters });
+  }
+
+  /** Typo-like breaks, other breaks and fillable blanks for each lookup rule. */
+  getRuleFindings(pairs: { determinant: number; dependent: number }[]): Promise<RuleFindingsMessage> {
+    return this.request<RuleFindingsMessage>({ type: "getRuleFindings", pairs });
   }
 
   /** Each candidate column's share of a number column's variance, on all rows and on new rows. */

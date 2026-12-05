@@ -5144,6 +5144,14 @@ export class App {
       },
       requestHierarchy: (columns, measure) => this.client.getHierarchy(columns, measure).catch(() => null),
       requestDrivers: (target, candidates) => this.client.getDrivers(target, candidates).catch(() => null),
+      requestRuleFindings: (pairs) => this.client.getRuleFindings(pairs).catch(() => null),
+      onShowRows: (filters) => {
+        for (const f of filters) {
+          this.changeFilter(f.column, f.value === null ? { kind: "blank", negate: false } : { kind: "text", mode: "exact", query: f.value });
+        }
+        this.setView("table");
+        if (filters[0] !== undefined) this.table?.flashColumn(filters[filters.length - 1]!.column);
+      },
       onPivot: (dimension, measure) => {
         this.ensureViews();
         this.setView("views");

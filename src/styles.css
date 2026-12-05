@@ -6871,6 +6871,23 @@ tr.views-drop-after > td {
 .rel-drivers-dot circle.up { fill: rgb(220 38 38); }
 .rel-drivers-dot circle.down { fill: rgb(37 99 235); }
 
+/* In the text columns: finding cards (Fix, Fill, Exceptions, Watch). */
+.rel-text-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.rel-text-card { display: flex; flex-direction: column; gap: 6px; border-left: 4px solid var(--border); }
+.rel-text-card h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.rel-text-card p { margin: 0; font-size: var(--fs-sm); }
+.rel-text-card ul { margin: 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--text-dim); overflow-wrap: anywhere; }
+.rel-text-card.k-fix { border-left-color: rgb(220 38 38); }
+.rel-text-card.k-fill { border-left-color: var(--ok); }
+.rel-text-card.k-exceptions { border-left-color: var(--qa-warn); }
+.rel-text-card.k-watch { border-left-color: #2563eb; }
+.rel-text-kind { align-self: flex-start; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 1px 8px; border-radius: 999px; background: var(--panel-2); }
+.rel-text-kind.k-fix { color: rgb(220 38 38); }
+.rel-text-kind.k-fill { color: var(--ok); }
+.rel-text-kind.k-exceptions { color: var(--qa-warn); }
+.rel-text-kind.k-watch { color: #2563eb; }
+.rel-text-more { align-self: center; justify-self: start; }
+
 /* Hierarchies: the tentacle tree. Thickness comes from the stroke-width attribute, colour by depth here. */
 .rel-tree-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .rel-tree-chains { display: flex; flex-wrap: wrap; gap: 6px; }

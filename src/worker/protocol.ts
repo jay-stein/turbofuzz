@@ -13,6 +13,7 @@ import type { PairOperator } from "../data/pair-checks.js";
 import type { Rule, RuleResult } from "../data/rules.js";
 import type { DependencyPair } from "../data/dependencies.js";
 import type { DriversResult } from "../data/drivers.js";
+import type { RuleFinding } from "../data/rule-findings.js";
 import type { HierNode } from "../data/hierarchy.js";
 import type { GroupAnomalyPair } from "../data/group-anomalies.js";
 import type { ColumnNetworkResult } from "../data/column-network.js";
@@ -990,6 +991,20 @@ export interface DependenciesMessage {
   ms: number;
 }
 
+/** Text findings from lookup rules: typo-like breaks to fix, other breaks, and blanks the rule can fill. */
+export type GetRuleFindingsRequest = {
+  type: "getRuleFindings";
+  requestId: number;
+  pairs: { determinant: number; dependent: number }[];
+};
+
+export interface RuleFindingsMessage {
+  type: "ruleFindings";
+  requestId: number;
+  findings: RuleFinding[];
+  ms: number;
+}
+
 /** "What drives a number?": each candidate's share of the target's variance, on all rows and on new rows. */
 export type GetDriversRequest = {
   type: "getDrivers";
@@ -1886,6 +1901,7 @@ export type WorkerRequest =
   | GetDependenciesRequest
   | GetHierarchyRequest
   | GetDriversRequest
+  | GetRuleFindingsRequest
   | GetRelationshipsRequest
   | GetTimeSeriesRequest
   | GetTimeSeriesExampleRequest
@@ -2189,6 +2205,7 @@ export type WorkerResponse =
   | DependenciesMessage
   | HierarchyMessage
   | DriversMessage
+  | RuleFindingsMessage
   | RelationshipsMessage
   | TimeSeriesMessage
   | TimeSeriesExampleMessage
