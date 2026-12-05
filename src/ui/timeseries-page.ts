@@ -21,7 +21,7 @@ import { arimaCard, paramCard, type ParamCard } from "./timeseries-params.js";
 import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
-import { bgCardHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
+import { bestSimple, bgCardHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
@@ -1088,10 +1088,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (d) cells.push(["Season", `${seasonName(gr, d).replace(/^./, (ch) => ch.toUpperCase())} <small>strength ${d.fs.toFixed(2)}</small>`]);
     const key = selectedModel(s, ui);
     if (key) {
-      const r = ratioOf(s, key), M0 = models();
-      if (M0 && s.futures) {
-        const v = verdictFor(s, M0, key);
-        cells.push(["Forecast", `${MODEL_INFO[key].name} <span class="ts-pill ts-verdict ${v.cls}">${v.label}</span> <small>${escapeHtml(v.why)}</small>`]);
+      const r = ratioOf(s, key), M0 = models(), sf = M0 && s.futures ? shownModel(s, M0) : null;
+      if (sf) {
+        cells.push(["Forecast", `<span${sf.mono ? ' class="ts-mono"' : ""}>${escapeHtml(sf.name)}</span> <span class="ts-pill ts-verdict ${sf.v.cls}">${sf.v.label}</span> <small>${escapeHtml(sf.v.why)}</small>`]);
       } else {
         const gd = grade(r, key);
         cells.push(["Forecast", `${MODEL_INFO[key].name} <span class="ts-pill ${gd.cls}">${gd.text}</span>`]);
@@ -1115,7 +1114,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const fk = selectedModel(s, ui);
     const arShown = ui.mode === "forecast" && arimaShown ? arimaLive(arimaShown) : null;
     if (ui.mode === "forecast" && s.futures) lg.push(arShown
-      ? `<span style="color:${C.forecast}"><i class="dash"></i>Forecast: <b class="ts-mono">${escapeHtml(arShown.label)}</b> <small>run by you</small></span>`
+      ? `<span style="color:${C.forecast}"><i class="dash"></i>Forecast: <b class="ts-mono">${escapeHtml(arShown.label)}</b> <small>${arimaPicked() ? "picked by you" : "Auto · lowest error once the ARIMA search finished"}</small></span>`
       : `<span style="color:${C.forecast}"><i class="dash"></i>Forecast: <b>${fk ? MODEL_INFO[fk].name : ""}</b> <small>${ui.model === "auto" ? autoLabel() : "picked"}</small></span>`);
     renderHeroBadge(s, fk);
     if (ui.mode === "forecast" && s.futures) lg.push(`<span style="color:${C.forecast}"><span style="color:${C.forecast}"><i class="band"></i>${ui.outer > 0 ? `${levelText(ui.inner)}% and ${levelText(ui.outer)}%` : `${levelText(ui.inner)}%`} range</span>`);
@@ -1501,13 +1500,15 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (!M || !s.futures || !key) return list;
     const at = list.findIndex((f) => f.tone === "forecast" && f.kind.startsWith("Forecast"));
     if (at < 0) return list;
-    const v = verdictFor(s, M, key), f = s.futures[key];
+    const sf = shownModel(s, M);
+    if (!sf) return list;
+    const v = sf.v, f = sf;
     let avg = 0, lo = 0, hi = 0;
-    for (let k = 0; k < M.H; k++) { avg += f.F[k]; lo += f.lo80[k]; hi += f.hi80[k]; }
+    for (let k = 0; k < M.H; k++) { avg += f.F[k]!; lo += f.lo80[k]!; hi += f.hi80[k]!; }
     const tone: TsTone = v.level === "holds" ? "forecast" : v.level === "middling" ? "warn" : "dim";
     list[at] = {
       ...list[at]!, tone, kind: `Forecast · ${v.label}`,
-      html: `<b>${MODEL_INFO[key].name}</b>: ${escapeHtml(v.sentence)} Next ${M.H} ${nounFor(s.A.g, M.H)}: <b>${compact(avg / M.H)}</b> on average, most likely between ${compact(lo / M.H)} and ${compact(hi / M.H)}.`,
+      html: `<b${sf.mono ? ' class="ts-mono"' : ""}>${escapeHtml(sf.name)}</b>: ${escapeHtml(v.sentence)} Next ${M.H} ${nounFor(s.A.g, M.H)}: <b>${compact(avg / M.H)}</b> on average, most likely between ${compact(lo / M.H)} and ${compact(hi / M.H)}.`,
     };
     return list;
   }
@@ -1796,7 +1797,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   /** Puts the ARIMA run's forecast on the chart, like picking any other model. */
   function showArima(slot: ArSlot = "arima", scroll = true): void {
     if (!arimaLive(slot)) return;
-    arimaShown = slot;
+    // A click on the run Auto already shows changes nothing; any other is your pick.
+    arimaByHand = arimaByHand || slot !== arimaShown || ui.model !== "auto"; arimaShown = slot;
     if (snap) INS = makeInsights();
     invalidate("ui", "stat", "nav", "ov", "panel");
     if (scroll) ref("hero").scrollIntoView({ block: "center", behavior: "smooth" });
@@ -1866,14 +1868,15 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   /** When AutoARIMA finishes with the lowest error, the forecast changes over to it and says so, so the chart never jumps unexplained. */
   function switchToArima(slot: ArSlot): void {
     const s = snap, M = models();
-    if (!s || !M || !s.futures || ui.model !== "auto" || (arimaShown && arimaShown !== (slot === "dv" ? "arima" : "dv"))) return;
+    // Only while Auto is in charge: never over a model or an ARIMA run you picked.
+    if (!s || !M || !s.futures || ui.model !== "auto" || arimaPicked() || (arimaShown && arimaShown !== (slot === "dv" ? "arima" : "dv"))) return;
     const row = arimaRow(s, M, slot);
     if (!row) return;
     const best = lowestError(s, M, slot);
     if (!(row.ratio < best.ratio)) return;
     const less = Math.round((1 - row.ratio / best.ratio) * 100);
     arimaNote = `${slot === "dv" ? "DV-ARIMA" : "AutoARIMA"} finished and now has the lowest error${less >= 1 ? `, ${less}% below ${best.name}` : ""}.`;
-    arimaShown = slot;
+    arimaShown = slot; arimaAuto = slot; arimaByHand = false;
     INS = makeInsights();
   }
   /** What the page shows while AutoARIMA is searching, or when it could not fit. */
@@ -1895,6 +1898,16 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     return `<span class="ts-arima-chip ${st.kind}" role="status" title="${escapeHtml(st.text)}">${st.kind === "running" ? '<span class="ts-donut ts-donut-sm" aria-hidden="true"></span>' : ""}${escapeHtml(st.text)}</span>`;
   };
   const arimaWho = (): string => (arima?.auto === false ? "run by you" : "runs automatically");
+  /** The ARIMA run Auto switched the chart to (it had the lowest error when it finished), as opposed to one you picked. */
+  let arimaAuto: false | ArSlot = false, arimaByHand = false;
+  const arimaPicked = (): boolean => !!arimaShown && (arimaByHand || !(ui.model === "auto" && arimaShown === arimaAuto));
+  /** The forecast on the chart, whichever kind: its name, verdict and figures; the strip, findings and legend all say the same. */
+  function shownModel(s: TsSnapshot, M: ModelRun): { name: string; mono: boolean; v: Verdict; F: ArrayLike<number>; lo80: ArrayLike<number>; hi80: ArrayLike<number>; picked: boolean } | null {
+    const ar = arimaShown ? arimaRow(s, M, arimaShown) : null, res = arimaShown ? arimaLive(arimaShown) : null;
+    if (ar && res) return { name: ar.label, mono: true, v: ar.verdict, F: res.forecast.F, lo80: res.forecast.lo80, hi80: res.forecast.hi80, picked: arimaPicked() };
+    const key = selectedModel(s, ui), f = key && s.futures ? s.futures[key] : null;
+    return key && f ? { name: MODEL_INFO[key].name, mono: false, v: verdictFor(s, M, key), F: f.F, lo80: f.lo80, hi80: f.hi80, picked: ui.model !== "auto" } : null;
+  }
   /** The ranked table's AutoARIMA row while it searches, or why it has no result. */
   function arimaStatusRow(span: number): string {
     const st = arimaStatus();
@@ -2015,6 +2028,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
    */
   function renderAnswer(s: TsSnapshot, M: ModelRun, list: Cand[]): void {
     const box = ref("answer");
+    // A rebuild (a background search finishing) keeps keyboard focus on the dot it was on.
+    const focused = document.activeElement instanceof SVGElement && box.contains(document.activeElement) ? document.activeElement.dataset.pcard : undefined;
+    if (focused) pickFocus ??= focused;
     if (list.length === 0) { box.innerHTML = ""; pick = null; return; }
     pick = { s, M, list };
     const cycle = cycleWord(s);
@@ -2028,7 +2044,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     drawPick();
     renderPickSide(s, M, list);
     renderSearchNote();
-    ref("modelSel").innerHTML = modelOptionsHtml(list, MODEL_INFO[M.auto[ui.metric].pick].name, arimaShown || (ui.model === "auto" ? "auto" : ui.model));
+    const autoAr = !arimaPicked() && arimaShown ? arimaLive(arimaShown) : null;
+    ref("modelSel").innerHTML = modelOptionsHtml(list, autoAr ? autoAr.label : MODEL_INFO[M.auto[ui.metric].pick].name, arimaPicked() ? arimaShown || "auto" : ui.model);
     const st = arimaStatus();
     if (st?.kind === "running") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note ts-provisional" role="status"><span class="ts-donut ts-donut-sm" aria-hidden="true"></span> Provisional: AutoARIMA is still searching. It joins this ranking when it finishes, and if it has the lowest error the forecast changes over to it with a note.</p>`);
     else if (st?.kind === "note") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note" role="status">${escapeHtml(st.text)}</p>`);
@@ -2043,8 +2060,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (!side) return;
     const shown = shownCand(s, list) ?? list[0]!;
     const ar = shown.arima && isArSlot(shown.id) ? arimaRow(s, M, shown.id) : null;
-    const why = ar ? `${escapeHtml(ar.verdict.sentence)} <button type="button" class="ts-link" data-arima-params="1" data-arima-open="1">Parameters</button>` : whyLineHtml(M, ui.metric, ui.model !== "auto");
-    side.innerHTML = pickSideHtml(list, shown, why, ui.model !== "auto" || !!arimaShown, simplerNote(M, ui.metric));
+    const lead = !ar ? "" : arimaPicked() ? "Picked by you. " : "Auto switched to it: the ARIMA search finished with the lowest error of all. ";
+    const why = ar ? `${lead}${escapeHtml(ar.verdict.sentence)} <button type="button" class="ts-link" data-arima-params="1" data-arima-open="1">Parameters</button>` : whyLineHtml(M, ui.metric, ui.model !== "auto");
+    side.innerHTML = pickSideHtml(list, shown, why, ui.model !== "auto" || arimaPicked(), simplerNote(M, ui.metric));
   }
   /** Draws the scatter at the plot's real width; called on render and on resize. */
   function drawPick(): void {
@@ -2053,6 +2071,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const { s, list } = pick;
     const W = Math.max(280, svg.clientWidth || 600), H = svg.clientHeight || 320;
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    // A resize redraw keeps keyboard focus on the dot it was on.
+    pickFocus ??= (svg.querySelector(":focus") as SVGElement | null)?.dataset.pcard ?? null;
     svg.innerHTML = pickSvg(list, shownCand(s, list), W, H);
     // A dot picked from the keyboard keeps focus through the redraw that its click causes.
     if (pickFocus) { svg.querySelector<SVGElement>(`g.ts-pt[data-pcard="${pickFocus}"]`)?.focus({ preventScroll: true }); pickFocus = null; }
@@ -2087,7 +2107,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const yardKey = sel === "sn" ? null : yardstickOf(s, M, sel).key;
     const list = candidates(s, M);
     renderAnswer(s, M, list);
-    const simple = list.find((c) => c.simple) ?? list[0], best = list[0];
+    const simple = bestSimple(list), best = list[0];
     // A full bar is 1.5x the error of repeating the last cycle: one wild model must not squash the rest into dots.
     const top = 1.5;
     const dot = { good: "var(--ok)", okay: "var(--qa-warn)", poor: "var(--danger)", base: "var(--text-dim)" } as const;
@@ -2243,7 +2263,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     return value;
   }
   function uiChange(patch: Partial<UiState>): void {
-    if ("model" in patch) { arimaShown = false; arimaNote = ""; }
+    // Back to Auto keeps an ARIMA run Auto had switched to; any other choice of model replaces it.
+    if ("model" in patch) { arimaShown = patch.model === "auto" && arimaAuto && arimaLive(arimaAuto) ? arimaAuto : false; arimaNote = ""; arimaByHand = false; }
     Object.assign(ui, patch);
     if (snap) INS = makeInsights();
     invalidate("ui", "stat", "nav", "ov");
@@ -2589,7 +2610,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (ansShow) {
       let k = ansShow.dataset.ansShow!;
       const Mx = models();
-      if (Mx && k === Mx.auto[ui.metric].pick) k = "auto";
+      // Auto's own pick is Auto again, unless Auto has since switched to an ARIMA run: then it is a choice of its own.
+      if (Mx && k === Mx.auto[ui.metric].pick && !(arimaAuto && arimaLive(arimaAuto))) k = "auto";
       // A dot on the scatter updates the scatter in place; the buttons take you up to the chart.
       const stay = !!ansShow.dataset.ansStay;
       if (isArSlot(k)) showArima(k, !stay); else uiChange({ model: k as ModelKey | "auto" });

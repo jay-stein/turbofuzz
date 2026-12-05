@@ -114,7 +114,8 @@ test("AutoARIMA runs on request and returns the parameters, fit, residual check,
   await expect(page.locator(".ts-page .ts-pick-side")).toContainText("Why ARIMA(2,1,1)(0,1,0)[12]");
   await page.locator(".ts-fold[data-fold=hood]").click();
   await expect(page.locator(".ts-page [data-ref=heroBadge]")).toContainText("ARIMA(2,1,1)(0,1,0)[12]");
-  await expect(page.locator(".ts-page [data-ref=legend]")).toContainText("run by you");
+  // Picked by you, unless Auto had already switched to it for having the lowest error.
+  await expect(page.locator(".ts-page [data-ref=legend]")).toContainText(/picked by you|Auto · lowest error once the ARIMA search finished/);
   await expect(page.locator(".ts-page [data-ref=heroBadge]").getByRole("button", { name: /Show .* instead/ })).toBeVisible();
   const full = page.locator("[data-ref=board] tr[data-arima]");
   await expect(full).toHaveCount(1);

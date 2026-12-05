@@ -23,6 +23,12 @@ export const isArSlot = (x: string | undefined): x is ArSlot => x === "arima" ||
 /** One model as the list, the scatter and the side panel show it. ratio and held are against repeating the last cycle. */
 export type Cand = { id: string; key: ModelKey | null; name: string; plain: string; ratio: number; held: number | null; simple: boolean; arima: boolean; tag: string; verdict: Verdict | null };
 
+/**
+ * The best simple model: the simple one with the least error that beats repeating the last cycle, never that
+ * yardstick itself (1.00× by definition, so no choice). Null when no simple model beats it. list is lowest error first.
+ */
+export const bestSimple = (list: Cand[]): Cand | null => list.find((c) => c.simple && c.id !== "sn" && c.ratio < 1) ?? null;
+
 /** Units named by their column, never a bare word lifted from its name ("LBS"). HTML. */
 export function unitsOf(s: TsSnapshot): string { return s.cfg.agg === "count" ? "in rows" : `in the units of “${measureWord(s)}”`; }
 
@@ -143,7 +149,7 @@ function starPath(x: number, y: number): string {
  */
 export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number): string {
   const L = 62, R = 14, T = 14, B = 50;
-  const best = list[0]!, simple = list.find((c) => c.simple) ?? null;
+  const best = list[0]!, simple = bestSimple(list);
   const vals = list.flatMap((c) => [c.ratio, c.held ?? NaN]).filter(Number.isFinite);
   // One wild model must not squash the rest: the scale stops at 1.6×, and anything above sits on the edge with its value.
   const top = Math.min(1.6, Math.max(1.1, ...vals) + 0.05), lo = Math.max(0, Math.floor((Math.min(...vals) - 0.05) * 10) / 10);
@@ -159,7 +165,8 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
   let o = `<rect class="ts-pk-bg" x="${L}" y="${T}" width="${W - L - R}" height="${bottom - T}" rx="6"/>`;
   if (shown) o += `<rect class="ts-pk-shown-col" x="${x0(tierOfC(shown))}" y="${T}" width="${cw}" height="${bottom - T}"/>`;
   const goodY = sy(Math.min(top, best.ratio * 1.1)), simpleTiers = TIERS.indexOf("Combination");
-  if (goodY < bottom - 4 && simpleTiers > 0) o += `<rect class="ts-pk-good" x="${L}" y="${goodY}" width="${cw * simpleTiers}" height="${bottom - goodY}" rx="4"/><text class="ts-pk-zlab good" x="${L + 8}" y="${bottom - 7}">Simple and good enough</text>`;
+  const hasGood = goodY < bottom - 4 && simpleTiers > 0;
+  if (hasGood) o += `<rect class="ts-pk-good" x="${L}" y="${goodY}" width="${cw * simpleTiers}" height="${bottom - goodY}" rx="4"><title>Simple and good enough: a simple model within 10% of the lowest error</title></rect>`;
   const complexFrom = TIERS.indexOf("ARIMA");
   if (1 < top && complexFrom > 0) o += `<rect class="ts-pk-bad" x="${x0(complexFrom)}" y="${T}" width="${W - R - x0(complexFrom)}" height="${sy(1) - T}" rx="4"/><text class="ts-pk-zlab bad" x="${W - R - 8}" y="${T + 16}" text-anchor="end">Complex and no better</text>`;
   for (let v = Math.ceil(lo * 5) / 5; v <= top + 1e-9; v += 0.2) o += `<line class="ts-pk-grid" x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}"/><text class="ts-pk-tick" x="${L - 6}" y="${sy(v) + 4}" text-anchor="end">${v.toFixed(1)}×</text>`;
@@ -175,13 +182,30 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
   const labels: { y: number; x0: number; x1: number; html: string }[] = [], pinned: number[] = [];
   // The model we forecast with gets a tag above its dot (below, near the top edge), placed first so the others avoid it.
   const sp = shown ? pts.find((p) => p.c === shown) : undefined;
+  let tagBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
   if (sp) {
-    const tw = Math.max(96, sp.c.name.length * 7.2 + 20), above = sp.y - 54 >= T;
-    const tx = Math.max(L + 2, Math.min(W - R - tw - 2, sp.x - tw / 2)), ty = above ? sp.y - 54 : sp.y + 18;
-    const arrow = above ? `M${sp.x - 6} ${ty + 36}L${sp.x} ${ty + 43}L${sp.x + 6} ${ty + 36}Z` : `M${sp.x - 6} ${ty}L${sp.x} ${ty - 7}L${sp.x + 6} ${ty}Z`;
-    const name = sp.c.name.length > 30 ? sp.c.name.slice(0, 28) + "…" : sp.c.name;
+    const name = sp.c.name.length > 26 ? sp.c.name.slice(0, 24) + "…" : sp.c.name;
+    const tw = Math.max(96, name.length * 7.2 + 20);
+    // Above the dot, else below, centred or slid to one side: whichever covers the fewest other dots and whiskers.
+    const covers = (x: number, y: number): number => pts.filter((q) => q !== sp && q.x > x - 8 && q.x < x + tw + 8 && Math.min(q.y, q.yh ?? q.y) < y + 44 && Math.max(q.y, q.yh ?? q.y) > y - 8).length;
+    const spots = [-54, 18].flatMap((dy) => [0.5, 0.85, 0.15].map((f) => ({ above: dy < 0, tx: Math.max(L + 2, Math.min(W - R - tw - 2, sp.x - tw * f)), ty: sp.y + dy })))
+      .filter((p) => p.ty >= T && p.ty + 36 <= bottom);
+    const pickSpot = spots.map((p) => ({ ...p, n: covers(p.tx, p.ty) })).sort((a, b) => a.n - b.n)[0] ?? { above: true, tx: Math.max(L + 2, sp.x - tw / 2), ty: Math.max(T, sp.y - 54) };
+    const { above, tx, ty } = pickSpot;
+    const ax = Math.max(tx + 8, Math.min(tx + tw - 8, sp.x));
+    const arrow = above ? `M${ax - 6} ${ty + 36}L${sp.x} ${ty + 43}L${ax + 6} ${ty + 36}Z` : `M${ax - 6} ${ty}L${sp.x} ${ty - 7}L${ax + 6} ${ty}Z`;
     labels.push({ y: ty + 16, x0: tx, x1: tx + tw, html: `<g class="ts-pk-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="36" rx="6"/><path d="${arrow}"/><text class="ts-pk-tag-k" x="${tx + tw / 2}" y="${ty + 14}" text-anchor="middle">FORECASTING</text><text class="ts-pk-tag-n" x="${tx + tw / 2}" y="${ty + 29}" text-anchor="middle">${escapeHtml(name)}</text></g>` });
+    tagBox = { x0: tx, x1: tx + tw, y0: ty, y1: ty + 43 };
     labels.push({ y: ty + 31, x0: tx, x1: tx + tw, html: "" });
+  }
+  // The green corner's label: at its foot, its head or just above it, wherever no dot (the shown one has a 15 px ring)
+  // or the tag sits; left out when none is free, as the corner's colour and hover title still say it.
+  if (hasGood) {
+    const tb = tagBox as { x0: number; x1: number; y0: number; y1: number } | null;
+    const free = (y: number): boolean => !pts.some((q) => q.x < L + 180 && Math.abs(q.y - (y - 4)) < (q.c === shown ? 22 : 12))
+      && !(tb && tb.x0 < L + 175 && tb.y0 < y + 3 && y - 13 < tb.y1);
+    const ly = [bottom - 7, ...(bottom - goodY >= 34 ? [goodY + 15] : []), goodY - 5].find(free);
+    if (ly !== undefined) o += `<text class="ts-pk-zlab good" x="${L + 8}" y="${ly}">Simple and good enough</text>`;
   }
   for (const p of pts) {
     const c = p.c, id = c.id, isShown = c === shown;
@@ -223,7 +247,7 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
  * best simple model and the lowest-error one, each with what it is good for.
  */
 export function pickSideHtml(list: Cand[], shown: Cand, why: string, backToAuto: boolean, note: { key: ModelKey; text: string } | null): string {
-  const best = list[0]!, simple = list.find((c) => c.simple) ?? null;
+  const best = list[0]!, simple = bestSimple(list);
   const simpleWhat = (c: Cand): string => (note && note.key === c.key ? escapeHtml(note.text) : c.ratio <= best.ratio * 1.1 ? "Simplest that is good enough" : "The best of the simple models");
   const x = (v: number | null): string => (v !== null && Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
   const slipped = (c: Cand): boolean => c.held !== null && c.held > c.ratio * 1.05;
@@ -233,8 +257,9 @@ export function pickSideHtml(list: Cand[], shown: Cand, why: string, backToAuto:
     best !== shown ? go(best, "◆", "best", slipped(best) ? "Lowest error, but slipped on held-back data" : "Lowest error") : "",
     backToAuto ? '<button type="button" class="ts-ghost ts-choice" data-ans-show="auto"><span>Back to Auto</span></button>' : "",
   ].join("");
+  const noSimple = simple ? "" : '<p class="ts-note">No simple model does better than repeating the last cycle here.</p>';
   return `<div class="ts-pick-kick">Why ${escapeHtml(shown.name)}</div><p class="ts-why">${why}</p>`
-    + (others ? `<div class="ts-pick-kick">Other good choices</div><div class="ts-pick-go">${others}</div>` : "");
+    + (others || noSimple ? `<div class="ts-pick-kick">Other good choices</div>${noSimple}<div class="ts-pick-go">${others}</div>` : "");
 }
 
 export type SearchState = "done" | "running" | "waiting" | "failed";
