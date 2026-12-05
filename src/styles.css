@@ -6836,6 +6836,41 @@ tr.views-drop-after > td {
 .rel-net-item { font: inherit; font-size: var(--fs-sm); text-align: left; background: none; border: 0; padding: 3px 4px; border-radius: 5px; color: var(--text); cursor: pointer; }
 .rel-net-item:hover, .rel-net-item:focus-visible { background: var(--panel-2); }
 
+/* What drives a number: ranked bars (pale = all rows, solid = new rows) and a detail panel of group averages. */
+.rel-drivers-controls { display: flex; align-items: center; gap: 10px; }
+.rel-drivers-pick { font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
+.rel-drivers-pick select { font: inherit; font-weight: 400; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+.rel-drivers-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .rel-drivers-body { grid-template-columns: minmax(0, 1fr); } }
+.rel-drivers-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rel-drivers-row { width: 100%; display: grid; grid-template-columns: minmax(110px, 1.1fr) minmax(80px, 1.4fr) 3.4em 4.2em; align-items: center; gap: 10px; font: inherit; font-size: var(--fs-sm); text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 5px 6px; color: var(--text); cursor: pointer; }
+.rel-drivers-row:hover, .rel-drivers-row:focus-visible { background: var(--panel-2); }
+.rel-drivers-row[aria-pressed="true"] { border-color: #7c3aed; background: color-mix(in srgb, #7c3aed 8%, var(--panel)); }
+.rel-drivers-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-drivers-name small { color: var(--text-dim); }
+.rel-drivers-name .rel-drivers-also { display: block; overflow: hidden; text-overflow: ellipsis; }
+.rel-drivers-bar { display: block; width: 100%; height: 10px; }
+.rel-drivers-bar .all { fill: color-mix(in srgb, #7c3aed 22%, transparent); }
+.rel-drivers-bar .fresh { fill: #7c3aed; }
+.rel-drivers-val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.rel-drivers-row .rel-tag { justify-self: start; }
+.rel-drivers-detail { display: flex; flex-direction: column; gap: 8px; }
+.rel-drivers-detail h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.rel-drivers-detail p { margin: 0; }
+.rel-drivers-warn { color: var(--qa-warn); }
+.rel-drivers-fig { margin: 0; }
+.rel-drivers-groups { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
+.rel-drivers-groups li { display: grid; grid-template-columns: minmax(70px, 1fr) 180px 4.5em 6.5em; align-items: center; gap: 8px; }
+.rel-drivers-g { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-drivers-m { text-align: right; font-variant-numeric: tabular-nums; }
+.rel-drivers-groups small { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.rel-drivers-dot { display: block; width: 180px; height: 12px; }
+.rel-drivers-dot .avg { stroke: var(--text-dim); stroke-width: 1; stroke-dasharray: 2 2; }
+.rel-drivers-dot line.up { stroke: rgb(220 38 38); stroke-width: 2; }
+.rel-drivers-dot line.down { stroke: rgb(37 99 235); stroke-width: 2; }
+.rel-drivers-dot circle.up { fill: rgb(220 38 38); }
+.rel-drivers-dot circle.down { fill: rgb(37 99 235); }
+
 /* Hierarchies: the tentacle tree. Thickness comes from the stroke-width attribute, colour by depth here. */
 .rel-tree-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .rel-tree-chains { display: flex; flex-wrap: wrap; gap: 6px; }

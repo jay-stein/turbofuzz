@@ -12,6 +12,7 @@ import type { PivotDef, PivotResult } from "../data/pivot.js";
 import type { PairOperator } from "../data/pair-checks.js";
 import type { Rule, RuleResult } from "../data/rules.js";
 import type { DependencyPair } from "../data/dependencies.js";
+import type { DriversResult } from "../data/drivers.js";
 import type { HierNode } from "../data/hierarchy.js";
 import type { GroupAnomalyPair } from "../data/group-anomalies.js";
 import type { ColumnNetworkResult } from "../data/column-network.js";
@@ -989,6 +990,21 @@ export interface DependenciesMessage {
   ms: number;
 }
 
+/** "What drives a number?": each candidate's share of the target's variance, on all rows and on new rows. */
+export type GetDriversRequest = {
+  type: "getDrivers";
+  requestId: number;
+  target: number;
+  candidates: { column: number; kind: "number" | "category" }[];
+};
+
+export interface DriversMessage {
+  type: "drivers";
+  requestId: number;
+  result: DriversResult;
+  ms: number;
+}
+
 /** A chain of nested columns (top level first), totalled down each branch, for the hierarchy tree. */
 export type GetHierarchyRequest = {
   type: "getHierarchy";
@@ -1869,6 +1885,7 @@ export type WorkerRequest =
   | GetClusterAnalysisRequest
   | GetDependenciesRequest
   | GetHierarchyRequest
+  | GetDriversRequest
   | GetRelationshipsRequest
   | GetTimeSeriesRequest
   | GetTimeSeriesExampleRequest
@@ -2171,6 +2188,7 @@ export type WorkerResponse =
   | ClusterAnalysisMessage
   | DependenciesMessage
   | HierarchyMessage
+  | DriversMessage
   | RelationshipsMessage
   | TimeSeriesMessage
   | TimeSeriesExampleMessage

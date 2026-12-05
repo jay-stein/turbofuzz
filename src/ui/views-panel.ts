@@ -1537,6 +1537,23 @@ export class ViewsPanel {
     this.refresh();
   }
 
+  /** A new view: the average of a number for each value of a column, and the rows behind it (Relationships). */
+  addGroupedView(dimension: number, measure: number): void {
+    if (this.views.length >= MAX_VIEWS) return;
+    this.started = true;
+    const entry = this.blankView();
+    entry.def.id = `view-${this.views.length + 1}-${Date.now().toString(36)}`;
+    entry.def.dimensions = [{ column: dimension, by: "value" }];
+    entry.def.measures = [{ column: measure, agg: "mean" }, { column: null, agg: "count" }];
+    entry.def.name = `Average of ${this.metas[measure]?.name ?? "value"} by ${this.metas[dimension]?.name ?? "group"}`;
+    entry.def.sort = { key: "m0", dir: "desc" };
+    this.views.push(entry);
+    this.active = this.views.length - 1;
+    this.options.onViewsChanged?.();
+    this.refresh();
+    this.render();
+  }
+
   private renderActions(): void {
     clear(this.actionsEl);
     clear(this.optionsEl);

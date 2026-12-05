@@ -2482,6 +2482,10 @@ column at a time.
 Mock-up the owner signed off: https://claude.ai/artifact/UvbEteRdwtZQDxoxbToPTy.
 Decisions: memory `decision-relationships-overhaul`.
 
+**Progress (2026-12-05).** Steps 0–4 done: own class (5c3425d), correlation map (0532de3), network (193bd69,
+49d211a), tentacle tree (20a92f3), What drives a number? (this commit). Next: step 5, text findings. The tree still
+lacks the "Open all" button the decision memory names.
+
 **Order on the page.** Headline cards (three findings with actions) → the two lead features, **How the number
 columns move together** (the correlation map) and **The whole table as a network** → "Next look": **Hierarchies**
 (the tentacle tree only) and **What drives a number?** → "Also on this page": text findings, also worth knowing →

@@ -5143,6 +5143,17 @@ export class App {
         this.chartsPanel?.addChart({ kind: "scatter", x, y });
       },
       requestHierarchy: (columns, measure) => this.client.getHierarchy(columns, measure).catch(() => null),
+      requestDrivers: (target, candidates) => this.client.getDrivers(target, candidates).catch(() => null),
+      onPivot: (dimension, measure) => {
+        this.ensureViews();
+        this.setView("views");
+        this.viewsPanel?.addGroupedView(dimension, measure);
+      },
+      onBox: (values, groups) => {
+        this.ensureCharts();
+        this.setView("chart");
+        this.chartsPanel?.addChart({ kind: "box", x: values, y: groups });
+      },
     });
     this.relationshipsPanel.setData(this.metas, stats, this.rowCount, this.resultCount);
   }

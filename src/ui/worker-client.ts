@@ -48,6 +48,7 @@ import type {
   DatasetStatsMessage,
   DependenciesMessage,
   HierarchyMessage,
+  DriversMessage,
   DistributionChangesMessage,
   GridCountsMessage,
   KeyDuplicatesMessage,
@@ -519,6 +520,11 @@ export class SearchWorkerClient {
 
   getDependencies(respectFilters = true): Promise<DependenciesMessage> {
     return this.request<DependenciesMessage>({ type: "getDependencies", respectFilters });
+  }
+
+  /** Each candidate column's share of a number column's variance, on all rows and on new rows. */
+  getDrivers(target: number, candidates: { column: number; kind: "number" | "category" }[]): Promise<DriversMessage> {
+    return this.request<DriversMessage>({ type: "getDrivers", target, candidates });
   }
 
   /** A chain of nested columns on the current rows, sized by rows or by the sum of `measure`. */

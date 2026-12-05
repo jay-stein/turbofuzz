@@ -6,12 +6,13 @@
  */
 
 import type { DatasetStats } from "../data/stats.js";
-import type { ColumnMeta, ColumnNetworkMessage, CorrelationMessage, DependenciesMessage, HierarchyMessage } from "../worker/protocol.js";
+import type { ColumnMeta, ColumnNetworkMessage, CorrelationMessage, DependenciesMessage, DriversMessage, HierarchyMessage } from "../worker/protocol.js";
 import { el } from "./dom.js";
 import { OutliersPanel, type OutliersPanelOptions } from "./outliers-panel.js";
 import { pageHead } from "./page-head.js";
 import { CorrelationMap } from "./relationships-corr.js";
-import { buildLinks } from "./relationships-links.js";
+import { DriverPanel, type DriverCandidate } from "./relationships-drivers.js";
+import { buildLinks, leftOut, roleOf, type Link } from "./relationships-links.js";
 import { ColumnNetwork } from "./relationships-net.js";
 import { HierarchyTree, hierarchyChains } from "./relationships-tree.js";
 import { correlationColumns } from "./tab-availability.js";
@@ -23,6 +24,12 @@ export interface RelationshipsPageOptions extends OutliersPanelOptions {
   onScatter(x: number, y: number): void;
   /** A chain of nested columns on the current rows, sized by rows or by the sum of `measure`. */
   requestHierarchy(columns: number[], measure?: number): Promise<HierarchyMessage | null>;
+  /** Each candidate's share of a number column's variance, on all rows and on new rows. */
+  requestDrivers(target: number, candidates: DriverCandidate[]): Promise<DriversMessage | null>;
+  /** Opens a Pivot View: the average of `measure` for each value of `dimension`. */
+  onPivot(dimension: number, measure: number): void;
+  /** Opens a box plot of `values` split by the category `groups`. */
+  onBox(values: number, groups: number): void;
 }
 
 export class RelationshipsPage {
@@ -33,6 +40,7 @@ export class RelationshipsPage {
   private readonly corr: CorrelationMap;
   private readonly net = new ColumnNetwork();
   private readonly tree: HierarchyTree;
+  private readonly drivers: DriverPanel;
   private metas: readonly ColumnMeta[] = [];
   private rowCount = 0;
   /** The rows the filters leave: a new count means the analysis must run again. */
@@ -50,7 +58,13 @@ export class RelationshipsPage {
     root.classList.add("relationships-page");
     this.corr = new CorrelationMap({ onScatter: (x, y) => options.onScatter(x, y) });
     this.tree = new HierarchyTree((columns, measure) => options.requestHierarchy(columns, measure));
-    this.main.append(this.corr.element, this.net.element, this.tree.element);
+    this.drivers = new DriverPanel({
+      request: (target, candidates) => options.requestDrivers(target, candidates),
+      onPivot: (dimension, measure) => options.onPivot(dimension, measure),
+      onBox: (values, groups) => options.onBox(values, groups),
+      onScatter: (x, y) => options.onScatter(x, y),
+    });
+    this.main.append(this.corr.element, this.net.element, this.tree.element, this.drivers.element);
     const host = el("div", { class: "rel-analysts-body" });
     // Open for now: until the new sections land, the old views are still a working part of the page.
     const fold = el("details", { class: "rel-analysts", open: "" }, [
@@ -110,6 +124,7 @@ export class RelationshipsPage {
     this.corr.set(null, true, indexes.length, scores);
     this.net.set(null, true);
     this.tree.set(null, true);
+    this.drivers.set(null, true);
     const fresh = (): boolean => token === this.token;
     const corr = this.options.requestCorrelationMap().catch(() => null);
     const deps = this.shared("deps:true", () => this.options.requestDependencies(true)).catch(() => null) as Promise<DependenciesMessage | null>;
@@ -124,6 +139,32 @@ export class RelationshipsPage {
       const unsummable = new Set(model.links.flatMap((l) => (l.kind === "same" ? [l.a] : l.kind === "code" ? [l.a, l.b] : [])));
       const measures = indexes.filter((c) => !scores.includes(this.metas[c]?.name ?? "") && !unsummable.has(c));
       this.tree.set(hierarchyChains(model.links, this.metas), false, this.metas, measures);
+      // Any measured number or score can be explained; a rating (wine quality) is often the very outcome.
+      const isScore = (c: number): boolean => scores.includes(this.metas[c]?.name ?? "");
+      const targets = indexes.filter((c) => !unsummable.has(c)).sort((p, q) => Number(isScore(q)) - Number(isScore(p)));
+      const pairs = new Set(model.links.filter((l) => l.kind === "code" || l.kind === "rollup" || l.kind === "rule").map((l) => `${Math.min(l.a, l.b)}:${Math.max(l.a, l.b)}`));
+      this.drivers.set({
+        metas: this.metas,
+        targets,
+        candidates: (target) => this.driverCandidates(target, model.links, isScore),
+        related: (a, b) => pairs.has(`${Math.min(a, b)}:${Math.max(a, b)}`),
+      }, false);
     });
+  }
+
+  /**
+   * The columns to rank against one number: numbers and scores as numbers, categories and short text as groups.
+   * Left out: bookkeeping and free text, IDs and dates, and the target's own copy in other units (it explains all).
+   */
+  private driverCandidates(target: number, links: readonly Link[], isScore: (c: number) => boolean): DriverCandidate[] {
+    const copies = new Set(links.filter((l) => l.kind === "same" && (l.a === target || l.b === target)).flatMap((l) => [l.a, l.b]));
+    const out: DriverCandidate[] = [];
+    this.metas.forEach((meta, c) => {
+      if (c === target || copies.has(c) || leftOut(meta, this.rowCount)) return;
+      const role = roleOf(meta);
+      if (role === "number" || isScore(c)) out.push({ column: c, kind: "number" });
+      else if ((role === "category" || role === "text") && meta.stats.distinct >= 2) out.push({ column: c, kind: "category" });
+    });
+    return out;
   }
 }

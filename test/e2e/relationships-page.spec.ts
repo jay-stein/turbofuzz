@@ -10,11 +10,12 @@ function csv(): string {
   const rows = ["spend,visits,price,weight_lb,weight_t,city,region"];
   const cities = [["Leeds", "North"], ["York", "North"], ["Bath", "South"], ["Exeter", "South"], ["Ely", "East"], ["Diss", "East"]];
   for (let i = 0; i < 300; i++) {
-    const spend = 100 + i * 3 + ((i * 7919) % 41);
+    const [city, region] = cities[(i * 7) % 6]!;
+    // The South spends 300 more and the East 600 more, so region drives spend.
+    const spend = 100 + i * 3 + ((i * 7919) % 41) + (region === "South" ? 300 : region === "East" ? 600 : 0);
     const visits = Math.round(spend / 10 + ((i * 104729) % 61));
     const price = 500 - spend / 2 + ((i * 2654435761) % 301);
     const lb = 1000 + ((i * 31) % 500) * 12;
-    const [city, region] = cities[(i * 7) % 6]!;
     rows.push(`${spend},${visits},${price.toFixed(1)},${lb},${(lb / 2204.62).toFixed(2)},${city},${region}`);
   }
   return rows.join("\n");
@@ -95,6 +96,33 @@ test("the hierarchy tree nests city in region, opens a branch and sizes by a num
   await tree.getByLabel("Size by").selectOption({ label: "Sum of spend" });
   await expect(tree.locator(".rel-tree-node.d0")).not.toHaveAttribute("aria-label", /: 300,/);
   await expect(tree.locator(".rel-tree-node.d2")).toHaveCount(4);
+});
+
+test("what drives a number ranks the columns, reads one, and opens its averages in the Pivot View", async ({ page }) => {
+  await open(page);
+  const drivers = page.locator(".rel-drivers");
+  await expect(drivers.getByRole("heading", { name: "What drives a number?" })).toBeVisible({ timeout: 30_000 });
+  await drivers.getByLabel("Number to explain").selectOption({ label: "spend" });
+  // Visits rise with spend: ranked first, and it holds on rows the fit never saw.
+  const first = drivers.locator(".rel-drivers-row").first();
+  await expect(first).toHaveAttribute("aria-label", /^visits: \d+% on new rows, \d+% on all rows, holds$/);
+  // weight_t is weight_lb in other units: one line, never both.
+  await expect(drivers.locator(".rel-drivers-row", { hasText: "weight_t" })).toHaveCount(0);
+  await first.click();
+  const detail = drivers.locator(".rel-drivers-detail");
+  await expect(detail.locator("h3")).toHaveText("visits → spend");
+  await expect(detail).toContainText(/Each 1 more of visits goes with [\d.,]+ more spend/);
+  await expect(detail.locator(".rel-drivers-groups li")).toHaveCount(5);
+  await expect(detail.getByRole("button", { name: "Scatter plot" })).toBeVisible();
+  // A category: region drives spend; its group averages, and on to the Pivot View.
+  const region = drivers.locator(".rel-drivers-row", { hasText: /^region/ });
+  await expect(region).toHaveAttribute("aria-label", /^region: \d+% on new rows, \d+% on all rows, holds$/);
+  await region.click();
+  await expect(detail.locator("h3")).toHaveText("region → spend");
+  await expect(detail.locator(".rel-drivers-groups li")).toHaveCount(3);
+  await expect(detail.locator(".rel-drivers-g")).toHaveText(["East", "North", "South"]);
+  await detail.getByRole("button", { name: "Averages in the Pivot View" }).click();
+  await expect(page.getByRole("tab", { name: /Pivot/ })).toHaveAttribute("aria-selected", "true");
 });
 
 test("the previous views are still on the page, under All pairs and methods", async ({ page }) => {

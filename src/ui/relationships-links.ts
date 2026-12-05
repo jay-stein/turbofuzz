@@ -85,16 +85,17 @@ export function namesCodeAndName(x: string, y: string): boolean {
   return short.every((t) => long.includes(t)) && extra.length > 0 && extra.some((t) => CODEISH.test(t));
 }
 
+/** Bookkeeping columns and free text (almost every value different) say nothing to act on in a relationship. */
+export function leftOut(meta: ColumnMeta | undefined, rowCount: number): boolean {
+  if (meta === undefined) return true;
+  if (BOOKKEEPING.test(meta.name)) return true;
+  return roleOf(meta) === "text" && rowCount > 20 && meta.stats.distinct > rowCount * 0.5;
+}
+
 export function buildLinks({ metas, rowCount, corr, deps, net, scores = [] }: LinkInput): { nodes: LinkNode[]; links: Link[] } {
   const name = (c: number): string => metas[c]?.name ?? `Column ${c + 1}`;
   const distinct = (c: number): number => metas[c]?.stats.distinct ?? 0;
-  // Bookkeeping columns and free text (almost every value different) say nothing to act on in this picture.
-  const skip = (c: number): boolean => {
-    const meta = metas[c];
-    if (meta === undefined) return true;
-    if (BOOKKEEPING.test(meta.name)) return true;
-    return roleOf(meta) === "text" && rowCount > 20 && meta.stats.distinct > rowCount * 0.5;
-  };
+  const skip = (c: number): boolean => leftOut(metas[c], rowCount);
   const isScore = (c: number): boolean => scores.includes(name(c));
   const best = new Map<string, Link>();
   const add = (link: Link): void => {
