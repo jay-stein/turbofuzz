@@ -16939,7 +16939,19 @@ button.qp-tile:hover {
 
 /* The verdict line: the checks fold into one summary row */
 .ts-why { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--text); }
-.ts-why-alt { display: block; margin-top: 2px; }
+.ts-pick-side .ts-why { margin: 2px 0 12px; font-size: 14px; }
+.ts-pick-side .ts-pick-go { margin-top: 4px; }
+.ts-choice.simple { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); background: color-mix(in srgb, var(--ok) 7%, var(--panel)); }
+.ts-choice > span { font-weight: 600; }
+.ts-choice.simple i { color: var(--ok); font-style: normal; }
+.ts-choice.best i { color: var(--ts-forecast); font-style: normal; }
+/* Under the hood: a bold heading over the evidence cards, and the background searches' status line. */
+.ts-hood-title { margin: 22px 0 4px; font-size: 18px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.ts-hood-title span { font-size: 13px; font-weight: 500; color: var(--accent); }
+.ts-fold-body > .ts-hero-badge { margin: 0 0 12px; font-size: 13px; }
+.ts-srch.done { color: var(--ok-text); }
+.ts-srch.running { color: var(--ts-forecast); }
+.ts-srch.failed { color: var(--danger); }
 .ts-badge-more { margin-top: 4px; }
 .ts-badge-more > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; cursor: pointer; list-style: none; font-size: 12px; color: var(--ts-dim); }
 .ts-badge-more > summary::-webkit-details-marker { display: none; }

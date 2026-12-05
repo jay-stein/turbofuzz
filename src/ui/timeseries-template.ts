@@ -67,7 +67,6 @@ export const TEMPLATE = `
             <button class="ts-ghost" type="button" data-ref="tableBtn" aria-expanded="false" title="The numbers behind the chart, one row per period in view: actuals, filled periods and the forecast">Show data table</button>
           </div>
         </div>
-        <div class="ts-hero-badge" data-ref="heroBadge" hidden></div>
         <button type="button" class="ts-link ts-herofold" data-ref="heroFold" hidden aria-expanded="false"></button>
         <div class="ts-hero" data-ref="hero">
           <canvas data-ref="heroCanvas" aria-hidden="true"></canvas>
@@ -92,27 +91,15 @@ export const TEMPLATE = `
         <div class="ts-patgrid ts-seasonfigs" data-ref="seasonFigs"></div>
       </section>
       <section class="ts-card ts-panel" data-panel="forecast" hidden>
-        <div class="ts-panel-head"><h3>Models</h3><p>Drag the split line on the chart to backtest from any date, or the handle at the end of the band to change how far ahead it forecasts. Hover a model to compare it.</p></div>
         <div class="ts-answer" data-ref="answer" aria-live="polite"></div>
-        <button class="ts-fold" type="button" data-fold="compare" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><b>All models, ranked</b><span class="ts-note">Lowest error first: click a row to see its forecast</span></button>
+        <h3 class="ts-hood-title">Under the hood <span>the full evidence: open any card</span></h3>
+        <button class="ts-fold" type="button" data-fold="compare" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><b>All models, ranked</b><span class="ts-note">Backtest and held-back error for every model, lowest first: click a row to see its forecast, hover for its fitted values</span></button>
         <div class="ts-fold-body" data-ref="foldCompare" hidden>
         <div class="ts-boardwrap"><table class="ts-board ts-board-compact" data-ref="boardCompact" aria-label="Models, compared"></table></div>
         </div>
-        <button class="ts-fold" type="button" data-fold="compute" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><svg class="ts-fold-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5A3 3 0 0 0 6.3 4.3 3.5 3.5 0 0 0 4 8a3.5 3.5 0 0 0 .8 2.3A3.6 3.6 0 0 0 4 12.5a3.5 3.5 0 0 0 2 3.2A3.2 3.2 0 0 0 9 19.5a3 3 0 0 0 3-2.2V5.5Z"/><path d="M12 5.5a3 3 0 0 1 5.7-1.2A3.5 3.5 0 0 1 20 8a3.5 3.5 0 0 1-.8 2.3 3.6 3.6 0 0 1 .8 2.2 3.5 3.5 0 0 1-2 3.2 3.2 3.2 0 0 1-3 3.8 3 3 0 0 1-3-2.2V5.5Z"/><path d="M8 9.5a2 2 0 0 1 2-1M16 9.5a2 2 0 0 0-2-1M8 14a2.2 2.2 0 0 0 2.2 1.2M16 14a2.2 2.2 0 0 1-2.2 1.2"/></svg><b>Compute-intense models</b><span class="ts-note">AutoARIMA, then DV-ARIMA, run by themselves in the background; each joins the ranked list when it finishes</span></button>
-        <div class="ts-fold-body" data-ref="foldCompute" hidden>
-        <div class="ts-arima">
-          <div class="ts-arima-bar">
-            <button class="ts-ghost ts-deep-btn" type="button" data-ref="arimaBtn" title="Searches seasonal ARIMA models for this series by the textbook's method (R's auto.arima) and reports the one it settles on, with its parameters. It starts by itself whenever the series changes; this runs it again. No time limit.">AutoARIMA…</button>
-            <button class="ts-ghost ts-deep-btn" type="button" data-ref="arimaVoteBtn" title="DV-ARIMA: the same search, but the differencing is chosen by a vote on forecasts of your own history, not only by the unit-root test, and the forecast averages the choices. About 2 to 3% better on archive series, not on every series, and 3 to 5 times slower. It runs by itself in the background after AutoARIMA. Not used with Search every order.">DV-ARIMA…</button>
-            <label class="ts-check" title="AutoARIMA normally searches step by step: it starts from a few standard models and only tries the neighbours of the best one so far. This tests every combination instead (up to ARIMA(5,d,5)(2,D,2)). It is much slower and usually lands on the same model, so tick it only if the quick result looks wrong."><input type="checkbox" data-ref="arimaAll"> Search every order (slower, rarely changes the answer)</label>
-            <span class="ts-note">AutoARIMA searches for the best-fitting ARIMA model and starts by itself; DV-ARIMA chooses the differencing by a forecast vote instead and follows it in the background. Each is ranked with the other models when it finishes. "Search every order" checks all combinations instead of stepping outward from the best: slower, and it usually finds the same model.</span>
-          </div>
-          <div class="ts-arima-run" data-ref="arimaRun" hidden role="status" aria-live="polite"><span class="ts-donut" aria-hidden="true"></span><div class="ts-arima-prog" data-ref="arimaProg"></div><button class="ts-ghost" type="button" data-ref="arimaCancel">Stop</button></div>
-          <div class="ts-arima-out" data-ref="arimaOut" hidden></div>
-        </div>
-        </div>
-        <button class="ts-fold" type="button" data-fold="hood" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><b>Under the hood</b><span class="ts-note">Checks, validation, flexibility and the model card, for analysts</span></button>
+        <button class="ts-fold" type="button" data-fold="hood" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><b>How it was checked</b><span class="ts-note">The three checks, backtest folds, the held-back stretch, every measure, transforms and the model card</span></button>
         <div class="ts-fold-body" data-ref="foldHood" hidden>
+        <div class="ts-hero-badge" data-ref="heroBadge" hidden></div>
         <div class="ts-hood-controls">
           <div class="ts-ctl"><span title="A power transformation makes swings that grow with the level steadier before the smoothing and regression models learn. Off by default: on five monthly benchmark sets it did not help.">Transform</span><div class="ts-seg" data-ref="trSeg" role="group" aria-label="Transformation"><button type="button" data-tr="none" title="Models learn from the series as it is">None</button><button type="button" data-tr="auto" title="Box-Cox, with the power chosen by Guerrero's method on the history before the first fold">Box-Cox (auto)</button><button type="button" data-tr="log" title="The natural log: swings that grow in proportion to the level become steady">Log</button></div></div>
           <div class="ts-ctl"><span>Validate</span><div class="ts-seg" data-ref="cvSeg" role="group" aria-label="Validation window"><button type="button" data-cv="expanding" title="Each backtest trains on everything before it">Expanding window</button><button type="button" data-cv="rolling" title="Each backtest trains on a fixed-length window that slides forward">Rolling window</button></div></div>
@@ -132,6 +119,19 @@ export const TEMPLATE = `
           <div class="ts-flexcurve" data-ref="flexCurve" hidden></div>
         </div>
         <dl class="ts-modelcard" data-ref="modelCard"></dl>
+        </div>
+        <button class="ts-fold" type="button" data-fold="compute" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><svg class="ts-fold-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5A3 3 0 0 0 6.3 4.3 3.5 3.5 0 0 0 4 8a3.5 3.5 0 0 0 .8 2.3A3.6 3.6 0 0 0 4 12.5a3.5 3.5 0 0 0 2 3.2A3.2 3.2 0 0 0 9 19.5a3 3 0 0 0 3-2.2V5.5Z"/><path d="M12 5.5a3 3 0 0 1 5.7-1.2A3.5 3.5 0 0 1 20 8a3.5 3.5 0 0 1-.8 2.3 3.6 3.6 0 0 1 .8 2.2 3.5 3.5 0 0 1-2 3.2 3.2 3.2 0 0 1-3 3.8 3 3 0 0 1-3-2.2V5.5Z"/><path d="M8 9.5a2 2 0 0 1 2-1M16 9.5a2 2 0 0 0-2-1M8 14a2.2 2.2 0 0 0 2.2 1.2M16 14a2.2 2.2 0 0 1-2.2 1.2"/></svg><b>Background searches</b><span class="ts-note" data-ref="computeNote">AutoARIMA, then DV-ARIMA and the Deep check, run by themselves; each joins the ranking when it finishes</span></button>
+        <div class="ts-fold-body" data-ref="foldCompute" hidden>
+        <div class="ts-arima">
+          <div class="ts-arima-bar">
+            <button class="ts-ghost ts-deep-btn" type="button" data-ref="arimaBtn" title="Searches seasonal ARIMA models for this series by the textbook's method (R's auto.arima) and reports the one it settles on, with its parameters. It starts by itself whenever the series changes; this runs it again. No time limit.">AutoARIMA…</button>
+            <button class="ts-ghost ts-deep-btn" type="button" data-ref="arimaVoteBtn" title="DV-ARIMA: the same search, but the differencing is chosen by a vote on forecasts of your own history, not only by the unit-root test, and the forecast averages the choices. About 2 to 3% better on archive series, not on every series, and 3 to 5 times slower. It runs by itself in the background after AutoARIMA. Not used with Search every order.">DV-ARIMA…</button>
+            <label class="ts-check" title="AutoARIMA normally searches step by step: it starts from a few standard models and only tries the neighbours of the best one so far. This tests every combination instead (up to ARIMA(5,d,5)(2,D,2)). It is much slower and usually lands on the same model, so tick it only if the quick result looks wrong."><input type="checkbox" data-ref="arimaAll"> Search every order (slower, rarely changes the answer)</label>
+            <span class="ts-note">AutoARIMA searches for the best-fitting ARIMA model and starts by itself; DV-ARIMA chooses the differencing by a forecast vote instead and follows it in the background. Each is ranked with the other models when it finishes. "Search every order" checks all combinations instead of stepping outward from the best: slower, and it usually finds the same model.</span>
+          </div>
+          <div class="ts-arima-run" data-ref="arimaRun" hidden role="status" aria-live="polite"><span class="ts-donut" aria-hidden="true"></span><div class="ts-arima-prog" data-ref="arimaProg"></div><button class="ts-ghost" type="button" data-ref="arimaCancel">Stop</button></div>
+          <div class="ts-arima-out" data-ref="arimaOut" hidden></div>
+        </div>
         </div>
       </section>
       <section class="ts-card ts-panel" data-panel="patterns" hidden>

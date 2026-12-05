@@ -22,7 +22,7 @@ async function open(page: Page): Promise<void> {
   await page.keyboard.press("Escape");
   await page.locator(".view-tabs button", { hasText: "Time Series" }).first().click();
   await page.locator(".ts-modes [data-mode=forecast]").click();
-  await expect(page.locator(".ts-page [data-ref=heroBadge]")).toBeVisible();
+  await expect(page.locator(".ts-page [data-ref=answer] .ts-pick-side")).toBeVisible();
   await page.locator(".ts-fold[data-fold=compute]").click();
 }
 /** Opens All models, ranked, unless it already is. */
@@ -73,8 +73,8 @@ test("AutoARIMA runs on request and returns the parameters, fit, residual check,
   await open(page);
   const out = page.locator(".ts-page [data-ref=arimaOut]");
   await expect(out).toBeHidden();
-  // The deep runs have a section of their own, between Compare models and Under the hood.
-  await expect(page.locator(".ts-page .ts-fold b")).toHaveText(["All models, ranked", "Compute-intense models", "Under the hood"]);
+  // The searches have a card of their own under the hood, after the ranking and the checks.
+  await expect(page.locator(".ts-page .ts-fold b")).toHaveText(["All models, ranked", "How it was checked", "Background searches"]);
   await expect(page.locator(".ts-page .ts-fold[data-fold=compute]")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator(".ts-page [data-ref=arimaVoteBtn]")).toHaveText("DV-ARIMA…");
   // Plain auto.arima, to compare with R: the differencing vote is its own button, with its own test below.
@@ -109,7 +109,10 @@ test("AutoARIMA runs on request and returns the parameters, fit, residual check,
   await expect(lb).toContainText(/beat|behind|Not tested/);
   await expect(lb.locator(".ts-autotag")).toHaveText(/AutoARIMA|DV-ARIMA/);
   // Clicking its row puts its forecast on the chart; the parameters stay one click away.
+  await openRanked(page);
   await lb.locator(".ts-mname").click();
+  await expect(page.locator(".ts-page .ts-pick-side")).toContainText("Why ARIMA(2,1,1)(0,1,0)[12]");
+  await page.locator(".ts-fold[data-fold=hood]").click();
   await expect(page.locator(".ts-page [data-ref=heroBadge]")).toContainText("ARIMA(2,1,1)(0,1,0)[12]");
   await expect(page.locator(".ts-page [data-ref=legend]")).toContainText("run by you");
   await expect(page.locator(".ts-page [data-ref=heroBadge]").getByRole("button", { name: /Show .* instead/ })).toBeVisible();
@@ -117,8 +120,7 @@ test("AutoARIMA runs on request and returns the parameters, fit, residual check,
   await expect(full).toHaveCount(1);
   await expect(full).toContainText(/Run by you/);
   await expect(full).toContainText(/\d of \d/);
-  // Changing what is plotted retires the row: it belongs to the series it was run on (the Transform control is under the hood).
-  await page.locator(".ts-fold[data-fold=hood]").click();
+  // Changing what is plotted retires the row: it belongs to the series it was run on (the Transform control is in How it was checked).
   await page.locator(".ts-page [data-ref=trSeg] button[data-tr=log]").click();
   await expect(page.locator("[data-ref=boardCompact] tr[data-arima]")).toHaveCount(0);
 });

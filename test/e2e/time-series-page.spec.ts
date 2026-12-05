@@ -314,8 +314,8 @@ test("the simple method a forecast is judged against is named in the badge, tagg
   await page.locator(".ts-modes [data-mode=forecast]").click();
   const badge = page.locator(".ts-page [data-ref=heroBadge]");
   const yard = badge.locator(".ts-yard");
-  // The checks fold under one summary line; the yardstick is inside.
-  await badge.locator(".ts-badge-more > summary").click();
+  // The verdict and its checks are in How it was checked, open; the yardstick is inside.
+  await page.locator(".ts-fold[data-fold=hood]").click();
   await expect(yard).toContainText("Compared with");
   const name = ((await yard.locator("b").textContent()) ?? "").trim();
   expect(name.length).toBeGreaterThan(2);
@@ -331,6 +331,9 @@ test("the chart names the forecast model and how it did; Trend flexibility expla
   await openPage(page);
   await page.locator(".ts-modes [data-mode=forecast]").click();
   const badge = page.locator(".ts-page [data-ref=heroBadge]");
+  // The verdict sits in How it was checked, which starts closed like the other cards under the hood.
+  await expect(page.locator(".ts-page [data-ref=foldHood]")).toBeHidden();
+  await page.locator(".ts-fold[data-fold=hood]").click();
   await expect(badge).toBeVisible();
   await expect(badge).toContainText(/Auto · /);
   // One verdict, in the words people ask in, and the three questions answered in order.
@@ -343,21 +346,17 @@ test("the chart names the forecast model and how it did; Trend flexibility expla
   await expect(page.locator(".ts-page [data-ref=insights]")).toContainText(`Forecast · ${word}`);
   await expect(page.locator(".ts-page")).not.toContainText(/Heads up:|error vs naive|Holds up|Middling|Doubtful/);
   await expect(badge).not.toContainText("lead");
-  // Details opens the numbers under the hood.
-  await badge.getByRole("button", { name: "Details" }).click();
-  await expect(page.locator(".ts-fold[data-fold=hood]")).toHaveAttribute("aria-expanded", "true");
-  await page.locator(".ts-fold[data-fold=hood]").click();
-  await expect(page.locator(".ts-fold[data-fold=compare]")).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator(".ts-page [data-ref=foldHood]")).toBeHidden();
-  // The numbers behind the verdict are under the hood.
+  await expect(page.locator(".ts-fold[data-fold=compare]")).toHaveAttribute("aria-expanded", "false");
+  // The numbers behind the verdict are in the same card.
   const detail = page.locator(".ts-page [data-ref=heroDetail]");
   await expect(detail).toContainText(/repeating the last cycle at the same horizons, over \d+ backtest folds · MASE \d\.\d\d/);
   await expect(detail).toContainText(/Lockbox check: picked on folds 1–\d+; on fold \d+, which the choice never saw, it ranked #\d of 8/);
   // The scatter of every model on top, then every model in one list, lowest error first, the pick marked Auto.
   const answer = page.locator("[data-ref=answer]");
   await expect(answer.locator("g.ts-pt").first()).toBeVisible();
-  await expect(answer.locator(".ts-pick-side")).toContainText("On the chart");
+  await expect(answer.locator(".ts-pick-side")).toContainText(/Why .+Other good choices/s);
   await expect(answer.locator(".ts-pk-ring")).toHaveCount(1);
+  await expect(answer.locator(".ts-pk-tag")).toContainText("FORECASTING");
   await expect(answer.locator(".ts-pk-dot.best")).toHaveCount(1);
   const compact = page.locator("[data-ref=boardCompact]");
   await expect(compact.locator("thead th")).toHaveCount(4);
@@ -368,7 +367,6 @@ test("the chart names the forecast model and how it did; Trend flexibility expla
   await expect(compact.locator("tr[data-model] .ts-autotag")).toHaveCount(1);
   await expect(page.locator("[data-ref=board] thead")).toContainText("Unseen fold");
   await expect(page.locator(".ts-page [data-ref=flexNote]")).toContainText(/ridge \(L2\) penalty of λ = /);
-  await page.locator(".ts-fold[data-fold=hood]").click();
   await page.getByRole("button", { name: "Check every setting" }).click();
   const curve = page.locator(".ts-page [data-ref=flexCurve]");
   await expect(curve.locator("svg circle")).toHaveCount(10, { timeout: 30_000 });
@@ -401,7 +399,7 @@ test("Deep check tests the pick against every rival, by horizon, for calibration
   await expect.poll(async () => page.locator("[data-ref=board] tbody tr").count()).toBeGreaterThanOrEqual(12);
   await expect.poll(async () => page.locator("[data-ref=board] tbody tr").count()).toBeLessThanOrEqual(13);
   await page.locator(".ts-fold[data-fold=hood]").click();
-  await page.getByRole("button", { name: "Deep check" }).click();
+  await page.getByRole("button", { name: "Deep check", exact: true }).click();
   const box = page.locator(".ts-page [data-ref=deepBox]");
   await expect(box).toBeVisible();
   await expect(box.locator("section").first().locator("tbody tr")).toHaveCount(11);
@@ -418,6 +416,7 @@ test("each model has a technical page with its equations, this series' fit and i
   // AutoARIMA starts by itself and adds a row of its own, searching or finished.
   await expect.poll(async () => page.locator("[data-ref=board] tbody tr").count()).toBeGreaterThanOrEqual(12);
   await expect.poll(async () => page.locator("[data-ref=board] tbody tr").count()).toBeLessThanOrEqual(13);
+  await page.locator(".ts-fold[data-fold=compare]").click();
   await page.getByRole("button", { name: "How Best smoothing works" }).click();
   const win = page.getByRole("dialog", { name: "How the forecasts work" });
   await expect(win.locator("h2").nth(1)).toContainText("Best smoothing");
@@ -579,11 +578,15 @@ test("the verdict says why Auto chose its model, and the scatter picks another i
   await openPage(page);
   await page.locator(".ts-modes [data-mode=forecast]").click();
   const badge = page.locator(".ts-page [data-ref=heroBadge]");
-  await expect(badge.locator(".ts-why")).toContainText(/^Why this model: /, { timeout: 30_000 });
-  // The three checks sit folded on one line, with their answers still in view.
-  await expect(badge.locator(".ts-badge-more > summary .ts-chk")).toHaveCount(3);
-  await expect(badge.locator(".ts-qa")).toBeHidden();
   const answer = page.locator("[data-ref=answer]");
+  // Beside the scatter: why Auto chose its model, in one plain sentence.
+  const why = answer.locator(".ts-pick-side .ts-why");
+  await expect(why).toContainText(/\w/, { timeout: 30_000 });
+  await expect(why).not.toContainText("Picked by you");
+  // The three checks are in How it was checked, open, with their answers in view.
+  await page.locator(".ts-fold[data-fold=hood]").click();
+  await expect(badge.locator(".ts-badge-more > summary .ts-chk")).toHaveCount(3);
+  await expect(badge.locator(".ts-qa")).toBeVisible();
   const dots = answer.locator("g.ts-pt");
   expect(await dots.count()).toBeGreaterThanOrEqual(8);
   // Hover a dot: its card has its errors and fitted values.
@@ -601,10 +604,10 @@ test("the verdict says why Auto chose its model, and the scatter picks another i
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(5);
   await expect(answer.locator(`g.ts-pt.shown[data-pcard="${id}"]`)).toHaveCount(1);
   await expect(badge).toContainText("picked by you");
-  await expect(badge.locator(".ts-why")).toContainText("Picked by you. Auto would show");
+  await expect(why).toContainText("Picked by you. Auto would show");
   // Back to Auto undoes it.
   await answer.getByRole("button", { name: "Back to Auto" }).click();
-  await expect(badge.locator(".ts-why")).toContainText(/^Why this model: /);
+  await expect(why).not.toContainText("Picked by you");
   // Enter on a focused dot picks it, and focus stays on that dot through the redraw.
   const third = answer.locator("g.ts-pt:not(.shown)").nth(1);
   const id3 = (await third.getAttribute("data-pcard"))!;
@@ -636,9 +639,8 @@ test("hovering or focusing a model's name shows its tier, how many values it fit
 test("the forecast verdict says the typical miss in the series' own units and as a share of the total, by name", async ({ page }) => {
   await openPage(page);
   await page.locator(".ts-modes [data-mode=forecast]").click();
-  // Always in view beside the scatter; in the verdict, one click away under the folded checks.
-  await expect(page.locator("[data-ref=answer] .ts-pick-kv")).toContainText(/Typical miss.*per day, in the units of “points”/s, { timeout: 30_000 });
-  await page.locator(".ts-page [data-ref=heroBadge] .ts-badge-more > summary").click();
+  // In the verdict, in How it was checked.
+  await page.locator(".ts-fold[data-fold=hood]").click();
   const miss = page.locator(".ts-page .ts-miss").first();
   await expect(miss).toBeVisible();
   await expect(miss).toContainText("(MAE)");

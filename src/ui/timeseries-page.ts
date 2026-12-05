@@ -21,7 +21,7 @@ import { arimaCard, paramCard, type ParamCard } from "./timeseries-params.js";
 import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
-import { bgCardHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand } from "./timeseries-pick.js";
+import { bgCardHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, searchNoteHtml, simplerNote, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
@@ -1527,7 +1527,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (!box.hidden) box.innerHTML = metricExpHtml(s, M, sel!, ui.metric, cycleWord(s));
   }
   /** Whether the verdict's three checks are unfolded; kept across re-renders. */
-  let badgeMore = false;
+  let badgeMore = true;
   const CHECK_SHORT = ["Beats a simple method", "Best available", "Band trusted"];
   function renderHeroBadge(s: TsSnapshot, key: ModelKey | null): void {
     const badge = ref("heroBadge"), M = models();
@@ -1542,8 +1542,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     }
     const v = verdictFor(s, M, key);
     badge.dataset.level = v.level;
-    badge.innerHTML = `<div class="ts-badge-top"><span class="ts-badge-label">Forecast</span><b>${MODEL_INFO[key].name}</b><span class="ts-pill ts-verdict ${v.cls}">${v.label}</span><small>${ui.model === "auto" ? autoLabel() : "picked by you"}</small>${arimaChip()}<button type="button" class="ts-link" data-hood="1" title="The numbers behind this verdict, and how each model did">Details</button><button type="button" class="ts-link" data-info="verdict" title="What Reliable and Use with care mean, and how they were checked">How this is decided</button></div>
-      <p class="ts-why">${whyLineHtml(M, ui.metric, ui.model !== "auto")}</p>
+    badge.innerHTML = `<div class="ts-badge-top"><span class="ts-badge-label">Forecast</span><b>${MODEL_INFO[key].name}</b><span class="ts-pill ts-verdict ${v.cls}">${v.label}</span><small>${ui.model === "auto" ? autoLabel() : "picked by you"}</small>${arimaChip()}<button type="button" class="ts-link" data-info="verdict" title="What Reliable and Use with care mean, and how they were checked">How this is decided</button></div>
       <details class="ts-badge-more"${badgeMore ? " open" : ""}><summary>${v.answers.map((a, i) => `<span class="ts-chk">${escapeHtml(CHECK_SHORT[i] ?? a.q)} <span class="ts-pill ${a.cls}">${escapeHtml(a.a)}</span></span>`).join("")}<span class="ts-chk-more"><span class="ts-chk-open">See the checks</span><span class="ts-chk-close">Hide the checks</span></span></summary>
       <div class="ts-qa">${v.answers.map((a) => `<div class="ts-qa-row"><span class="ts-qa-q">${escapeHtml(a.q)}</span><span class="ts-qa-a"><span class="ts-pill ${a.cls}">${escapeHtml(a.a)}</span></span><span class="ts-qa-t">${escapeHtml(a.text)}</span></div>`).join("")}</div>
       ${(() => {
@@ -1741,6 +1740,16 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const html = ui.mode === "forecast" && visible ? bgCardHtml(jobs, now, done) : null;
     box.hidden = html === null;
     if (html !== null) box.innerHTML = html;
+    renderSearchNote();
+  }
+  /** The Background searches card's title line: where each search that runs by itself has got to. */
+  function renderSearchNote(): void {
+    const s = snap, p = s && !("error" in s.models) ? selectedModel(s, ui) : null;
+    if (!s) return;
+    const key = arimaKey(s);
+    const run = (a: { key: string; running: unknown; result: ArimaResult | null } | null, slot: ArSlot): SearchState => (arimaLive(slot) ? "done" : a?.key === key && a.running ? "running" : a?.key === key && a.result && !a.result.ok ? "failed" : "waiting");
+    const deepState: SearchState = p && deep?.key === deepKey(s, p) && deep.result ? "done" : deepBusy ? "running" : "waiting";
+    ref("computeNote").innerHTML = searchNoteHtml([["AutoARIMA", run(arima, "arima")], ["DV-ARIMA", run(dv, "dv")], ["Deep check", deepState]]);
   }
   /** When a background search finishes: one line on where it ranked, shown for a few seconds. */
   function bgFinished(slot: ArSlot): void {
@@ -2009,6 +2018,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     </div><p class="ts-note ts-answer-note">Errors are compared with repeating the last ${cycle}, which is 1.00×; lower is better. They come from forecasting ${M.origins.length} earlier stretches of your own history the model had not seen.${M.lockbox ? " The held-back data is one more stretch kept aside, never used to rank or pick." : ""} Complexity runs from benchmarks to blends by how hard a model is to explain and check, not by how many values it fits.</p>`;
     drawPick();
     renderPickSide(s, M, list);
+    renderSearchNote();
     const st = arimaStatus();
     if (st?.kind === "running") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note ts-provisional" role="status"><span class="ts-donut ts-donut-sm" aria-hidden="true"></span> Provisional: AutoARIMA is still searching. It joins this ranking when it finishes, and if it has the lowest error the forecast changes over to it with a note.</p>`);
     else if (st?.kind === "note") box.insertAdjacentHTML("beforeend", `<p class="ts-note ts-answer-note" role="status">${escapeHtml(st.text)}</p>`);
@@ -2023,8 +2033,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (!side) return;
     const shown = shownCand(s, list) ?? list[0]!;
     const ar = shown.arima && isArSlot(shown.id) ? arimaRow(s, M, shown.id) : null;
-    const mae = ar ? ar.mae : shown.key ? M.models[shown.key].metrics.mae : NaN;
-    side.innerHTML = pickSideHtml(s, list, shown, mae, ui.model !== "auto" || !!arimaShown);
+    const why = ar ? `${escapeHtml(ar.verdict.sentence)} <button type="button" class="ts-link" data-arima-params="1" data-arima-open="1">Parameters</button>` : whyLineHtml(M, ui.metric, ui.model !== "auto");
+    side.innerHTML = pickSideHtml(list, shown, why, ui.model !== "auto" || !!arimaShown, simplerNote(M, ui.metric));
   }
   /** Draws the scatter at the plot's real width; called on render and on resize. */
   function drawPick(): void {
@@ -2557,7 +2567,6 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (info) { openDocs(info.dataset.info!); return; }
     const yardUse = target.closest<HTMLElement>("[data-yard-use]");
     if (yardUse) { uiChange({ model: yardUse.dataset.yardUse as ModelKey }); return; }
-    if (target.closest("[data-hood]")) { folds.hood = true; applyFolds(); try { localStorage.setItem("ts.forecast.folds.v2", JSON.stringify(folds)); } catch { /* ignore */ } ref("heroDetail").scrollIntoView({ block: "start", behavior: "smooth" }); return; }
     if (target.closest("[data-arima-open]")) { folds.compute = true; applyFolds(); ref("arimaOut").scrollIntoView({ block: "start", behavior: "smooth" }); return; }
     const arimaRowEl = target.closest<HTMLElement>("tr[data-arima]");
     if (arimaRowEl && !info) {
@@ -2633,9 +2642,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   on("sens", "input", (e) => change({ sens: Number((e.target as HTMLInputElement).value) }, { fade: false }));
   on("flex", "input", (e) => change({ flex: Number((e.target as HTMLInputElement).value) }, { fade: false }));
   on("flexCheck", "click", () => checkFlex());
-  /** Compute-intense models and Under the hood start closed (Compare models starts open); a person's choice is remembered in this browser. */
-  const folds: Record<string, boolean> = { compare: true, compute: false, hood: false };
-  try { Object.assign(folds, JSON.parse(localStorage.getItem("ts.forecast.folds.v2") || "{}")); } catch { /* storage unavailable */ }
+  /** The Under the hood cards start closed; a person's choice is remembered in this browser. */
+  const folds: Record<string, boolean> = { compare: false, compute: false, hood: false };
+  try { Object.assign(folds, JSON.parse(localStorage.getItem("ts.forecast.folds.v3") || "{}")); } catch { /* storage unavailable */ }
   function applyFolds(): void {
     for (const b of host.querySelectorAll<HTMLButtonElement>(".ts-fold")) {
       const k = b.dataset.fold ?? "", open = !!folds[k];
@@ -2646,7 +2655,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   for (const b of host.querySelectorAll<HTMLButtonElement>(".ts-fold")) b.addEventListener("click", () => {
     const k = b.dataset.fold ?? "";
     folds[k] = !folds[k];
-    try { localStorage.setItem("ts.forecast.folds.v2", JSON.stringify(folds)); } catch { /* ignore */ }
+    try { localStorage.setItem("ts.forecast.folds.v3", JSON.stringify(folds)); } catch { /* ignore */ }
     applyFolds();
   });
   applyFolds();

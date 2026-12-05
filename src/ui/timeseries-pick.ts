@@ -7,7 +7,6 @@
 
 import type { ArimaProgress } from "../data/timeseries/arima-run.js";
 import type { TsSnapshot } from "../data/timeseries/engine.js";
-import { compact } from "../data/timeseries/format.js";
 import { MODEL_INFO, type MetricKey, type ModelKey, type ModelRun } from "../data/timeseries/models.js";
 import type { Verdict } from "../data/timeseries/verdict.js";
 import { escapeHtml, measureWord } from "./timeseries-findings.js";
@@ -96,19 +95,18 @@ export function simplerAlternative(M: ModelRun, mk: MetricKey, pick: ModelKey): 
 /** One plain sentence: why the chart shows this model and not the lowest-error one. picked: chosen by hand. HTML. */
 export function whyLineHtml(M: ModelRun, mk: MetricKey, picked: boolean): string {
   const a = M.auto[mk], nm = (k: ModelKey): string => `<b>${escapeHtml(MODEL_INFO[k].name)}</b>`;
-  if (picked) return `Picked by you. Auto would show ${nm(a.pick)}. <button type="button" class="ts-link" data-ans-show="auto">Back to Auto</button>`;
-  return whyAuto(M, mk, nm) + simplerLine(M, mk, a.pick, nm);
+  return picked ? `Picked by you. Auto would show ${nm(a.pick)}.` : whyAuto(M, mk, nm);
 }
-/** The simpler model about as good as Auto's pick, in one sentence with a button, or nothing. */
-function simplerLine(M: ModelRun, mk: MetricKey, pick: ModelKey, nm: (k: ModelKey) => string): string {
-  const alt = simplerAlternative(M, mk, pick);
-  if (!alt) return "";
+/** A simpler model about as good as Auto's pick, and how close, for its button under Other good choices; or null. */
+export function simplerNote(M: ModelRun, mk: MetricKey): { key: ModelKey; text: string } | null {
+  const alt = simplerAlternative(M, mk, M.auto[mk].pick);
+  if (!alt) return null;
   const gap = alt.gap <= 0 ? `${Math.round(-alt.gap * 100)}% less error` : `within ${Math.max(1, Math.round(alt.gap * 100))}% of its error`;
-  return ` <span class="ts-why-alt">${nm(alt.key)} is about as accurate (${gap} in the backtests${alt.heldBetter ? ", and better on the held-back stretch" : ""}) and simpler: a fair pick if you want simple (on benchmarks, about 2% less accurate on average). <button type="button" class="ts-link" data-ans-show="${alt.key}">Use it</button></span>`;
+  return { key: alt.key, text: `About as accurate as ${MODEL_INFO[M.auto[mk].pick].name} (${gap}${alt.heldBetter ? ", better on the held-back stretch" : ""}) and simpler: a fair pick if you want simple (on benchmarks, about 2% less accurate on average)` };
 }
 function whyAuto(M: ModelRun, mk: MetricKey, nm: (k: ModelKey) => string): string {
   const a = M.auto[mk];
-  if (M.autoPolicy !== "combination" || !a.stop) return `<b>Why this model:</b> ${escapeHtml(a.why.split(/(?<=\.)\s/)[0] ?? a.why)}`;
+  if (M.autoPolicy !== "combination" || !a.stop) return escapeHtml(a.why.split(/(?<=\.)\s/)[0] ?? a.why);
   const size = (k: ModelKey): number => { const v = M.models[k].metrics[mk]; return mk === "bias" ? Math.abs(v) : v; };
   const r = a.rival, gain = r ? Math.round((1 - size(r) / size("comb")) * 100) : 0;
   const x = (v: number): string => (Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
@@ -122,7 +120,7 @@ function whyAuto(M: ModelRun, mk: MetricKey, nm: (k: ModelKey) => string): strin
     case "dm": t = `${nm(r!)} won in the backtests and on the held-back stretch, but by too little to rule out luck (a significance test), ${kept}.`; break;
     case "won": t = `${nm(r!)} won in the backtests and on the held-back stretch, and a significance test says the win is real, so it replaced ${nm("comb")}.`; break;
   }
-  return `<b>Why this model:</b> ${t}`;
+  return t;
 }
 
 /** A five-pointed star centred on x, y: the best simple model's mark on the scatter. */
@@ -213,21 +211,30 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
   return o + labels.map((l) => l.html).join("");
 }
 
-/** The model on the chart, how it did, and the lowest-error and best simple models one click away. mae in the series' units. */
-export function pickSideHtml(s: TsSnapshot, list: Cand[], shown: Cand, mae: number, backToAuto: boolean): string {
+/**
+ * Beside the scatter: why the chart shows this model (why: HTML), then the other good choices one click away, the
+ * best simple model and the lowest-error one, each with what it is good for.
+ */
+export function pickSideHtml(list: Cand[], shown: Cand, why: string, backToAuto: boolean, note: { key: ModelKey; text: string } | null): string {
   const best = list[0]!, simple = list.find((c) => c.simple) ?? null;
+  const simpleWhat = (c: Cand): string => (note && note.key === c.key ? escapeHtml(note.text) : c.ratio <= best.ratio * 1.1 ? "Simplest that is good enough" : "The best of the simple models");
   const x = (v: number | null): string => (v !== null && Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
-  const worse = shown.held !== null && shown.held > shown.ratio * 1.05;
-  const tags = [shown.tag ? `<span class="ts-autotag">${escapeHtml(shown.tag)}</span>` : "", shown === best ? '<span class="ts-besttag">Lowest error</span>' : "", shown === simple ? '<span class="ts-simpletag">Best simple</span>' : ""].join("");
-  const go = (c: Cand, what: string): string => `<button type="button" class="ts-ghost" data-ans-show="${c.id}"><span>Show ${escapeHtml(c.name)}</span><small>${what} · ${x(c.ratio)}</small></button>`;
-  return `<div class="ts-pick-kick">On the chart</div><div class="ts-pick-name${shown.arima ? " ts-mono" : ""}">${escapeHtml(shown.name)}</div><div class="ts-pick-tags">${tags}</div>
-    <dl class="ts-pick-kv">
-      <dt>Backtest error</dt><dd>${x(shown.ratio)}</dd>
-      <dt>Held-back error</dt><dd${worse ? ' class="ts-warn"' : ""}>${x(shown.held)}</dd>
-      ${shown === best ? "" : `<dt>vs lowest error</dt><dd>+${Math.round((shown.ratio / best.ratio - 1) * 100)}%</dd>`}
-      ${Number.isFinite(mae) ? `<dt>Typical miss</dt><dd>${escapeHtml(compact(mae))}</dd><dd class="ts-pick-unit">per ${s.A.g.noun}, ${unitsOf(s)}</dd>` : ""}
-    </dl>
-    <div class="ts-pick-go">${shown === best ? "" : go(best, "lowest error")}${simple && shown !== simple ? go(simple, "best simple") : ""}${backToAuto ? '<button type="button" class="ts-ghost" data-ans-show="auto"><span>Back to Auto</span></button>' : ""}</div>`;
+  const slipped = (c: Cand): boolean => c.held !== null && c.held > c.ratio * 1.05;
+  const go = (c: Cand, mark: string, cls: string, what: string): string => `<button type="button" class="ts-ghost ts-choice ${cls}" data-ans-show="${c.id}"><span><i aria-hidden="true">${mark}</i> ${escapeHtml(c.name)}, ${x(c.ratio)}</span><small>${what}</small></button>`;
+  const others = [
+    simple && simple !== shown ? go(simple, "★", "simple", simpleWhat(simple)) : "",
+    best !== shown ? go(best, "◆", "best", slipped(best) ? "Lowest error, but slipped on held-back data" : "Lowest error") : "",
+    backToAuto ? '<button type="button" class="ts-ghost ts-choice" data-ans-show="auto"><span>Back to Auto</span></button>' : "",
+  ].join("");
+  return `<div class="ts-pick-kick">Why ${escapeHtml(shown.name)}</div><p class="ts-why">${why}</p>`
+    + (others ? `<div class="ts-pick-kick">Other good choices</div><div class="ts-pick-go">${others}</div>` : "");
+}
+
+export type SearchState = "done" | "running" | "waiting" | "failed";
+/** The Background searches card's title line: each search that runs by itself and where it has got to. HTML. */
+export function searchNoteHtml(items: [string, SearchState][]): string {
+  const word = { done: "✓", running: "running…", waiting: "waiting", failed: "could not fit" } as const;
+  return items.map(([name, st]) => `<span class="ts-srch ${st}">${escapeHtml(name)} ${word[st]}</span>`).join(" · ") + " · all run by themselves · optional: search every ARIMA order";
 }
 
 /** A search running in the background, or DV-ARIMA waiting for AutoARIMA to finish. */
