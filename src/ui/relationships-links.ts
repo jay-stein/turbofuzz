@@ -140,7 +140,7 @@ export function buildLinks({ metas, rowCount, corr, deps, net, scores = [] }: Li
         const r = corr.result.values[i * k + j]!;
         if (!(Math.abs(r) >= MIN_R) || corr.result.counts[i * k + j]! < 10) continue;
         const a = corr.columns[i]!, b = corr.columns[j]!;
-        add({ a, b, kind: "moves", strength: Math.abs(r), sign: Math.sign(r), text: `${name(a)} and ${name(b)} ${r >= 0 ? "rise and fall together" : "move in opposite directions"}, ${word(Math.abs(r))} (${r.toFixed(2)}).` });
+        add({ a, b, kind: "moves", strength: Math.abs(r), sign: Math.sign(r), text: `${name(a)} and ${name(b)} ${r >= 0 ? "rise and fall together" : "move in opposite directions"}, ${word(Math.abs(r))} (${r.toFixed(2).replace("-", "−")}).` });
       }
     }
   }

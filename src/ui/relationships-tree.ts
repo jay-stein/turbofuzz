@@ -99,6 +99,23 @@ export class HierarchyTree {
     } else {
       parts.push(el("span", { class: "rel-tree-chain-one" }, [this.chains[0]!.map((c) => this.name(c)).join(" › ")]));
     }
+    const all = el("button", { type: "button", class: "button rel-tree-all" }, ["Open all"]);
+    all.addEventListener("click", () => {
+      if (this.root === null) return;
+      if (this.allOpen()) {
+        this.opened = new Set(["0"]);
+      } else {
+        // Every value that has values inside it, as far as each branch's shown children go.
+        const walk = (node: HierNode, path: string): void => {
+          if (node.children.length === 0 || node.more !== undefined) return;
+          this.opened.add(path);
+          this.visibleChildren(node).forEach((c, i) => walk(c, `${path}/${i}`));
+        };
+        walk(this.root, "0");
+      }
+      this.draw();
+    });
+    parts.push(all);
     if (this.measures.length > 0) {
       const select = el("select", { "aria-label": "Size by" }) as HTMLSelectElement;
       select.append(el("option", { value: "" }, ["Rows"]), ...this.measures.map((m) => el("option", { value: String(m) }, [`Sum of ${this.name(m)}`])));
@@ -124,6 +141,14 @@ export class HierarchyTree {
       if (this.root.children.length > 0 && chain.length > 1) this.opened.add("0/0");
     }
     this.draw();
+  }
+
+  /** Whether every value with values inside it is open. */
+  private allOpen(): boolean {
+    if (this.root === null) return false;
+    const check = (node: HierNode, path: string): boolean =>
+      node.children.length === 0 || node.more !== undefined || (this.opened.has(path) && this.visibleChildren(node).every((c, i) => check(c, `${path}/${i}`)));
+    return check(this.root, "0");
   }
 
   /** What a value's open branch shows: its biggest children and one tip summing the rest. */
@@ -202,5 +227,7 @@ export class HierarchyTree {
       g.append(group);
     }
     this.figure.replaceChildren(g);
+    const all = this.controls.querySelector(".rel-tree-all");
+    if (all !== null) all.textContent = this.allOpen() ? "Close all" : "Open all";
   }
 }

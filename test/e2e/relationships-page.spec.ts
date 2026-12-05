@@ -159,5 +159,24 @@ test("the previous views are still on the page, under All pairs and methods", as
   await open(page);
   const fold = page.locator(".rel-analysts");
   await expect(fold.locator("summary")).toHaveText("All pairs and methods (for analysts)");
+  await expect(fold).not.toHaveAttribute("open");
+  await fold.locator("summary").click();
   await expect(fold).toHaveAttribute("open", "");
+});
+
+test("headline cards lead the page and take you to their section; the tree opens all at once", async ({ page }) => {
+  await open(page);
+  const heads = page.locator(".rel-head");
+  await expect(heads.first()).toBeVisible({ timeout: 30_000 });
+  // Pounds and tonnes: one number twice heads the page, and a city inside its region comes next.
+  await expect(heads.nth(0)).toContainText("weight_t is weight_lb in other units");
+  await expect(heads.nth(1)).toContainText("region › city: every city sits inside one region.");
+  await heads.nth(1).getByRole("button", { name: "Show me ↓" }).click();
+  await expect(page.locator(".rel-tree")).toBeInViewport();
+  const tree = page.locator(".rel-tree");
+  await tree.getByRole("button", { name: "Open all" }).click();
+  await expect(tree.locator(".rel-tree-node.d2")).toHaveCount(6);
+  await expect(tree.getByRole("button", { name: "Close all" })).toBeVisible();
+  await tree.getByRole("button", { name: "Close all" }).click();
+  await expect(tree.locator(".rel-tree-node.d2")).toHaveCount(0);
 });

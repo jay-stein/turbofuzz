@@ -22,6 +22,8 @@ export interface DriverOptions {
   onPivot(dimension: number, measure: number): void;
   onBox(values: number, groups: number): void;
   onScatter(x: number, y: number): void;
+  /** The strongest driver that holds, in one sentence, each time a number's drivers arrive. */
+  onTop?(sentence: string): void;
 }
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
@@ -108,6 +110,9 @@ export class DriverPanel {
     this.result = message.result;
     const first = this.result.drivers.find((d) => verdict(d) !== "none");
     this.picked = first?.column ?? -1;
+    if (first !== undefined && verdict(first) === "holds") {
+      this.options.onTop?.(`${this.name(first.column)} accounts for ${pct(first.fresh)} of the variation in ${this.name(this.target)}, on rows the fit never saw.`);
+    }
     this.renderList();
     this.renderDetail();
   }

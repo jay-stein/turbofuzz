@@ -6871,6 +6871,17 @@ tr.views-drop-after > td {
 .rel-drivers-dot circle.up { fill: rgb(220 38 38); }
 .rel-drivers-dot circle.down { fill: rgb(37 99 235); }
 
+/* Headline cards at the top, and the dividers between the page's parts. */
+.rel-heads { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.rel-head { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); border-top: 3px solid #7c3aed; background: var(--panel); }
+.rel-head.warn { border-top-color: var(--qa-warn); }
+.rel-head p { margin: 0; font-size: 15px; line-height: 1.4; }
+.rel-head-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
+.rel-head-go { align-self: flex-start; margin-top: auto; }
+.rel-divider { margin: 10px 0 -6px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+/* A divider with nothing after it (no hierarchy, no drivers, no text findings) is hidden too. */
+.rel-divider:has(+ [hidden] + [hidden] + .rel-divider), .rel-divider:has(+ [hidden]:last-child) { display: none; }
+
 /* In the text columns: finding cards (Fix, Fill, Exceptions, Watch). */
 .rel-text-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
 .rel-text-card { display: flex; flex-direction: column; gap: 6px; border-left: 4px solid var(--border); }

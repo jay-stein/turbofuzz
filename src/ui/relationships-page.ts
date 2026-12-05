@@ -1,8 +1,8 @@
 /**
- * The Relationships page. It is being rebuilt section by section (next_steps.md, "PLAN (owner, 2026-12-05): rebuild
- * the Relationships page"): the correlation map and the column network lead, hierarchies and "What drives a number?"
- * follow, then the text findings. Until each new section replaces its old counterpart, the previous panel lives on
- * below them as "All pairs and methods (for analysts)", which the last step closes by default.
+ * The Relationships page (next_steps.md, "PLAN (owner, 2026-12-05): rebuild the Relationships page"), top to bottom:
+ * three headline findings; the two lead features, the correlation map and the column network; then the next look,
+ * hierarchies and "What drives a number?"; then the text findings. The previous views (every pair and method) sit
+ * in a closed section at the foot, "All pairs and methods (for analysts)".
  */
 
 import type { DatasetStats } from "../data/stats.js";
@@ -12,6 +12,7 @@ import { OutliersPanel, type OutliersPanelOptions } from "./outliers-panel.js";
 import { pageHead } from "./page-head.js";
 import { CorrelationMap } from "./relationships-corr.js";
 import { DriverPanel, type DriverCandidate } from "./relationships-drivers.js";
+import { HeadlineCards, type Headline } from "./relationships-head.js";
 import { buildLinks, leftOut, roleOf, type Link } from "./relationships-links.js";
 import { ColumnNetwork } from "./relationships-net.js";
 import { TextFindings, findingCards, type Remedy, type RowFilter } from "./relationships-text.js";
@@ -49,6 +50,8 @@ export class RelationshipsPage {
   private readonly tree: HierarchyTree;
   private readonly drivers: DriverPanel;
   private readonly text: TextFindings;
+  private readonly headCards = new HeadlineCards();
+  private readonly heads = new Map<"numbers" | "structure" | "text", Headline>();
   private metas: readonly ColumnMeta[] = [];
   private rowCount = 0;
   /** The rows the filters leave: a new count means the analysis must run again. */
@@ -71,12 +74,25 @@ export class RelationshipsPage {
       onPivot: (dimension, measure) => options.onPivot(dimension, measure),
       onBox: (values, groups) => options.onBox(values, groups),
       onScatter: (x, y) => options.onScatter(x, y),
+      // With no hierarchy or category driver to head the page, the first number's strongest driver does.
+      onTop: (sentence) => { if (!this.heads.has("structure")) this.setHead("structure", { label: "Drivers", text: sentence, target: this.drivers.element }); },
     });
     this.text = new TextFindings((filters) => options.onShowRows(filters), (remedy) => options.onRemedy(remedy));
-    this.main.append(this.corr.element, this.net.element, this.tree.element, this.drivers.element, this.text.element);
+    // The agreed order: headlines, the two lead features, then the next look, then the text findings.
+    const divider = (text: string): HTMLElement => el("p", { class: "rel-divider" }, [text]);
+    this.main.append(
+      this.headCards.element,
+      this.corr.element,
+      this.net.element,
+      divider("Next look"),
+      this.tree.element,
+      this.drivers.element,
+      divider("Also on this page"),
+      this.text.element,
+    );
     const host = el("div", { class: "rel-analysts-body" });
-    // Open for now: until the new sections land, the old views are still a working part of the page.
-    const fold = el("details", { class: "rel-analysts", open: "" }, [
+    // Closed: today's matrix, ranked list, heatmap and dependency graph, for analysts who want every pair.
+    const fold = el("details", { class: "rel-analysts" }, [
       el("summary", {}, ["All pairs and methods (for analysts)"]),
       host,
     ]);
@@ -135,6 +151,8 @@ export class RelationshipsPage {
     this.tree.set(null, true);
     this.drivers.set(null, true);
     this.text.set(null, true);
+    this.heads.clear();
+    this.headCards.set([]);
     const fresh = (): boolean => token === this.token;
     const corr = this.options.requestCorrelationMap().catch(() => null);
     const deps = this.shared("deps:true", () => this.options.requestDependencies(true)).catch(() => null) as Promise<DependenciesMessage | null>;
@@ -148,7 +166,9 @@ export class RelationshipsPage {
       // one number twice, and number codes with a name (Activity Period, a yyyymm month).
       const unsummable = new Set(model.links.flatMap((l) => (l.kind === "same" ? [l.a] : l.kind === "code" ? [l.a, l.b] : [])));
       const measures = indexes.filter((c) => !scores.includes(this.metas[c]?.name ?? "") && !unsummable.has(c));
-      this.tree.set(hierarchyChains(model.links, this.metas), false, this.metas, measures);
+      const chains = hierarchyChains(model.links, this.metas);
+      this.tree.set(chains, false, this.metas, measures);
+      this.headlines(model.links, chains);
       // Any measured number or score can be explained; a rating (wine quality) is often the very outcome.
       const isScore = (c: number): boolean => scores.includes(this.metas[c]?.name ?? "");
       const targets = indexes.filter((c) => !unsummable.has(c)).sort((p, q) => Number(isScore(q)) - Number(isScore(p)));
@@ -163,19 +183,43 @@ export class RelationshipsPage {
     });
   }
 
+  /** Headlines one and two: how the numbers move, and how the columns nest or what drives a number. */
+  private headlines(links: readonly Link[], chains: readonly number[][]): void {
+    const moves = links.filter((l) => l.kind === "moves").sort((p, q) => q.strength - p.strength);
+    const numbers = links.find((l) => l.kind === "same") ?? moves[0];
+    if (numbers !== undefined) this.setHead("numbers", { label: "Numbers", text: numbers.text, target: this.corr.element, ...(numbers.kind === "same" ? { tone: "warn" as const } : {}) });
+    const name = (c: number): string => this.metas[c]?.name ?? "";
+    const chain = chains[0];
+    const drives = links.filter((l) => l.kind === "drives").sort((p, q) => q.strength - p.strength)[0];
+    if (chain !== undefined) {
+      this.setHead("structure", { label: "Structure", text: `${chain.map(name).join(" › ")}: every ${name(chain[chain.length - 1]!)} sits inside one ${name(chain[chain.length - 2]!)}.`, target: this.tree.element });
+    } else if (drives !== undefined) {
+      this.setHead("structure", { label: "Drivers", text: drives.text, target: this.drivers.element });
+    }
+  }
+
+  private setHead(slot: "numbers" | "structure" | "text", h: Headline): void {
+    this.heads.set(slot, h);
+    this.headCards.set((["numbers", "structure", "text"] as const).flatMap((k) => (this.heads.has(k) ? [this.heads.get(k)!] : [])));
+  }
+
   /** Text findings: every lookup rule into a text column, checked for typos, exceptions and fillable blanks. */
   private loadText(token: number, deps: DependenciesMessage | null, links: readonly Link[]): void {
     const text = (c: number): boolean => { const r = this.metas[c] === undefined ? "code" : roleOf(this.metas[c]!); return r === "category" || r === "text"; };
     const pairs = (deps?.pairs ?? [])
       .filter((p) => text(p.dependentColumn) && !leftOut(this.metas[p.determinantColumn], this.rowCount) && !leftOut(this.metas[p.dependentColumn], this.rowCount))
       .map((p) => ({ determinant: p.determinantColumn, dependent: p.dependentColumn }));
-    const linked = links.filter((l) => l.kind === "linked");    // A code and its name: their findings repeat each other.
+    const linked = links.filter((l) => l.kind === "linked");
+    // A code and its name: their findings repeat each other.
     const codes = new Set(links.filter((l) => l.kind === "code").map((l) => `${Math.min(l.a, l.b)}:${Math.max(l.a, l.b)}`));
     const related = (a: number, b: number): boolean => codes.has(`${Math.min(a, b)}:${Math.max(a, b)}`);
     if (pairs.length === 0) { this.text.set(findingCards([], linked, this.metas, related), false); return; }
     void this.options.requestRuleFindings(pairs).then((message) => {
       if (token !== this.token) return;
-      this.text.set(findingCards(message?.findings ?? [], linked, this.metas, related), false);
+      const cards = findingCards(message?.findings ?? [], linked, this.metas, related);
+      this.text.set(cards, false);
+      const top = cards.find((c) => c.kind !== "watch");
+      if (top !== undefined) this.setHead("text", { label: top.kind === "fix" ? "To fix" : top.kind === "fill" ? "To fill" : "Worth knowing", text: `${top.title}.`, target: this.text.element, ...(top.kind === "fix" ? { tone: "warn" as const } : {}) });
     });
   }
 
