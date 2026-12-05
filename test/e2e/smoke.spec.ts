@@ -30,10 +30,11 @@ test("loads a small CSV and shows columns and rows", async ({ page }, testInfo) 
   const rows = page.locator(".table-rows .tr");
   await expect(rows).toHaveCount(3);
 
-  await expect(rows.nth(0).locator(".td").nth(1)).toHaveText("Alice");
-  await expect(rows.nth(0).locator(".td").nth(2)).toHaveText("10");
-  await expect(rows.nth(2).locator(".td").nth(1)).toHaveText("Cara");
-  await expect(rows.nth(2).locator(".td").nth(2)).toHaveText("30");
+  // Data cells only: the File row number column is on by default.
+  await expect(rows.nth(0).locator(".td:not(.file-row)").nth(1)).toHaveText("Alice");
+  await expect(rows.nth(0).locator(".td:not(.file-row)").nth(2)).toHaveText("10");
+  await expect(rows.nth(2).locator(".td:not(.file-row)").nth(1)).toHaveText("Cara");
+  await expect(rows.nth(2).locator(".td:not(.file-row)").nth(2)).toHaveText("30");
 
   const screenshot = testInfo.outputPath("turbofuzz-smoke-table.png");
   await page.screenshot({ path: screenshot, fullPage: true });
@@ -94,7 +95,7 @@ test("runs sort, filter and melt commands end to end", async ({ page }) => {
 
   await runCommand("sort amount desc");
   const rows = page.locator(".table-rows .tr");
-  await expect(rows.nth(0).locator(".td").nth(1)).toHaveText("Cara");
+  await expect(rows.nth(0).locator(".td:not(.file-row)").nth(1)).toHaveText("Cara");
 
   await runCommand("filter amount 10..20");
   await expect(rows).toHaveCount(2);

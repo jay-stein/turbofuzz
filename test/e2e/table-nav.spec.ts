@@ -17,7 +17,7 @@ async function openTable(page: Page): Promise<void> {
   await expect(page.locator(".table-nav-pos")).toHaveText(/^Rows 1–\d+ of 1,000$/);
 }
 
-const firstId = (page: Page) => page.locator(".table-rows .tr").first().locator(".td").nth(1);
+const firstId = (page: Page) => page.locator(".table-rows .tr").first().locator(".td:not(.file-row)").nth(1);
 const order = (page: Page) => page.locator(".table-nav-order");
 
 test("the bar says where you are; Go to reaches a row, the end and a column", async ({ page }) => {
@@ -26,7 +26,7 @@ test("the bar says where you are; Go to reaches a row, the end and a column", as
   const box = page.getByRole("textbox", { name: "Go to a row or column" });
   await box.fill("250");
   await box.press("Enter");
-  await expect(page.locator(".tr.flash-row .td").nth(1)).toHaveText("250");
+  await expect(page.locator(".tr.flash-row .td:not(.file-row)").nth(1)).toHaveText("250");
   await expect(page.locator(".table-nav-pos")).toHaveText(/^Rows \d{3}–\d{3} of 1,000$/);
 
   await page.keyboard.press("Control+End");
@@ -52,7 +52,8 @@ test("reverse, file row numbers that stay with the row, and back to file order",
   await expect(firstId(page)).toHaveText("1000");
   await expect(order(page)).toHaveText("file order, reversed");
 
-  await page.getByRole("button", { name: "File row" }).click();
+  // File row is on from the start.
+  await expect(page.getByRole("button", { name: "File row" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".table-rows .tr").first().locator(".td.file-row")).toHaveText("1000");
 
   // File row 10 is found wherever the order put it.
@@ -64,13 +65,14 @@ test("reverse, file row numbers that stay with the row, and back to file order",
   await page.getByRole("button", { name: "Back to file order" }).click();
   await expect(order(page)).toHaveText("file order");
   await expect(firstId(page)).toHaveText("1");
-  // The File row column is remembered.
+  // Switched off, the File row column stays off.
+  await page.getByRole("button", { name: "File row" }).click();
   await page.reload();
   await page.locator('input[type="file"]').first().setInputFiles({ name: "rows.csv", mimeType: "text/csv", buffer: Buffer.from(rows()) });
   await page.locator(".nav-row").waitFor();
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Table" }).click();
-  await expect(page.getByRole("button", { name: "File row" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "File row" })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("goto and reverse work from the command bar", async ({ page }) => {
@@ -113,7 +115,7 @@ test("Shuffle in the bar puts every row in a random order, and Back to file orde
   await nav.getByRole("button", { name: "Shuffle" }).click();
   await expect(order(page)).toHaveText("shuffled");
   await expect(page.locator(".table-nav-pos")).toHaveText(/of 1,000$/);
-  const firstTen = await page.locator(".table-rows .tr").evaluateAll((trs) => trs.slice(0, 10).map((tr) => tr.querySelectorAll(".td")[1]?.textContent));
+  const firstTen = await page.locator(".table-rows .tr").evaluateAll((trs) => trs.slice(0, 10).map((tr) => tr.querySelectorAll(".td:not(.file-row)")[1]?.textContent));
   expect(firstTen).not.toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
   await page.getByRole("button", { name: "Back to file order" }).click();
   await expect(order(page)).toHaveText("file order");

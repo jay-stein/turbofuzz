@@ -21,7 +21,8 @@ test("the chevrons beside a column name sort it, the lit one again goes back, an
 
   await page.getByRole("button", { name: "Sort “name” Z → A" }).click();
   await expect(firstId).toHaveText("3");
-  await page.getByRole("button", { name: "File row" }).click();
+  // File row is on from the start.
+  await expect(page.getByRole("button", { name: "File row" })).toHaveAttribute("aria-pressed", "true");
   const fileOrder = page.getByRole("button", { name: "Back to the file's own order (ascending by the file's row numbers)" });
   await expect(fileOrder).toHaveAttribute("aria-pressed", "false");
   await fileOrder.click();

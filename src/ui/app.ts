@@ -272,11 +272,12 @@ function cellTypeWarning(type: ColumnType, name: string, value: string): string 
   return null;
 }
 
-function readFlag(key: string): boolean {
+function readFlag(key: string, fallback = false): boolean {
   try {
-    return localStorage.getItem(key) === "1";
+    const stored = localStorage.getItem(key);
+    return stored === null ? fallback : stored === "1";
   } catch {
-    return false;
+    return fallback;
   }
 }
 
@@ -610,7 +611,8 @@ export class App {
   private tableNav: TableNav | null = null;
   /** The worker's current order, as last read (column -1 is file order). */
   private tableOrder: { column: number; dir: 1 | -1; reversed: boolean } = { column: -1, dir: 1, reversed: false };
-  private showFileRow = readFlag(FILE_ROW_KEY);
+  /** On unless the person switched it off (owner, 2026-12-05: the file's own row number is always shown). */
+  private showFileRow = readFlag(FILE_ROW_KEY, true);
   /** First / last N rows, as the worker last reported it (a filter chip shows it). */
   private rowLimit: RowLimit | null = null;
   /** Columns hidden from the Table (display only); cleared with a new table. */
