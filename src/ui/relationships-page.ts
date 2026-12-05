@@ -6,13 +6,14 @@
  */
 
 import type { DatasetStats } from "../data/stats.js";
-import type { ColumnMeta, ColumnNetworkMessage, CorrelationMessage, DependenciesMessage } from "../worker/protocol.js";
+import type { ColumnMeta, ColumnNetworkMessage, CorrelationMessage, DependenciesMessage, HierarchyMessage } from "../worker/protocol.js";
 import { el } from "./dom.js";
 import { OutliersPanel, type OutliersPanelOptions } from "./outliers-panel.js";
 import { pageHead } from "./page-head.js";
 import { CorrelationMap } from "./relationships-corr.js";
 import { buildLinks } from "./relationships-links.js";
 import { ColumnNetwork } from "./relationships-net.js";
+import { HierarchyTree, hierarchyChains } from "./relationships-tree.js";
 import { correlationColumns } from "./tab-availability.js";
 
 export interface RelationshipsPageOptions extends OutliersPanelOptions {
@@ -20,6 +21,8 @@ export interface RelationshipsPageOptions extends OutliersPanelOptions {
   requestCorrelationMap(): Promise<CorrelationMessage | null>;
   /** Opens a scatter chart of two dataset columns. */
   onScatter(x: number, y: number): void;
+  /** A chain of nested columns on the current rows, sized by rows or by the sum of `measure`. */
+  requestHierarchy(columns: number[], measure?: number): Promise<HierarchyMessage | null>;
 }
 
 export class RelationshipsPage {
@@ -29,6 +32,7 @@ export class RelationshipsPage {
   private readonly analysts: OutliersPanel;
   private readonly corr: CorrelationMap;
   private readonly net = new ColumnNetwork();
+  private readonly tree: HierarchyTree;
   private metas: readonly ColumnMeta[] = [];
   private rowCount = 0;
   /** The rows the filters leave: a new count means the analysis must run again. */
@@ -45,7 +49,8 @@ export class RelationshipsPage {
   constructor(root: HTMLElement, private readonly options: RelationshipsPageOptions) {
     root.classList.add("relationships-page");
     this.corr = new CorrelationMap({ onScatter: (x, y) => options.onScatter(x, y) });
-    this.main.append(this.corr.element, this.net.element);
+    this.tree = new HierarchyTree((columns, measure) => options.requestHierarchy(columns, measure));
+    this.main.append(this.corr.element, this.net.element, this.tree.element);
     const host = el("div", { class: "rel-analysts-body" });
     // Open for now: until the new sections land, the old views are still a working part of the page.
     const fold = el("details", { class: "rel-analysts", open: "" }, [
@@ -104,6 +109,7 @@ export class RelationshipsPage {
     const { indexes, scores } = correlationColumns(this.metas, this.rowCount);
     this.corr.set(null, true, indexes.length, scores);
     this.net.set(null, true);
+    this.tree.set(null, true);
     const fresh = (): boolean => token === this.token;
     const corr = this.options.requestCorrelationMap().catch(() => null);
     const deps = this.shared("deps:true", () => this.options.requestDependencies(true)).catch(() => null) as Promise<DependenciesMessage | null>;
@@ -113,6 +119,11 @@ export class RelationshipsPage {
       if (!fresh()) return;
       const model = buildLinks({ metas: this.metas, rowCount: this.rowCount, corr: c, deps: d, net: n, scores });
       this.net.set(c === null && d === null && n === null ? null : model, false);
+      // Sized by rows unless a number column is chosen. Not worth summing: scores (a 1–5 rating), the second of
+      // one number twice, and number codes with a name (Activity Period, a yyyymm month).
+      const unsummable = new Set(model.links.flatMap((l) => (l.kind === "same" ? [l.a] : l.kind === "code" ? [l.a, l.b] : [])));
+      const measures = indexes.filter((c) => !scores.includes(this.metas[c]?.name ?? "") && !unsummable.has(c));
+      this.tree.set(hierarchyChains(model.links, this.metas), false, this.metas, measures);
     });
   }
 }

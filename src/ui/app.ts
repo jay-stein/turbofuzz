@@ -5140,6 +5140,7 @@ export class App {
         this.setView("chart");
         this.chartsPanel?.addChart({ kind: "scatter", x, y });
       },
+      requestHierarchy: (columns, measure) => this.client.getHierarchy(columns, measure).catch(() => null),
     });
     this.relationshipsPanel.setData(this.metas, stats, this.rowCount, this.resultCount);
   }

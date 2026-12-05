@@ -12,6 +12,7 @@ import type { PivotDef, PivotResult } from "../data/pivot.js";
 import type { PairOperator } from "../data/pair-checks.js";
 import type { Rule, RuleResult } from "../data/rules.js";
 import type { DependencyPair } from "../data/dependencies.js";
+import type { HierNode } from "../data/hierarchy.js";
 import type { GroupAnomalyPair } from "../data/group-anomalies.js";
 import type { ColumnNetworkResult } from "../data/column-network.js";
 import type { RelationshipData } from "../data/relationships.js";
@@ -988,6 +989,22 @@ export interface DependenciesMessage {
   ms: number;
 }
 
+/** A chain of nested columns (top level first), totalled down each branch, for the hierarchy tree. */
+export type GetHierarchyRequest = {
+  type: "getHierarchy";
+  requestId: number;
+  columns: number[];
+  /** Size branches by the sum of this number column; rows when absent. */
+  measure?: number;
+};
+
+export interface HierarchyMessage {
+  type: "hierarchy";
+  requestId: number;
+  root: HierNode;
+  ms: number;
+}
+
 export type GetRelationshipsRequest = {
   type: "getRelationships";
   requestId: number;
@@ -1851,6 +1868,7 @@ export type WorkerRequest =
   | GetOutlierAnalysisRequest
   | GetClusterAnalysisRequest
   | GetDependenciesRequest
+  | GetHierarchyRequest
   | GetRelationshipsRequest
   | GetTimeSeriesRequest
   | GetTimeSeriesExampleRequest
@@ -2152,6 +2170,7 @@ export type WorkerResponse =
   | OutlierAnalysisMessage
   | ClusterAnalysisMessage
   | DependenciesMessage
+  | HierarchyMessage
   | RelationshipsMessage
   | TimeSeriesMessage
   | TimeSeriesExampleMessage

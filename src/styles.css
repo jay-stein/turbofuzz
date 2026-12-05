@@ -6836,6 +6836,39 @@ tr.views-drop-after > td {
 .rel-net-item { font: inherit; font-size: var(--fs-sm); text-align: left; background: none; border: 0; padding: 3px 4px; border-radius: 5px; color: var(--text); cursor: pointer; }
 .rel-net-item:hover, .rel-net-item:focus-visible { background: var(--panel-2); }
 
+/* Hierarchies: the tentacle tree. Thickness comes from the stroke-width attribute, colour by depth here. */
+.rel-tree-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.rel-tree-chains { display: flex; flex-wrap: wrap; gap: 6px; }
+.rel-tree-chain { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; }
+.rel-tree-chain[aria-pressed="true"] { border-color: #0d9488; background: color-mix(in srgb, #0d9488 12%, var(--panel)); font-weight: 600; }
+.rel-tree-chain-one { font-weight: 600; font-size: 14px; }
+.rel-tree-size { font-size: 13px; color: var(--text-dim); display: inline-flex; align-items: center; gap: 6px; }
+.rel-tree-size select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.rel-tree-fig { overflow: auto; max-height: 720px; }
+.rel-tree-svg { display: block; }
+.rel-tree-svg text { font: 12.5px var(--font-sans, inherit); fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+.rel-tree-node .sign { stroke: none; }
+.rel-tree-svg .v { fill: var(--text-dim); font-variant-numeric: tabular-nums; }
+.rel-tree-heads text { font-size: 11px; font-weight: 600; fill: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.rel-tree-link { fill: none; stroke-linecap: round; opacity: 0.55; }
+.rel-tree-link.d1 { stroke: #0d9488; }
+.rel-tree-link.d2 { stroke: #7c3aed; }
+.rel-tree-link.d3 { stroke: #d97706; }
+.rel-tree-link.d4 { stroke: #2563eb; }
+.rel-tree-link.more { stroke-dasharray: 3 4; opacity: 0.35; }
+.rel-tree-node circle { fill: var(--panel); stroke: var(--text-dim); stroke-width: 2; }
+.rel-tree-node.d0 circle { fill: var(--text); stroke: var(--text); }
+.rel-tree-node.d1 circle { stroke: #0d9488; }
+.rel-tree-node.d2 circle { stroke: #7c3aed; }
+.rel-tree-node.d3 circle { stroke: #d97706; }
+.rel-tree-node.d4 circle { stroke: #2563eb; }
+.rel-tree-node.can-open { cursor: pointer; }
+.rel-tree-node.can-open:hover circle, .rel-tree-node.can-open:focus-visible circle { stroke-width: 3; }
+.rel-tree-node:focus { outline: none; }
+.rel-tree-node:focus-visible text:not(.sign) { text-decoration: underline; }
+.rel-tree-node .sign { font-size: 10px; font-weight: 700; fill: var(--text-dim); pointer-events: none; }
+.rel-tree-node.more text { fill: var(--text-dim); font-style: italic; }
+
 .outliers-content,
 .outliers-outliers,
 .outliers-relationships {

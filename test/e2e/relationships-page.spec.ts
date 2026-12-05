@@ -78,6 +78,25 @@ test("the network draws each kind of link, filters by kind and reads a link in p
   await expect(net.locator(".rel-net-link.k-rollup")).toHaveCount(before);
 });
 
+test("the hierarchy tree nests city in region, opens a branch and sizes by a number", async ({ page }) => {
+  await open(page);
+  const tree = page.locator(".rel-tree");
+  await expect(tree.getByRole("heading", { name: "Hierarchies" })).toBeVisible({ timeout: 30_000 });
+  await expect(tree.locator(".rel-tree-chain-one")).toHaveText("region › city");
+  // All rows, three regions of 100 rows, and the first region opened on its two cities.
+  await expect(tree.locator(".rel-tree-node.d1")).toHaveCount(3);
+  await expect(tree.locator(".rel-tree-node.d2")).toHaveCount(2);
+  await expect(tree.locator(".rel-tree-node.d1").first()).toHaveAttribute("aria-label", /: 100, 33% of All rows$/);
+  // Open a second region: two more cities.
+  const closed = tree.locator('.rel-tree-node.d1[aria-expanded="false"]').first();
+  await closed.click();
+  await expect(tree.locator(".rel-tree-node.d2")).toHaveCount(4);
+  // Size by spend: the root holds the sum, not the row count.
+  await tree.getByLabel("Size by").selectOption({ label: "Sum of spend" });
+  await expect(tree.locator(".rel-tree-node.d0")).not.toHaveAttribute("aria-label", /: 300,/);
+  await expect(tree.locator(".rel-tree-node.d2")).toHaveCount(4);
+});
+
 test("the previous views are still on the page, under All pairs and methods", async ({ page }) => {
   await open(page);
   const fold = page.locator(".rel-analysts");

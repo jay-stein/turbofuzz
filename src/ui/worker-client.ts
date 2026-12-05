@@ -47,6 +47,7 @@ import type {
   CsvChunkMessage,
   DatasetStatsMessage,
   DependenciesMessage,
+  HierarchyMessage,
   DistributionChangesMessage,
   GridCountsMessage,
   KeyDuplicatesMessage,
@@ -518,6 +519,11 @@ export class SearchWorkerClient {
 
   getDependencies(respectFilters = true): Promise<DependenciesMessage> {
     return this.request<DependenciesMessage>({ type: "getDependencies", respectFilters });
+  }
+
+  /** A chain of nested columns on the current rows, sized by rows or by the sum of `measure`. */
+  getHierarchy(columns: number[], measure?: number): Promise<HierarchyMessage> {
+    return this.request<HierarchyMessage>({ type: "getHierarchy", columns, ...(measure === undefined ? {} : { measure }) });
   }
 
   /** `blanksMatch`: the columns are a whole row minus its id, so blank matches blank. */
