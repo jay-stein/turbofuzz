@@ -10,7 +10,6 @@ import { smoothSeries } from "../data/kde.js";
 import { TYPE_LABELS } from "../types.js";
 import type { AggregateMessage } from "../worker/protocol.js";
 import { axisKindFor, type AxisFormat, darkerColor, formatChartNumber, formatCompact, fillTimeAxis, formatCount, formatTick, hexToRgb, isGroupable, isNumericType, niceTicks, plainMeasureName } from "./chart-utils.js";
-import { el } from "./dom.js";
 import { OTHER_GREY } from "./map-categories.js";
 import type { ChartCard } from "./chart-card.js";
 import type { Frame } from "./chart-card-types.js";
