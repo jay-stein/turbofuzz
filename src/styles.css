@@ -2924,7 +2924,8 @@ button:disabled {
 }
 
 .table-nav-btn[aria-pressed="true"] {
-  color: var(--accent);
+  /* The deeper blue: the plain accent on its soft tint is 4.1:1, under AA. */
+  color: var(--accent-ink);
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
@@ -7212,7 +7213,7 @@ tr.views-drop-after > td {
   position: relative;
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 .outliers-seg-btn:disabled { cursor: progress; }
