@@ -15,6 +15,13 @@ export interface CorrelationMapOptions {
 
 /** A pair needs this many rows with both values before its number means anything. */
 const MIN_ROWS = 10;
+/** Plain and rank correlation this far apart: a few values decide the plain one, and the detail says so. */
+const RANK_GAP = 0.2;
+
+function linkWord(r: number): string {
+  const a = Math.abs(r);
+  return a >= 0.7 ? "strong" : a >= 0.4 ? "clear" : "weak";
+}
 
 function cellColor(r: number): string {
   const a = 0.12 + Math.min(1, Math.abs(r)) * 0.78;
@@ -84,6 +91,11 @@ export class CorrelationMap {
     const scores = this.scores.filter((s) => m.labels.includes(s));
     const scoreNote = scores.length === 0 ? "" : ` ${scores.join(", ")} ${scores.length === 1 ? "is a score" : "are scores"} (a few whole-number values in order), so ${scores.length === 1 ? "it is treated as a number" : "they are treated as numbers"} here.`;
     box.append(el("p", { class: "rel-note" }, [`How each pair of number columns rises and falls together: red together, blue opposite. Click a square.${capped}${scoreNote}`]));
+    for (const code of m.checks?.codes ?? []) {
+      box.append(el("p", { class: "rel-note" }, [
+        `${code.value} in ${m.labels[code.column]} (${code.cells.toLocaleString()} ${code.cells === 1 ? "row" : "rows"}) is left out: Clean flags it as a missing-value code, not a measurement.`,
+      ]));
+    }
     for (const s of same) {
       const A = m.labels[s.a]!, copy = Math.abs(s.slope - 1) < 1e-9 && s.intercept === 0;
       const how = copy ? `is an exact copy of ${A}` : Math.abs(s.slope + 1) < 1e-9 ? `is ${num(s.intercept)} − ${A}` : `is ${A} ${lineWords(s.slope, s.intercept)}`;
@@ -140,6 +152,18 @@ export class CorrelationMap {
         ? [`They ${v >= 0 ? "rise and fall together" : "move in opposite directions"}, ${strength(v)}: correlation `, el("b", { class: "mono" }, [fmt(v)]), `. One accounts for about ${share}% of the other's ups and downs.`]
         : ["They hardly move together: correlation ", el("b", { class: "mono" }, [fmt(v)]), ". There's no useful straight-line link."]),
     );
+    // Ranks say what most rows say. Far apart, a few extreme values decide the straight-line figure (×100 typos, codes).
+    const rr = m.checks?.ranks?.[i * k + j];
+    if (rr !== undefined && Number.isFinite(rr) && Math.abs(rr - v) >= RANK_GAP) {
+      const hides = Math.abs(rr) > Math.abs(v);
+      panel.append(el("p", { class: "rel-rank" }, [
+        "On ranks, what most rows say: ",
+        el("b", { class: "mono" }, [fmt(rr)]),
+        hides
+          ? `. A few extreme values hide a ${linkWord(rr)} link here; look at the scatter before trusting ${fmt(v)}.`
+          : `. Most of ${fmt(v)} comes from a few extreme values, not from the rows in general; look at the scatter.`,
+      ]));
+    }
     const h = m.checks?.halves;
     if (h !== undefined) {
       const a = h[0][i * k + j]!, b = h[1][i * k + j]!, ok = holds(v, a, b);

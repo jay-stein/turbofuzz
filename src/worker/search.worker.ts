@@ -63,7 +63,7 @@ import {
   computeGridCounts,
   type GridMeasure,
 } from "../data/chart-stats.js";
-import { correlationChecks } from "../data/correlation-checks.js";
+import { correlationChecks, withoutCodes } from "../data/correlation-checks.js";
 import { BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED, bootstrapIntervals, formulaInterval, type GroupInterval } from "../data/error-bars.js";
 import { computeBarFrames, computeBubbleFrames, computeHistogramFrames, computePlaceFrames } from "../data/chart-frames.js";
 import type { FileEncoding } from "../parse/encoding.js";
@@ -3367,10 +3367,20 @@ function handleGetCorrelation(message: GetCorrelationRequest): void {
     if (indexes.length >= cap) break;
   }
   const started = performance.now();
-  const columns = indexes.map((index) => dataset.columns[index].numbers());
+  // On the Relationships page, the values Clean already calls missing-value codes (-999) are left out and said.
+  const codes: { column: number; value: string; cells: number }[] = [];
+  const columns = indexes.map((index, position) => {
+    const column = dataset.columns[index];
+    const numbers = column.numbers();
+    if (message.checks !== true) return numbers;
+    const flagged = column.suggestions.flatMap((s) => (s.kind === "sentinel" && Number.isFinite(Number(s.value)) ? [s.value] : []));
+    const out = withoutCodes(numbers, flagged.map(Number));
+    if (out.cells > 0) codes.push({ column: position, value: flagged.join(", "), cells: out.cells });
+    return out.values;
+  });
   const ids = chartScopedIds(message.respectFilters, message.chartFilter, message.chartExclude);
   const result = computeCorrelation(columns, ids);
-  const checks = message.checks === true ? correlationChecks(columns, ids, result) : undefined;
+  const checks = message.checks === true ? { ...correlationChecks(columns, ids, result), codes } : undefined;
   post(
     {
       type: "correlation",
@@ -3381,7 +3391,7 @@ function handleGetCorrelation(message: GetCorrelationRequest): void {
       result,
       ...(checks === undefined ? {} : { checks }),
     },
-    [result.values.buffer, result.counts.buffer, ...(checks === undefined ? [] : checks.halves.map((h) => h.buffer))],
+    [result.values.buffer, result.counts.buffer, ...(checks === undefined ? [] : [...checks.halves.map((h) => h.buffer), ...(checks.ranks === undefined ? [] : [checks.ranks.buffer])])],
   );
 }
 

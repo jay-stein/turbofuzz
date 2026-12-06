@@ -6,6 +6,7 @@
  */
 
 import type { DatasetStats } from "../data/stats.js";
+import { matchGeoName } from "../data/geo.js";
 import type { ColumnMeta, ColumnNetworkMessage, CorrelationMessage, DependenciesMessage, DriversMessage, HierarchyMessage, RuleFindingsMessage } from "../worker/protocol.js";
 import { el } from "./dom.js";
 import { OutliersPanel, type OutliersPanelOptions } from "./outliers-panel.js";
@@ -185,7 +186,9 @@ export class RelationshipsPage {
 
   /** Headlines one and two: how the numbers move, and how the columns nest or what drives a number. */
   private headlines(links: readonly Link[], chains: readonly number[][]): void {
-    const moves = links.filter((l) => l.kind === "moves").sort((p, q) => q.strength - p.strength);
+    // Latitude against longitude says where the places are, not how the business works: on the map, never the headline.
+    const geo = (c: number): boolean => matchGeoName(this.metas[c]?.name ?? "") !== null;
+    const moves = links.filter((l) => l.kind === "moves" && !(geo(l.a) && geo(l.b))).sort((p, q) => q.strength - p.strength);
     const numbers = links.find((l) => l.kind === "same") ?? moves[0];
     if (numbers !== undefined) this.setHead("numbers", { label: "Numbers", text: numbers.text, target: this.corr.element, ...(numbers.kind === "same" ? { tone: "warn" as const } : {}) });
     const name = (c: number): string => this.metas[c]?.name ?? "";

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeCorrelation } from "../src/data/chart-stats.js";
-import { correlationChecks, sameNumber, splitHalves } from "../src/data/correlation-checks.js";
+import { correlationChecks, sameNumber, splitHalves, toRanks, withoutCodes } from "../src/data/correlation-checks.js";
 import { holds, lineWords } from "../src/ui/relationships-corr.js";
 
 const ids = (n: number): Uint32Array => Uint32Array.from({ length: n }, (_, i) => i);
@@ -57,4 +57,31 @@ test("a pair holds when both halves agree on direction and size", () => {
   assert.equal(holds(0.3, 0.45, -0.1), false, "the halves disagree on direction");
   assert.equal(holds(0.05, 0.1, -0.08), true, "no link, on both halves");
   assert.equal(holds(0.6, Number.NaN, 0.6), false);
+});
+
+test("ranks: ties share the average rank, rows outside the scope and blanks stay NaN", () => {
+  const column = Float64Array.from([5, 1, 5, Number.NaN, 3]);
+  const ranks = toRanks(column, Uint32Array.from([0, 1, 2, 3]));
+  assert.deepEqual([...ranks].slice(0, 3), [2.5, 1, 2.5]);
+  assert.ok(Number.isNaN(ranks[3]!) && Number.isNaN(ranks[4]!));
+});
+
+test("a few -999 codes hide a real link; left out, or on ranks, it shows", () => {
+  // revenue is quantity times a price; 30 of 400 quantities are the code -999.
+  const n = 400;
+  const quantity = new Float64Array(n), revenue = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const q = 1 + (i % 19);
+    quantity[i] = i % 13 === 0 ? -999 : q;
+    revenue[i] = q * (50 + ((i * 37) % 100));
+  }
+  const ids = Uint32Array.from({ length: n }, (_, i) => i);
+  const plain = computeCorrelation([quantity, revenue], ids).values[1]!;
+  const cleaned = withoutCodes(quantity, [-999]);
+  assert.equal(cleaned.cells, 31);
+  const without = computeCorrelation([cleaned.values, revenue], ids).values[1]!;
+  const checks = correlationChecks([quantity, revenue], ids, computeCorrelation([quantity, revenue], ids));
+  assert.ok(Math.abs(plain) < 0.2, `plain ${plain}`);
+  assert.ok(without > 0.6, `without codes ${without}`);
+  assert.ok(checks.ranks![1]! > 0.5, `ranks ${checks.ranks![1]}`);
 });
