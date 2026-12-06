@@ -15,6 +15,27 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * Markup built as text can't carry a style attribute: the deployed Content-Security-Policy (style-src 'self') drops it. It carries
+ * data-css="…" instead, and this applies each one through the CSSOM, which the policy allows, to whatever is added under
+ * root from now on (and to what is there already). Returns a function that stops watching.
+ */
+export function applyDataCss(root: Element): () => void {
+  const apply = (n: Element): void => {
+    if (n instanceof HTMLElement || n instanceof SVGElement) { if (n.dataset.css !== undefined) n.style.cssText = n.dataset.css; }
+    for (const e of n.querySelectorAll<HTMLElement | SVGElement>("[data-css]")) e.style.cssText = e.dataset.css ?? "";
+  };
+  apply(root);
+  const obs = new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === "attributes") { if (m.target instanceof Element) apply(m.target); continue; }
+      for (const n of m.addedNodes) if (n instanceof Element) apply(n);
+    }
+  });
+  obs.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-css"] });
+  return () => obs.disconnect();
+}
+
 export function clear(node: HTMLElement): void {
   while (node.firstChild !== null) node.removeChild(node.firstChild);
 }

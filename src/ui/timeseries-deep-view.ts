@@ -36,10 +36,10 @@ export function deepHtml(s: TsSnapshot, M: ModelRun, pick: ModelKey, d: DeepChec
   const sx = (i: number): number => L + (steps.length > 1 ? (i / (steps.length - 1)) * (W - L - 8) : 0), sy = (v: number): number => top + (1 - v / hi) * (Hh - top - B);
   // Steps with no scored actual (e.g. weekends with no rows) are skipped; the line joins across them.
   const pathOf = (vals: number[]): string => { let started = false; return vals.map((v, i) => { if (!(v === v)) return ""; const c = `${started ? "L" : "M"}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`; started = true; return c; }).join(""); };
-  const lines = show.map(([k, col]) => `<path d="${pathOf(d.horizon.mae[k])}" style="stroke:${col}"/>`).join("");
+  const lines = show.map(([k, col]) => `<path d="${pathOf(d.horizon.mae[k])}" data-css="stroke:${col}"/>`).join("");
   const hz = `<section><h4>Error by steps ahead <small>MAE on the selection folds</small></h4>
     <div class="ts-deep-row"><svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" class="ts-deep-svg" role="img" aria-label="Error by steps ahead">${lines}<text x="${L - 4}" y="${sy(hi / 1.05) + 4}" text-anchor="end">${compact(hi / 1.05)}</text><text x="${L - 4}" y="${sy(0) + 4}" text-anchor="end">0</text><text x="${L}" y="${Hh - 6}">1 ${gr.noun}</text><text x="${W - 8}" y="${Hh - 6}" text-anchor="end">${steps[steps.length - 1]} ${nounFor(gr, steps[steps.length - 1] ?? 1)} ahead</text></svg>
-    <div class="ts-deep-legend">${show.map(([k, col]) => `<span><i style="background:${col}"></i>${name(k)}</span>`).join("")}<p class="ts-note">One average hides where a model wins: a model can lead a few ${gr.nouns} ahead and fall behind further out. If you care about a particular horizon, judge the models there.</p></div></div></section>`;
+    <div class="ts-deep-legend">${show.map(([k, col]) => `<span><i data-css="background:${col}"></i>${name(k)}</span>`).join("")}<p class="ts-note">One average hides where a model wins: a model can lead a few ${gr.nouns} ahead and fall behind further out. If you care about a particular horizon, judge the models there.</p></div></div></section>`;
   // 3. Calibration.
   const cRows = [...M.shown].map((k) => {
     const c = d.calib[k], bad80 = c.cov80 < 0.7 || c.cov80 > 0.9, bad95 = c.cov95 < 0.88;

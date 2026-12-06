@@ -52,6 +52,19 @@ test("no file in src/ui passes its size limit", () => {
   assert.deepEqual(over, [], "split the file rather than raising the limit");
 });
 
+test("markup built as text never carries a style attribute (the deployed CSP drops it)", () => {
+  // style-src 'self' blocks style="…" in HTML set through innerHTML; write data-css="…" (applyDataCss) or a class instead.
+  // Exported HTML and Excel files are documents of their own, outside the app's policy.
+  const EXPORTS = new Set(["ui/map-html-export.ts", "ui/chart-html-export.ts", "ui/xlsx-styled.ts", "ui/compare/compare-export.ts"]);
+  const found: string[] = [];
+  for (const file of files) {
+    const name = rel(file);
+    if (EXPORTS.has(name)) continue;
+    readFileSync(file, "utf8").split("\n").forEach((line, i) => { if (/\sstyle=["'\\]/.test(line)) found.push(`${name}:${i + 1}`); });
+  }
+  assert.deepEqual(found, []);
+});
+
 test("chart-card.ts stays a coordinator, not the home of every chart feature", () => {
   const lines = readFileSync(join(SRC, "ui/chart-card.ts"), "utf8").split("\n").length;
   assert.ok(lines < 3000, `chart-card.ts is ${lines} lines; put new chart code in its own chart-*.ts module`);

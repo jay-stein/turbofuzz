@@ -22,6 +22,7 @@ import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
 import { answerCardHtml, missLine, sizeAnswerBars, summarise } from "./timeseries-answer.js";
+import { applyDataCss } from "./dom.js";
 import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, metricGuideHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
@@ -133,6 +134,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   // The series chart is shown in full on Patterns too; the fold link on that tab is there for anyone who wants the room back.
   host.classList.add("ts-page", "ts-chart-open");
   host.innerHTML = TEMPLATE;
+  applyDataCss(host); // markup below writes data-css, never a style attribute (the deployed CSP blocks those)
   const ref = <T extends HTMLElement = HTMLElement>(name: string): T => {
     const el = host.querySelector<T>(`[data-ref="${name}"]`);
     if (!el) throw new Error(`time series page: missing ${name}`);
@@ -868,7 +870,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       if (ui.outer > 0) rows.push([null, `${levelText(ui.outer)}% range`, `${compact(tb.outer.lo[h])} to ${compact(tb.outer.hi[h])}`]);
       if (i < a.modelN && a.y[i] === a.y[i]) note = `Held out: actual ${full(a.y[i])}, ${a.y[i] >= tb.inner.lo[h] && a.y[i] <= tb.inner.hi[h] ? "inside" : "outside"} the ${levelText(ui.inner)}% band.`;
     }
-    const rowsHtml = rows.map(([c, k, v]) => `<div class="ts-row"><span>${c ? `<i class="ts-sw" style="background:${c}"></i>` : ""}${k}</span><span>${v}</span></div>`).join("");
+    const rowsHtml = rows.map(([c, k, v]) => `<div class="ts-row"><span>${c ? `<i class="ts-sw" data-css="background:${c}"></i>` : ""}${k}</span><span>${v}</span></div>`).join("");
     const click = i < a.n ? `<div class="ts-rnote">Click to show these ${nf.format(a.rows[i])} rows in the Table.</div>` : "";
     readoutEl.innerHTML = `<h4>${periodLabel(gr, T[i])}</h4>${rowsHtml}${note ? `<div class="ts-rnote">${note}</div>` : ""}${click}`;
     readoutEl.hidden = false;
@@ -1100,31 +1102,31 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     // The swatch takes the line's own colour; the words stay in the text colour so they remain readable.
     // The swatch matches the stroke: grey over a daily rolling mean, otherwise the text colour at the half strength the draw fades it to.
     const faded = ui.mode === "explore" && !dlg && ui.showSmooth && !rawGrey;
-    const lg = [`<span style="color:${C.text}"><i${rawGrey ? ` style="border-top-color:${C.raw}"` : faded ? ` style="opacity:0.5"` : ""}></i>${dlg ? `${measureWord(s)} − ${measureWord(s)} ${dlg} ${nounFor(gr, dlg)} earlier` : measureWord(s)}</span>`];
-    if (ui.mode === "explore" && !dlg && ui.showSmooth) lg.push(`<span style="color:${C.accent}"><i></i>Rolling ${c.smoothStat} - ${c.smoothW} ${c.smoothW === 1 ? gr.noun : gr.nouns.split(" ").pop()}${c.smoothCentred ? ", centred" : ""}</span>`);
-    if (a.raw && !dlg) lg.push(`<span style="color:${C.dim}"><svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><circle cx="4.5" cy="4.5" r="3.5" fill="${C.raw}" fill-opacity="0.3" stroke="${C.raw}"/></svg>Raw rows</span>`);
-    if (ui.mode === "explore" && !dlg && ui.lastYear) lg.push(`<span style="color:${C.dim}"><i class="dash"></i>${gr.lyShort}</span>`);
-    if (ui.mode === "decompose") lg.push(`<span style="color:${C.accent}"><i></i>Trend</span>`);
-    if ((ui.mode === "explore" || ui.mode === "decompose") && trendShift(s, ui)) lg.push(`<span style="color:${C.warn}"><i class="dash"></i>Trend shift (estimated)</span>`);
-    if ((ui.mode === "explore" || ui.mode === "decompose") && s.dec.anomalies.length) lg.push(`<span style="color:${C.danger}">◯ Unusual</span>`);
+    const lg = [`<span data-css="color:${C.text}"><i${rawGrey ? ` data-css="border-top-color:${C.raw}"` : faded ? ` data-css="opacity:0.5"` : ""}></i>${dlg ? `${measureWord(s)} − ${measureWord(s)} ${dlg} ${nounFor(gr, dlg)} earlier` : measureWord(s)}</span>`];
+    if (ui.mode === "explore" && !dlg && ui.showSmooth) lg.push(`<span data-css="color:${C.accent}"><i></i>Rolling ${c.smoothStat} - ${c.smoothW} ${c.smoothW === 1 ? gr.noun : gr.nouns.split(" ").pop()}${c.smoothCentred ? ", centred" : ""}</span>`);
+    if (a.raw && !dlg) lg.push(`<span data-css="color:${C.dim}"><svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><circle cx="4.5" cy="4.5" r="3.5" fill="${C.raw}" fill-opacity="0.3" stroke="${C.raw}"/></svg>Raw rows</span>`);
+    if (ui.mode === "explore" && !dlg && ui.lastYear) lg.push(`<span data-css="color:${C.dim}"><i class="dash"></i>${gr.lyShort}</span>`);
+    if (ui.mode === "decompose") lg.push(`<span data-css="color:${C.accent}"><i></i>Trend</span>`);
+    if ((ui.mode === "explore" || ui.mode === "decompose") && trendShift(s, ui)) lg.push(`<span data-css="color:${C.warn}"><i class="dash"></i>Trend shift (estimated)</span>`);
+    if ((ui.mode === "explore" || ui.mode === "decompose") && s.dec.anomalies.length) lg.push(`<span data-css="color:${C.danger}">◯ Unusual</span>`);
     const fk = selectedModel(s, ui);
     const arShown = ui.mode === "forecast" && arimaShown ? arimaLive(arimaShown) : null;
     if (ui.mode === "forecast" && s.futures) lg.push(arShown
-      ? `<span style="color:${C.forecast}"><i class="dash"></i>Forecast: <b class="ts-mono">${escapeHtml(arShown.label)}</b> <small>${arimaPicked() ? "picked by you" : "Auto · lowest error once the ARIMA search finished"}</small></span>`
-      : `<span style="color:${C.forecast}"><i class="dash"></i>Forecast: <b>${fk ? MODEL_INFO[fk].name : ""}</b> <small>${ui.model === "auto" ? autoLabel() : "picked"}</small></span>`);
+      ? `<span data-css="color:${C.forecast}"><i class="dash"></i>Forecast: <b class="ts-mono">${escapeHtml(arShown.label)}</b> <small>${arimaPicked() ? "picked by you" : "Auto · lowest error once the ARIMA search finished"}</small></span>`
+      : `<span data-css="color:${C.forecast}"><i class="dash"></i>Forecast: <b>${fk ? MODEL_INFO[fk].name : ""}</b> <small>${ui.model === "auto" ? autoLabel() : "picked"}</small></span>`);
     renderHeroBadge(s, fk);
     renderAnswerCard(s);
-    if (ui.mode === "forecast" && s.futures) lg.push(`<span style="color:${C.forecast}"><span style="color:${C.forecast}"><i class="band"></i>${ui.outer > 0 ? `${levelText(ui.inner)}% and ${levelText(ui.outer)}%` : `${levelText(ui.inner)}%`} range</span>`);
-    if (a.filled.some((x) => x)) lg.push(`<span style="color:${C.dim}">○ Filled</span>`);
+    if (ui.mode === "forecast" && s.futures) lg.push(`<span data-css="color:${C.forecast}"><span data-css="color:${C.forecast}"><i class="band"></i>${ui.outer > 0 ? `${levelText(ui.inner)}% and ${levelText(ui.outer)}%` : `${levelText(ui.inner)}%`} range</span>`);
+    if (a.filled.some((x) => x)) lg.push(`<span data-css="color:${C.dim}">○ Filled</span>`);
     ref("legend").innerHTML = lg.join("");
     // On Forecast the findings sit in Notes on this series, under the hood, without the forecast card the answer card replaces.
     const insBox = ref("insights"), insHome = ui.mode === "forecast" ? ref("foldNotes") : host.querySelector<HTMLElement>(".ts-rail")!;
     if (insBox.parentElement !== insHome) insHome.append(insBox);
     insBox.innerHTML = INS.map((it, k) => ui.mode === "forecast" && it.kind.startsWith("Forecast") ? "" : `
       <article class="ts-insight" data-k="${k}">
-        <div class="ts-kick"><i style="background:${toneColor(it.tone)}"></i>${escapeHtml(it.kind)}</div>
+        <div class="ts-kick"><i data-css="background:${toneColor(it.tone)}"></i>${escapeHtml(it.kind)}</div>
         <p>${it.html}</p>
-        ${it.meter != null ? `<div class="ts-mini" title="${it.meterLabel ?? ""} ${it.meter.toFixed(2)}"><i style="width:${(it.meter * 100).toFixed(0)}%;background:${toneColor(it.tone)}"></i></div>` : ""}
+        ${it.meter != null ? `<div class="ts-mini" title="${it.meterLabel ?? ""} ${it.meter.toFixed(2)}"><i data-css="width:${(it.meter * 100).toFixed(0)}%;background:${toneColor(it.tone)}"></i></div>` : ""}
         ${it.acts.length ? `<div class="ts-acts">${it.acts.map((x, j) => `<button type="button" data-ins="${k}:${j}">${escapeHtml(x.label)}</button>`).join("")}</div>` : ""}
       </article>`).join("");
     // Each finding shows two lines; the rest opens with "More", so the rail is a list you can read in one look.
@@ -1319,8 +1321,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
         decGrain.title = "The data is read more than once a day: at that grain the season splits into the cycle within a day and what each weekday adds.";
       } else decGrain.hidden = true;
       ref("meters").innerHTML = d ? ([["Trend strength", d.ft], [`Seasonal strength (${seasonName(gr, d)})`, d.fs], [`Unusual ${gr.nouns}`, null]] as [string, number | null][]).map(([k, val]) => val == null
-        ? `<div class="ts-meter"><span>${k} <b>${s.dec.anomalyCount}</b></span><div class="ts-bar"><i style="width:${Math.min(100, s.dec.anomalyCount * 10)}%;background:${C.danger}"></i></div></div>`
-        : `<div class="ts-meter"><span>${k} <b>${val.toFixed(2)}</b></span><div class="ts-bar"><i style="width:${(val * 100).toFixed(0)}%"></i></div></div>`).join("") : "";
+        ? `<div class="ts-meter"><span>${k} <b>${s.dec.anomalyCount}</b></span><div class="ts-bar"><i data-css="width:${Math.min(100, s.dec.anomalyCount * 10)}%;background:${C.danger}"></i></div></div>`
+        : `<div class="ts-meter"><span>${k} <b>${val.toFixed(2)}</b></span><div class="ts-bar"><i data-css="width:${(val * 100).toFixed(0)}%"></i></div></div>`).join("") : "";
       ref<HTMLInputElement>("sens").value = String(c.sens);
       ref("sensOut").textContent = c.sens <= 3 ? "More" : c.sens >= 5 ? "Fewer" : "Balanced";
     }
@@ -2124,14 +2126,14 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const top = 1.5;
     const dot = { good: "var(--ok)", okay: "var(--qa-warn)", poor: "var(--danger)", base: "var(--text-dim)" } as const;
     const heldCell = (c: Cand): string => {
-      if (c.id === "sn") return `<span class="ts-dot" style="background:${dot.base}"></span>Baseline`;
-      if (c.held === null) return `<span class="ts-dot" style="background:${dot.base}"></span>Not tested`;
+      if (c.id === "sn") return `<span class="ts-dot" data-css="background:${dot.base}"></span>Baseline`;
+      if (c.held === null) return `<span class="ts-dot" data-css="background:${dot.base}"></span>Not tested`;
       const better = c.held < 1;
       // One held-back stretch is noisy. A green dot needs the backtests to agree; when they say it is behind, the result is grey.
       const disagrees = better && Number.isFinite(c.ratio) && c.ratio >= 1;
       const colour = disagrees ? dot.base : better ? dot.good : dot.poor;
       const note = disagrees ? `beat it on this one stretch, but the backtests put it ${c.ratio.toFixed(2)}×: not trusted` : `${better ? "beat" : "behind"} repeating the last ${cycleWord(s)}`;
-      return `<span class="ts-dot" style="background:${colour}"></span>${c.held.toFixed(2)}× <small>${note}</small>`;
+      return `<span class="ts-dot" data-css="background:${colour}"></span>${c.held.toFixed(2)}× <small>${note}</small>`;
     };
     const rows = list.map((c, i) => {
       const tags = [c === best && c !== simple ? '<span class="ts-besttag" title="The model with the least backtest error of all, AutoARIMA included">Lowest error</span>' : "", c === simple ? '<span class="ts-simpletag" title="The simple method with the least backtest error here">Best simple</span>' : c.key === yardKey ? '<span class="ts-yardtag" title="The simple method the verdict compares the forecast with">Yardstick</span>' : "", c.tag ? `<span class="ts-autotag" title="${c.id === "dv" ? "Runs automatically in the background, after AutoARIMA" : c.arima ? (arimaWho() === "run by you" ? "Run by you" : "Runs automatically") : "What the chart shows by default: a steady all-rounder unless another model clearly wins"}">${c.tag}</span>` : "", c.id === "arima" ? '<button type="button" class="ts-link" data-arima-params="1" title="The fitted terms, their meaning and the models tried">Parameters</button>' : ""].join("");
@@ -2140,7 +2142,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       return `<tr ${c.arima ? `data-arima="${c.id}"` : `data-model="${c.key}"`} aria-selected="${selected}">
         <td class="ts-rank">${i + 1}</td>
         <td><span class="ts-mname${c.arima ? " ts-mono" : ""}" tabindex="0" data-pcard="${c.id}" aria-describedby="ts-pcard">${escapeHtml(c.name)}</span>${tags}<button type="button" class="ts-info" data-info="${info}" aria-label="How ${escapeHtml(c.name)} works" title="How it works: equations, fitting, sources">ⓘ</button><div class="ts-plain">${escapeHtml(c.plain)}</div></td>
-        <td><span class="ts-errtrack"><span class="ts-errbar" style="width:${Math.min(100, Math.max(3, (c.ratio / top) * 100)).toFixed(0)}%;opacity:${c.simple ? 0.45 : 0.85}"></span></span><span class="ts-ratio">${c.ratio.toFixed(2)}×</span></td>
+        <td><span class="ts-errtrack"><span class="ts-errbar" data-css="width:${Math.min(100, Math.max(3, (c.ratio / top) * 100)).toFixed(0)}%;opacity:${c.simple ? 0.45 : 0.85}"></span></span><span class="ts-ratio">${c.ratio.toFixed(2)}×</span></td>
         <td>${heldCell(c)}</td></tr>`;
     }).join("");
     table.innerHTML = `<thead><tr><th>#</th><th>Model <small>click a row to see its forecast</small></th><th title="The model's ${METRIC_INFO[ui.metric].label} divided by that of repeating the last ${cycleWord(s)}: below 1× is better. Follows Judge by.">${METRIC_INFO[ui.metric].label}<br><small>vs repeating the last ${cycleWord(s)}</small></th><th title="One more stretch of history, kept aside and never used to rank or pick; the same measure">On held-back data</th></tr></thead><tbody>${rows}</tbody>`;
@@ -2168,7 +2170,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
         const chk = f.held ? `${f.held.hit} of ${f.held.tot} inside 80%` : m.check ? `${m.check.hit} of ${m.check.tot} inside 80%` : "–";
         return `<tr data-model="${k}" aria-selected="${k === sel}">
           <td><span class="ts-mname">${MODEL_INFO[k].name}</span>${k === fullYard ? '<span class="ts-yardtag" title="The simple method the verdict compares the forecast with">Yardstick</span>' : ""}<button type="button" class="ts-info" data-info="${k}" aria-label="How ${MODEL_INFO[k].name} works" title="How ${MODEL_INFO[k].name} works: equations, fitting, sources">ⓘ</button>${k === best && ui.model === "auto" ? `<span class="ts-auto">Auto</span>` : ""}<span class="ts-mmeth">${MODEL_INFO[k].meth}</span></td>
-          <td><span class="ts-errbar" style="width:${Number.isFinite(v) ? Math.max(4, (v / maxV) * 90).toFixed(0) : 0}px;opacity:${k === "sn" ? 0.35 : 0.85}"></span>${metricText(mk, m.metrics[mk])}</td>
+          <td><span class="ts-errbar" data-css="width:${Number.isFinite(v) ? Math.max(4, (v / maxV) * 90).toFixed(0) : 0}px;opacity:${k === "sn" ? 0.35 : 0.85}"></span>${metricText(mk, m.metrics[mk])}</td>
           <td>${r.toFixed(2)}×${heldMode ? ` <small>backtest ${m.ratio.toFixed(2)}×</small>` : ""}</td>
           <td><span class="ts-pill ${gd.cls}">${gd.text}</span></td>
           <td>${k === "sn" ? "–" : `${m.folds.won} of ${m.folds.of}`}</td>${M.lockbox ? `<td>${m.lock ? `${metricText(mk, m.lock[mk])} <small>#${lockRank(M, k, mk)}</small>` : "–"}</td>` : ""}
