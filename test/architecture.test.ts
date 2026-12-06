@@ -37,7 +37,7 @@ function valueImports(file: string): string[] {
 test("no file in src/ui passes its size limit", () => {
   // Files that were already large when this guard was added may not grow; everything else stays under 3,000.
   const LEGACY: Record<string, number> = {
-    "ui/app.ts": 9600,
+    "ui/app.ts": 9590,
     "ui/views-panel.ts": 4700,
     "ui/outliers-panel.ts": 3600,
   };
