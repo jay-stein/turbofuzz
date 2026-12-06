@@ -5682,10 +5682,11 @@ export class App {
     this.rowsAffectedTable = `${this.datasetName}:${this.generation}:${this.rowCount}`;
     this.rowsAffectedBase = base;
     this.rowsAffectedKey = key;
+    // Rules are re-checked on every data change, a recode too: it leaves the row count and the blanks alone.
+    void this.refreshRules();
     if (fresh) {
       void this.refreshNearDuplicates();
       void this.refreshSuggestedPairs();
-      void this.refreshRules();
       void this.refreshAccuracy();
       void this.recordHistory();
     }
@@ -6040,7 +6041,7 @@ export class App {
   /** Evaluates the accepted rules in the worker and feeds them to the score as checks. */
   private async refreshRules(): Promise<void> {
     if (this.metas.length === 0) return;
-    const key = `${this.generation}:${this.rowCount}:${this.rules.map((rule) => JSON.stringify(rule)).join("|")}`;
+    const key = `${this.generation}:${this.rowCount}:${this.statsVersion}:${this.rules.map((rule) => JSON.stringify(rule)).join("|")}`;
     if (key === this.ruleKey) return;
     this.ruleKey = key;
     this.ruleSuggestions = recommendRules(this.metas, this.rowCount).filter(
@@ -6100,10 +6101,7 @@ export class App {
         download: () => {
           const blob = new Blob([serialiseRules(this.rules, this.metas)], { type: "application/json" });
           const url = URL.createObjectURL(blob);
-          const anchor = document.createElement("a");
-          anchor.href = url;
-          anchor.download = "turbofuzz-rules.json";
-          anchor.click();
+          Object.assign(document.createElement("a"), { href: url, download: "turbofuzz-rules.json" }).click();
           URL.revokeObjectURL(url);
           this.setAction("Downloaded the rules file");
         },
