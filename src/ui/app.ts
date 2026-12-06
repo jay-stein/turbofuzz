@@ -41,6 +41,29 @@ import {
 } from "../data/workspace-file.js";
 import { openKnnDialog, openKnnResult } from "./knn-dialog.js";
 import { openWorkspaceProgress } from "./workspace-progress.js";
+import {
+  CLIPBOARD_ROW_LIMIT,
+  DEFER_STATS_BYTES,
+  EXPORT_CHUNK_ROWS,
+  FILE_ACCEPT,
+  MAX_SHEETS,
+  MULTI_FILE_EXTENSIONS,
+  PREFLIGHT_BYTES,
+  UNSUPPORTED_COMPRESSION,
+  UNSUPPORTED_FORMATS,
+  WORKBOOK_EXTENSIONS,
+  exportFileName,
+  extensionOf,
+  formatBytes,
+  sameTokens,
+  sheetGapNote,
+  type FileHandleLike,
+  type NullEdit,
+  type PickerBulk,
+  type PickerItem,
+  type SavePicker,
+  type TypeEdit,
+} from "./app-files.js";
 import { clearRecovery, describeRecovery, readRecovery, stashRecovery, type Recovery } from "./session-recovery.js";
 import { buildColumnHealth, buildIssues, type FixStep, type PageIssue } from "../data/dq-issues.js";
 import { columnsIgnoring, idLikeColumns, nearDuplicateFinding } from "../data/near-duplicates.js";
@@ -298,110 +321,6 @@ function readColumnTilesPreference(): boolean {
     return false;
   }
 }
-const FILE_ACCEPT =
-  ".csv,.tsv,.psv,.txt,.dat,.json,.jsonl,.ndjson,.parquet,.xlsx,.xls,.zip,.gz,.bz2";
-const MULTI_FILE_EXTENSIONS = [".csv", ".tsv", ".psv", ".txt", ".dat"];
-const PREFLIGHT_BYTES = 256 * 1024;
-const DEFER_STATS_BYTES = 2_000_000;
-const WORKBOOK_EXTENSIONS = [".xlsx", ".xls"];
-/** Worksheets listed (and so loadable or combinable) from one workbook. */
-const MAX_SHEETS = 100;
-const UNSUPPORTED_COMPRESSION = [".xz", ".zst", ".7z", ".rar", ".tar", ".lz4"];
-const UNSUPPORTED_FORMATS: { extensions: string[]; message: string }[] = [
-  {
-    extensions: [".h5", ".hdf5"],
-    message: "HDF5 (.h5) isn't supported — export to CSV or Parquet first",
-  },
-];
-
-interface PickerItem {
-  label: string;
-  rows: number;
-  columns: number;
-  detail?: string;
-  onSelect: () => void;
-}
-
-/** Optional bulk action shown above the picker list (e.g. ZIP Import all). */
-interface PickerBulk {
-  label: string;
-  title: string;
-  note?: string;
-  disabled?: boolean;
-  onSelect: () => void;
-}
-
-/** Reversible missing-value policy change, logged in the Recipe. */
-interface NullEdit {
-  column: number;
-  label: string;
-  detail: string;
-  previousExtra: string[];
-  previousKeep: string[];
-  /** True for the "apply to all columns" action, where column is -1. */
-  all?: boolean;
-}
-
-/** Reversible column type (interpretation) change, logged in the Recipe. */
-interface TypeEdit {
-  column: number;
-  label: string;
-  detail: string;
-  previous: ColumnType;
-}
-
-function sameTokens(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  const set = new Set(a);
-  return b.every((value) => set.has(value));
-}
-
-function formatBytes(size: number): string {
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function extensionOf(name: string): string {
-  const lower = name.toLowerCase();
-  const dot = lower.lastIndexOf(".");
-  return dot === -1 ? "" : lower.slice(dot);
-}
-
-/** After stacking sheets: which columns only some sheets had, so their empty cells are expected. */
-function sheetGapNote(gaps: readonly { column: string; missingIn: string[] }[]): string {
-  if (gaps.length === 0) return "";
-  const names = gaps.slice(0, 3).map((gap) => `“${gap.column}”`).join(", ") + (gaps.length > 3 ? ` and ${gaps.length - 3} more` : "");
-  return ` ${names} ${gaps.length === 1 ? "is" : "are"} only in some sheets; the other sheets' rows are left empty there.`;
-}
-
-
-
-const CLIPBOARD_ROW_LIMIT = 100_000;
-const EXPORT_CHUNK_ROWS = 20_000;
-
-function exportFileName(name: string): string {
-  const base = name
-    .replace(/\.[^.]+$/, "")
-    .replace(/[^a-zA-Z0-9-_]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return (base === "" ? "turbofuzz" : base).toLowerCase();
-}
-
-interface WritableLike {
-  write(data: Blob): Promise<void>;
-  close(): Promise<void>;
-}
-
-interface FileHandleLike {
-  createWritable(): Promise<WritableLike>;
-}
-
-type SavePicker = (options: {
-  suggestedName: string;
-  types: { description: string; accept: Record<string, string[]> }[];
-}) => Promise<FileHandleLike>;
-
 const DQ_CONFIG_KEY = "turbofuzz.dqConfig";
 
 function loadDQConfig(): DQScoreConfig {
