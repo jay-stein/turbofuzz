@@ -51,8 +51,8 @@ test("DV-ARIMA follows AutoARIMA in the background and joins as its own row, kee
   await open(page);
   await openRanked(page);
   const card = page.locator(".ts-page [data-ref=bgCard]");
-  // When a search finishes, the corner card says where it ranked.
-  await expect(card).toContainText(/AutoARIMA finished: \d\.\d\d× the error of repeating the last year/, { timeout: 90_000 });
+  // When a search finishes, the pill beside Export says where it ranked.
+  await expect(card).toContainText(/AutoARIMA finished: \d\.\d\d× the benchmark's error/, { timeout: 90_000 });
   const ranked = page.locator(".ts-page [data-ref=boardCompact]");
   await expect(ranked.locator("tr[data-arima='dv']")).toBeVisible({ timeout: 200_000 });
   await expect(ranked.locator("tr[data-arima='arima']")).toBeVisible();

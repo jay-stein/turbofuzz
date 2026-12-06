@@ -272,27 +272,15 @@ export function searchNoteHtml(items: [string, SearchState][]): string {
 /** A search running in the background, or DV-ARIMA waiting for AutoARIMA to finish. */
 export type BgJob = { slot: ArSlot; name: string; p: ArimaProgress | null; started: number; waiting: boolean };
 
-/** The search's progress drawn small: a dot per model tried, a square per backtest fold. */
-function bgPicture(j: BgJob): string {
-  const tried = Math.min(j.p?.tried ?? 0, 24), fold = /(\d+) of (\d+) folds/.exec(j.p?.stage ?? "");
-  const done = fold ? Number(fold[1]) : 0, of = fold ? Number(fold[2]) : 0;
-  let g = "";
-  for (let i = 0; i < 24; i++) g += `<circle cx="${5 + (i % 12) * 9}" cy="${6 + Math.floor(i / 12) * 9}" r="3" class="${i < tried ? "on" : ""}${i === tried && !fold && !j.waiting ? " now" : ""}"/>`;
-  for (let i = 0; i < Math.min(of, 12); i++) g += `<rect x="${1 + i * 9}" y="24" width="7" height="7" rx="1.5" class="${i < done ? "on" : i === done ? "now" : ""}"/>`;
-  return `<svg class="ts-bg-pic" viewBox="0 0 110 32" aria-hidden="true">${g}</svg>`;
+/**
+ * The pill beside Export: each search with its real stage once one has run for a second (fast ones never flash it), then
+ * a line on where a finished one ranked. Null when there is nothing to show.
+ */
+export function bgPillHtml(jobs: BgJob[], now: number, done: string | null): string | null {
+  const live = jobs.filter((j) => !j.waiting);
+  if (!live.some((j) => now - j.started > 1000)) return done ? `<span class="ts-bg-done">✓ ${escapeHtml(done)}</span>` : null;
+  const runs = live.map((j) => `<span class="ts-donut ts-donut-sm" aria-hidden="true"></span><b>${j.name}</b> <small>${escapeHtml(j.p?.stage ?? "Starting")} · ${Math.round((now - j.started) / 1000)} s</small> <button type="button" class="ts-link" data-bg-stop="${j.slot}" aria-label="Stop ${j.name}">Stop</button>`);
+  const next = jobs.filter((j) => j.waiting).map((j) => `<small>then ${j.name}</small>`);
+  return `${[...runs, ...next].join(" · ")} <button type="button" class="ts-link" data-arima-open="1">Details</button>`;
 }
 
-/**
- * The corner card: each search with its real progress once one has run for a second (fast ones never flash it),
- * and a line on where a finished one ranked. Null when there is nothing to show.
- */
-export function bgCardHtml(jobs: BgJob[], now: number, done: string | null): string | null {
-  const slow = jobs.some((j) => !j.waiting && now - j.started > 1000);
-  if (!slow && !done) return null;
-  const rows = slow ? jobs.map((j) => {
-    const secs = Math.round((now - j.started) / 1000);
-    const what = j.waiting ? "waits for AutoARIMA, then starts" : `${escapeHtml(j.p?.stage ?? "Starting")}${j.p?.tried ? ` · ${j.p.tried} model${j.p.tried === 1 ? "" : "s"} tried` : ""}${j.p?.best ? ` · best so far <span class="ts-mono">${escapeHtml(j.p.best)}</span>` : ""} · ${secs} s`;
-    return `<div class="ts-bg-row">${j.waiting ? "" : bgPicture(j)}<div><b>${j.name}</b> <small>${what}</small></div>${j.waiting ? "" : `<button type="button" class="ts-link" data-bg-stop="${j.slot}">Stop</button>`}</div>`;
-  }).join("") : "";
-  return `<div class="ts-bg-head">${slow ? "Working in the background" : "Done"}<small>${slow ? "The page stays usable; results join the ranking when they finish." : ""}</small></div>${rows}${done ? `<p class="ts-bg-done">✓ ${escapeHtml(done)}</p>` : ""}`;
-}

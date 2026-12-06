@@ -22,7 +22,7 @@ import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
 import { answerCardHtml, sizeAnswerBars, summarise } from "./timeseries-answer.js";
-import { bestSimple, bgCardHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
+import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
@@ -1719,10 +1719,10 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       });
     }, 300);
   }
-  // ---------------------------------------------------------------- The background card
+  // ---------------------------------------------------------------- The background pill
   /**
-   * While AutoARIMA or DV-ARIMA searches, a small card in the corner shows what it is doing from the search's own
-   * progress, and when one finishes it says where the result ranked, then goes (see bgCardHtml).
+   * While AutoARIMA or DV-ARIMA searches, a small pill beside Export shows what it is doing from the search's own
+   * progress, and when one finishes it says where the result ranked, then goes (see bgPillHtml).
    */
   let bgTick = 0, bgDone: { text: string; until: number } | null = null;
   function bgJobs(): BgJob[] {
@@ -1740,7 +1740,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     // Ticks each second while anything runs or a finished line is showing, so the seconds and the card stay true.
     if ((jobs.length || done) && !bgTick) bgTick = window.setInterval(renderBg, 1000);
     if (!jobs.length && !done && bgTick) { window.clearInterval(bgTick); bgTick = 0; }
-    const html = ui.mode === "forecast" && visible ? bgCardHtml(jobs, now, done) : null;
+    const html = ui.mode === "forecast" && visible ? bgPillHtml(jobs, now, done) : null;
     box.hidden = html === null;
     if (html !== null) box.innerHTML = html;
     renderSearchNote();
@@ -1764,7 +1764,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     let text = `${name} could not be fitted${!res.ok ? `: ${res.reason}` : ""}`;
     if (res.ok) {
       const list = candidates(s, M), i = list.findIndex((c) => c.id === slot);
-      text = i >= 0 ? `${name} finished: ${list[i]!.ratio.toFixed(2)}× the error of repeating the last ${cycleWord(s)}, ${i === 0 ? "the lowest of all" : `#${i + 1} of ${list.length}`}.` : `${name} finished.`;
+      text = i >= 0 ? `${name} finished: ${list[i]!.ratio.toFixed(2)}× the benchmark's error, ${i === 0 ? "the lowest of all" : `#${i + 1} of ${list.length}`}.` : `${name} finished.`;
     }
     bgDone = { text, until: performance.now() + 6000 };
     renderBg();

@@ -13,7 +13,7 @@ export const TEMPLATE = `
   <div class="ts-modebar">
   <div class="ts-top-actions">
     <div class="ts-modes" role="tablist" aria-label="Analysis">${MODES.map((m, k) => `<button role="tab" type="button" data-mode="${m}" aria-selected="${k === 0}" tabindex="${k === 0 ? 0 : -1}">${MODE_LABEL[m]}</button>`).join("")}</div>
-    <button class="ts-export-btn" type="button" data-ref="exportBtn" aria-haspopup="menu" title="Download the forecast, the series, the model scorecard or the backtest as CSV">Export ▾</button>
+    <div class="ts-top-right"><div class="ts-bgpill" data-ref="bgCard" role="status" aria-live="polite" hidden></div><button class="ts-export-btn" type="button" data-ref="exportBtn" aria-haspopup="menu" title="Download the forecast, the series, the model scorecard or the backtest as CSV">Export ▾</button></div>
   </div>
   </div>
   <header class="ts-top">
@@ -31,7 +31,6 @@ export const TEMPLATE = `
       <section class="ts-card ts-answer-card" data-ref="answerCard" aria-label="The forecast" hidden></section>
       <section class="ts-card ts-card-main" aria-label="Series chart">
         <div class="ts-pcard" data-ref="pcard" id="ts-pcard" role="tooltip" hidden></div>
-        <div class="ts-bgcard" data-ref="bgCard" role="status" aria-live="polite" hidden></div>
         <div class="ts-busy" data-ref="busy" role="status" hidden><span class="ts-spinner" aria-hidden="true"></span><span>Calculating…</span></div>
         <div class="ts-toolbar" role="toolbar" aria-label="Mode settings">
           <div class="ts-tb" data-for="explore">
