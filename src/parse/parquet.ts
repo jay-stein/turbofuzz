@@ -16,7 +16,23 @@ export function isParquetName(name: string): boolean {
  */
 export async function readParquetGrid(buffer: ArrayBuffer): Promise<ParquetGrid> {
   const { parquetMetadata, parquetReadObjects, parquetSchema } = await import("hyparquet");
-  const { compressors } = await import("hyparquet-compressors");
+  // The codecs one by one, never the package entry: that builds a WebAssembly Snappy decoder as it is imported,
+  // which the deployed CSP (script-src 'self', no 'wasm-unsafe-eval') refuses, so every Parquet file failed in
+  // production. Snappy (pandas' default) is left to hyparquet's own decoder, plain JavaScript and as quick.
+  // fzstd (zstd, Polars' default) is hyparquet-compressors' own dependency, installed beside it.
+  const [{ gunzip }, { decompressBrotli }, { decompressLz4, decompressLz4Raw }, { decompress: decompressZstd }] = await Promise.all([
+    import("hyparquet-compressors/src/gzip.js"),
+    import("hyparquet-compressors/src/brotli.js"),
+    import("hyparquet-compressors/src/lz4.js"),
+    import("fzstd"),
+  ]);
+  const compressors = {
+    GZIP: (input: Uint8Array, length: number) => gunzip(input, new Uint8Array(length)),
+    BROTLI: decompressBrotli,
+    ZSTD: (input: Uint8Array) => decompressZstd(input),
+    LZ4: decompressLz4,
+    LZ4_RAW: decompressLz4Raw,
+  };
 
   const file = {
     byteLength: buffer.byteLength,
