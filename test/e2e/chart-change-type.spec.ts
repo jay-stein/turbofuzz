@@ -26,6 +26,8 @@ async function lineChart(page: Page): Promise<void> {
 }
 
 const card = (page: Page) => page.locator(".chart-card:not(.hidden)");
+/** The Calc picker itself: the section also holds the rolling window's statistic, a second select. */
+const calcSelect = (page: Page) => card(page).locator(".chart-side-calc select").first();
 const typeButton = (page: Page) => card(page).getByRole("button", { name: "Change chart type" });
 const option = (page: Page, name: string) => page.locator(".chart-kind-pop .chart-kind-option", { hasText: new RegExp(`^${name}$`) });
 
@@ -33,8 +35,8 @@ test("the chart's type changes from its top bar, Excel-style: hover previews, le
   await lineChart(page);
   await expect(typeButton(page)).toContainText("Line");
   // A calculation that only a chart over dates can keep.
-  await card(page).locator(".chart-side-calc select").selectOption({ label: "Cumulative" });
-  await expect(card(page).locator(".chart-side-calc select")).toHaveValue("cumulative");
+  await calcSelect(page).selectOption({ label: "Cumulative" });
+  await expect(calcSelect(page)).toHaveValue("cumulative");
 
   await typeButton(page).click();
   await expect(page.locator(".chart-kind-pop")).toBeVisible();
@@ -44,7 +46,7 @@ test("the chart's type changes from its top bar, Excel-style: hover previews, le
   // Off the types: back as it was, with its calculation.
   await page.locator(".chart-kind-pop-head").hover();
   await expect(typeButton(page)).toContainText("Line");
-  await expect(card(page).locator(".chart-side-calc select")).toHaveValue("cumulative");
+  await expect(calcSelect(page)).toHaveValue("cumulative");
 
   await option(page, "Histogram").click();
   await expect(page.locator(".chart-kind-pop")).toHaveCount(0);
@@ -56,7 +58,7 @@ test("the chart's type changes from its top bar, Excel-style: hover previews, le
   // One Undo puts back the line and its calculation.
   await card(page).getByRole("button", { name: "Undo the last change to this chart" }).click();
   await expect(typeButton(page)).toContainText("Line");
-  await expect(card(page).locator(".chart-side-calc select")).toHaveValue("cumulative");
+  await expect(calcSelect(page)).toHaveValue("cumulative");
 });
 
 test("Escape closes the picker with the chart unchanged; a right-click on the chart offers Change chart type", async ({ page }) => {
