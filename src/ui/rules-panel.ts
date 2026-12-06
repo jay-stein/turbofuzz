@@ -1,4 +1,5 @@
 import {
+  describeListSource,
   describeRule,
   newRuleId,
   validateRule,
@@ -9,6 +10,7 @@ import {
   type RuleType,
 } from "../data/rules.js";
 import { el } from "./dom.js";
+import type { LoadedList } from "./rules/list-source.js";
 
 export interface RulesPanelState {
   accepted: readonly Rule[];
@@ -27,6 +29,10 @@ export interface RulesPanelActions {
   download(): void;
   load(text: string): void;
   applySaved(): void;
+  /** "From a file…": a master list for a "One of a list" rule on this column; null when cancelled. */
+  pickList(column: string): Promise<LoadedList | null>;
+  /** Opens the page that fixes a list rule's failing values to the closest listed value. */
+  fix(rule: Rule): void;
 }
 
 const TYPE_LABEL: Record<RuleType, string> = {
@@ -83,7 +89,14 @@ export function buildRulesPanel(state: RulesPanelState, actions: RulesPanelActio
     });
     const remove = el("button", { class: "ghost small", type: "button" }, ["Remove"]);
     remove.addEventListener("click", () => actions.remove(rule.id));
-    row.append(severity, el("label", { class: "qp-rule-allow-label" }, [allowed, " % may fail"]), remove);
+    row.append(severity, el("label", { class: "qp-rule-allow-label" }, [allowed, " % may fail"]));
+    // A list rule with failures can be fixed: each failing value to its closest listed value, reviewed first.
+    if (rule.type === "inList" && result !== undefined && result.error === null && result.fail > 0) {
+      const fix = el("button", { class: "ghost small qp-rule-fix", type: "button" }, ["Fix to the list…"]);
+      fix.addEventListener("click", () => actions.fix(rule));
+      row.append(fix);
+    }
+    row.append(remove);
     list.append(row);
   }
   root.append(el("h3", { class: "qp-section-title" }, [`Your rules ${state.accepted.length}`]), list);
@@ -133,10 +146,38 @@ function buildEditor(columns: readonly string[], actions: RulesPanelActions): HT
   for (const name of columns) other.append(el("option", { value: name }, [name]));
   const message = el("span", { class: "qp-rule-error", role: "alert" });
   const submit = el("button", { class: "ghost small", type: "submit" }, ["Add rule"]);
+  // A list rule's values typed, or loaded from a file: the loaded list replaces the box until cleared.
+  let loaded: LoadedList | null = null;
+  const fromFile = el("button", { class: "ghost small", type: "button" }, ["From a file…"]);
+  const loadedChip = el("span", { class: "qp-rule-list-chip hidden" });
+  const showLoaded = (): void => {
+    loadedChip.replaceChildren();
+    loadedChip.classList.toggle("hidden", loaded === null);
+    if (loaded === null) return;
+    const clear = el("button", { class: "icon-btn", type: "button", "aria-label": "Type the values instead" }, ["×"]);
+    clear.addEventListener("click", () => {
+      loaded = null;
+      sync();
+    });
+    loadedChip.append(`${loaded.values.length.toLocaleString()} values from ${describeListSource(loaded.source)}`, clear);
+  };
+  fromFile.addEventListener("click", () => {
+    void actions.pickList(column.value).then((list) => {
+      if (list === null) return;
+      loaded = list;
+      sync();
+    });
+  });
+  column.addEventListener("change", () => {
+    loaded = null;
+    sync();
+  });
 
   const sync = (): void => {
     const kind = type.value as RuleType;
-    a.classList.toggle("hidden", kind === "notNull" || kind === "unique" || kind === "compare");
+    fromFile.classList.toggle("hidden", kind !== "inList");
+    showLoaded();
+    a.classList.toggle("hidden", kind === "notNull" || kind === "unique" || kind === "compare" || (kind === "inList" && loaded !== null));
     b.classList.toggle("hidden", !(kind === "range" || kind === "length"));
     other.classList.toggle("hidden", kind !== "compare");
     a.placeholder = kind === "inList" ? "a, b, c" : kind === "regex" ? "[A-Z]{2}\\d+" : "min";
@@ -155,6 +196,9 @@ function buildEditor(columns: readonly string[], actions: RulesPanelActions): HT
       const max = number(b.value);
       if (min !== undefined) rule.min = min;
       if (max !== undefined) rule.max = max;
+    } else if (kind === "inList" && loaded !== null) {
+      rule.values = loaded.values;
+      rule.source = loaded.source;
     } else if (kind === "inList") rule.values = a.value.split(",").map((v) => v.trim()).filter(Boolean);
     else if (kind === "regex") rule.pattern = a.value;
     else if (kind === "compare") {
@@ -167,8 +211,10 @@ function buildEditor(columns: readonly string[], actions: RulesPanelActions): HT
       actions.accept(rule);
       a.value = "";
       b.value = "";
+      loaded = null;
+      sync();
     }
   });
-  form.append(column, type, a, b, other, submit, message);
+  form.append(column, type, a, fromFile, loadedChip, b, other, submit, message);
   return el("section", { class: "qp-rule-editor" }, [el("h3", { class: "qp-section-title" }, ["Add a rule"]), form]);
 }

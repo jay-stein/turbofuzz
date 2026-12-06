@@ -232,6 +232,7 @@ import {
 import { accuracyChecks, candidateKinds } from "../data/reference.js";
 import { openStandardiseReview } from "./standardise-review-dialog.js";
 import { buildRulesPanel } from "./rules-panel.js";
+import { ruleListActions } from "./rules/list-fix-flow.js";
 import { buildHistoryPanel } from "./history-panel.js";
 import { DEFAULT_HEADER_OPTIONS, normalizeHeaders } from "../data/headers.js";
 import { groupSteps, openStepsPanel, type StepsPanelEntry } from "./steps-panel.js";
@@ -6121,6 +6122,7 @@ export class App {
           this.savedRulesOffered = true;
           this.setRules(this.savedRules());
         },
+        ...ruleListActions({ client: this.client, notify: (message) => this.showToast(message), recode: (name, pairs, label) => this.showToast(label, this.applyFixStep({ kind: "standardise", column: this.metas.findIndex((meta) => meta.name === name), pairs, preview: [] }) ?? undefined) }),
       },
     );
   }

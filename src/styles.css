@@ -22796,3 +22796,57 @@ select.chart-add-agg {
 @media (prefers-reduced-motion: reduce) {
   .jn-ring { transition: none; }
 }
+
+/* ---------- A rule's master list: loading it (src/ui/rules/list-source.ts) and fixing to it (list-fix-page.ts) ---------- */
+.qp-rule-list-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 999px; background: color-mix(in srgb, #6b4fd8 12%, var(--panel)); color: color-mix(in srgb, #6b4fd8 72%, var(--text)); font-size: var(--fs-sm); }
+.ls-modal { width: min(760px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.ls-sub { margin: 0; color: var(--text-dim); }
+.ls-body { display: flex; flex-direction: column; gap: 10px; }
+.ls-file { display: flex; align-items: baseline; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); }
+.ls-file-name { font: 500 var(--fs-md) var(--mono); }
+.ls-dim { color: var(--text-dim); }
+.ls-label { margin: 6px 0 0; font-size: var(--fs-md); }
+.ls-choices { display: flex; gap: 8px; flex-wrap: wrap; }
+.ls-choice, .ls-column { min-height: 40px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; text-align: left; }
+.ls-choice[aria-checked="true"], .ls-column[aria-checked="true"] { border: 2px solid #6b4fd8; background: color-mix(in srgb, #6b4fd8 10%, var(--panel)); }
+.ls-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.ls-column { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; }
+.ls-column-name { font: 600 var(--fs-md) var(--mono); }
+.ls-share { color: var(--text-dim); font-size: var(--fs-sm); }
+.ls-share.best { color: var(--ok-text); font-weight: 600; }
+.ls-values { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border: 1px solid var(--border-subtle); border-radius: 10px; }
+.ls-value, .lf-chip { padding: 3px 8px; border-radius: 5px; font: var(--fs-sm) var(--mono); background: color-mix(in srgb, #6b4fd8 10%, var(--panel)); color: color-mix(in srgb, #6b4fd8 72%, var(--text)); white-space: pre; }
+.ls-notes { margin: 0; padding-left: 18px; color: var(--text-dim); line-height: 1.6; }
+.ls-problem { margin: 0; color: var(--danger); font-weight: 600; }
+.lf-status { display: flex; flex-direction: column; gap: 10px; }
+.lf-status-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.lf-before { font-weight: 600; }
+.lf-after { font-size: var(--fs-xl); }
+.jn-bar-part.lf-fixed, .jn-swatch.lf-fixed { background: var(--ok); }
+.jn-bar-part.lf-close, .jn-swatch.lf-close { background: color-mix(in srgb, var(--accent) 45%, var(--panel)); }
+.jn-bar-part.lf-none, .jn-swatch.lf-none { background: var(--text-dim); }
+.lf-legend { display: flex; gap: 18px; flex-wrap: wrap; color: var(--text-dim); }
+.lf-key { display: inline-flex; align-items: center; gap: 6px; }
+.lf-key .jn-swatch { margin-top: 0; }
+.lf-key strong { color: var(--text); }
+.lf-controls { flex: 0 1 360px; }
+.lf-lists { flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.lf-group { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; }
+.lf-group.risky { border-color: var(--qa-warn-border); }
+.lf-hint { font-weight: 500; color: var(--text-dim); }
+.lf-group.risky .lf-hint { color: var(--qa-warn-text); }
+.lf-pair { display: grid; grid-template-columns: 22px minmax(0, 1.2fr) 18px minmax(0, 1.2fr) minmax(0, 1.6fr) 84px; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 8px; background: var(--panel-2); }
+label.lf-pair { cursor: pointer; }
+.lf-group.safe .lf-pair { background: var(--ok-soft); }
+.lf-group.risky .lf-pair { background: var(--qa-warn-soft); }
+.lf-pair input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.lf-from, .lf-to { font-family: var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.lf-to { font-weight: 600; color: color-mix(in srgb, #6b4fd8 72%, var(--text)); }
+.lf-group.risky .lf-to, .lf-group.risky .lf-note { color: var(--qa-warn-text); }
+.lf-group.close .lf-to { color: var(--text-dim); font-weight: 500; }
+.lf-arrow { color: var(--text-dim); }
+.lf-note { color: var(--text); }
+.lf-rows { text-align: right; font-variant-numeric: tabular-nums; }
+.lf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lf-group > button { align-self: flex-start; }
+.lf-chip { background: var(--panel-2); color: var(--text); }
