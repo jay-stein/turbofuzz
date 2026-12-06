@@ -726,6 +726,12 @@ test("the answer card says the forecast in words and whether the model works on 
   await page.locator(".ts-modes [data-mode=forecast]").click();
   await expect(card.locator(".ts-ac-h")).toHaveText(/^About .+ a day over the next \d+ days, most likely between .+ and .+$/);
   await expect(card).toContainText("Typical miss so far");
+  // Whether the series is stationary, in a word, with the tests one click away.
+  const stat = card.locator(".ts-ac-stat");
+  await expect(stat.locator("b")).toHaveText(/^(Stationary|Stationary once de-seasoned|Trend-stationary|Not stationary)$/);
+  await expect(card.locator(".ts-ac-statmore")).toHaveCount(0);
+  await stat.getByRole("button", { name: "The tests ▾" }).click();
+  await expect(card.locator(".ts-ac-statmore")).toContainText("KPSS on the raw series, level");
   await expect(card).toContainText(/The benchmark is the simplest sensible forecast/);
   // The model's error on the stretches it was picked on against the stretch kept hidden, each over the benchmark's.
   await expect(card.locator(".ts-ac-scale .on")).toHaveCount(1);

@@ -21,8 +21,8 @@ import { arimaCard, paramCard, type ParamCard } from "./timeseries-params.js";
 import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
-import { answerCardHtml, sizeAnswerBars, summarise } from "./timeseries-answer.js";
-import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
+import { answerCardHtml, missLine, sizeAnswerBars, summarise } from "./timeseries-answer.js";
+import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
@@ -1512,15 +1512,6 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     };
     return list;
   }
-  /**
-   * The typical miss in the series' own terms, beside the ratio: MAE in units and WAPE as a share of the total, named. Finance signs
-   * off in dollars, not in a multiple of a yardstick.
-   */
-  function missLine(mae: number, wape: number, s: TsSnapshot): string {
-    if (!Number.isFinite(mae)) return "";
-    const share = Number.isFinite(wape) ? `, <b>${(wape * 100).toFixed(wape < 0.1 ? 1 : 0)}%</b> of the total <abbr title="Weighted absolute percentage error: total absolute error over total actuals">(WAPE)</abbr>` : "";
-    return `<div class="ts-miss">On earlier stretches of this series it missed by <b>${metricText("mae", mae)}</b> ${s.cfg.agg === "count" ? "rows " : ""}per ${s.A.g.noun} on average${s.cfg.agg === "count" ? "" : `, ${unitsOf(s)}`} <abbr title="Mean absolute error, in the series' own units">(MAE)</abbr>${share}. <button type="button" class="ts-link" data-miss-metric="1" title="Change which measure ranks the models">Judge by another measure</button></div>`;
-  }
   /** The strip under the toolbar that explains the chosen error measure on this series: opened with the ? by Judge by. */
   let metricOpen = false;
   function renderMetricExp(s: TsSnapshot, M: ModelRun, sel: ModelKey | null): void {
@@ -1909,6 +1900,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     return key && f ? { name: MODEL_INFO[key].name, mono: false, v: verdictFor(s, M, key), F: f.F, lo80: f.lo80, hi80: f.hi80, picked: ui.model !== "auto" } : null;
   }
   /** The card above the chart: the forecast in words, and whether the model works on data it never saw (timeseries-answer). */
+  let statOpen = false;
   function renderAnswerCard(s: TsSnapshot): void {
     const box = ref("answerCard"), M = models(), sf = M && s.futures && ui.mode === "forecast" ? shownModel(s, M) : null;
     const c = sf && M ? shownCand(s, candidates(s, M)) : null, key = selectedModel(s, ui);
@@ -1923,7 +1915,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       miss: compact(mae), missPct: Number.isFinite(wape) ? `${(wape * 100).toFixed(wape < 0.1 ? 1 : 0)}%` : "",
       model: sf.name, mono: sf.mono, who: sf.picked ? "picked by you" : ar ? "chosen by Auto: the lowest error once the ARIMA search finished" : "chosen by Auto",
       bench: M.m <= 1 ? "repeat the last value" : /^\d/.test(cyc) ? `repeat the value from ${cyc} before` : `repeat the same ${nounFor(g, 1)} from last ${cyc}`,
-      benchName: M.m <= 1 ? "naive" : "seasonal naive", seen: c.ratio, held: c.held, folds: ar ? ar.of : M.models[key].folds.of, measure: METRIC_INFO[ui.metric].label,
+      benchName: M.m <= 1 ? "naive" : "seasonal naive", seen: c.ratio, held: c.held, folds: ar ? ar.of : M.models[key].folds.of, measure: METRIC_INFO[ui.metric].label, stat: s.stationarity, statOpen,
     });
     sizeAnswerBars(box);
   }
@@ -2725,6 +2717,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     else if (a === "months") { if (!tableOpen) ref("tableBtn").click(); go(ref("tableWrap")); }
     else if (a === "compare" || a === "hood") { folds[a] = true; applyFolds(); go(host.querySelector(`.ts-fold[data-fold=${a}]`)); }
     else if (a === "why") go(ref("answer"));
+    else if (a === "stat" && snap) { statOpen = !statOpen; renderAnswerCard(snap); }
   });
   on("deepBtn", "click", () => runDeep());
   on("arimaBtn", "click", () => { arimaStopped = ""; runArima(false); });
