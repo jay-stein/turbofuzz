@@ -1821,6 +1821,12 @@ export class App {
     append?: boolean;
   }): Promise<void> {
     if (this.loading) return;
+    // Parquet carries its own columns: there is no header row or separator to check, and its bytes read
+    // as text are binary noise (the check dialog showed garbage and its settings broke the load).
+    if (options.importSource !== undefined && isParquetName(options.name)) {
+      const { importSource: _text, ...rest } = options;
+      options = rest;
+    }
     // A first read of one source with no layout chosen yet: an unusual table is checked before it loads.
     const source = options.importSource;
     const firstRead = options.reuseSource !== true && options.append !== true && (options.files?.length ?? 1) <= 1;

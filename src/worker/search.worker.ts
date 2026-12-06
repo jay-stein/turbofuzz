@@ -852,6 +852,8 @@ async function handleLoad(message: LoadRequest): Promise<void> {
         return;
       }
       postLoadProgress(message.requestId, { phase: "infer", detail: "Inferring schema…" });
+      // Measured before the build: buildDatasetAsync clears each row once it is read, to free memory.
+      const ragged = measureRagged(grid.rows, grid.headers.length);
       const dataset = await buildDatasetAsync(
         message.name,
         grid.headers,
@@ -869,7 +871,7 @@ async function handleLoad(message: LoadRequest): Promise<void> {
         dataset,
         encoding: null,
         delimiter: null,
-        ragged: measureRagged(grid.rows, grid.headers.length),
+        ragged,
       };
     } else {
       // Small synchronous loads complete before a cancel could ever arrive;
