@@ -49,7 +49,9 @@ test("two sheets of one workbook: pick A's sheet, drag another onto B, and Compa
   await expect(sheetsA.getByRole("radio", { name: /Q1/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("Comparing two sheets of this workbook? Drag one onto B.")).toBeVisible();
 
-  await page.locator(".fc-sheet", { hasText: "Q2" }).dragTo(page.locator('.fc-drop[data-side="b"]'));
+  // The visible pane only: Join two tables has the same two drop areas, hidden.
+  const pane = page.locator(".front-pane:not(.hidden) .front-compare");
+  await pane.locator(".fc-sheet", { hasText: "Q2" }).dragTo(pane.locator('.fc-drop[data-side="b"]'));
   const sheetsB = page.getByRole("radiogroup", { name: "Sheet for B" });
   await expect(sheetsB.getByRole("radio", { name: /Q2/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("same workbook as A")).toBeVisible();
@@ -70,8 +72,9 @@ test("Use as B sends a sheet without dragging, and Swap trades A and B", async (
   const bytes = await buildXlsx([q1, q2]);
   await dropOnA(page, "book.xlsx", bytes);
   await page.getByRole("button", { name: "Use Q2 as B" }).click();
-  await expect(page.locator(".fc-summary")).toContainText("book.xlsx › Q1");
-  await expect(page.locator(".fc-summary")).toContainText("book.xlsx › Q2");
+  const summary = page.locator(".front-pane:not(.hidden) .fc-summary");
+  await expect(summary).toContainText("book.xlsx › Q1");
+  await expect(summary).toContainText("book.xlsx › Q2");
   await page.getByRole("button", { name: "Swap A and B" }).click();
   await expect(page.getByRole("radiogroup", { name: "Sheet for A" }).getByRole("radio", { name: /Q2/ })).toHaveAttribute("aria-checked", "true");
 });

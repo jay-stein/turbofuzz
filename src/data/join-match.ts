@@ -123,7 +123,7 @@ export class LookupIndex {
   private readonly byLength = new Map<number, string[]>();
   readonly duplicates: number;
 
-  constructor(keys: readonly string[], private readonly caseSensitive: boolean, isBlank: (row: number) => boolean = (row) => keys[row]!.trim() === "") {
+  constructor(private readonly keys: readonly string[], private readonly caseSensitive: boolean, isBlank: (row: number) => boolean = (row) => keys[row]!.trim() === "") {
     let duplicates = 0;
     for (let row = 0; row < keys.length; row++) {
       if (isBlank(row)) continue;
@@ -155,7 +155,8 @@ export class LookupIndex {
     const key = alnumKey(raw, this.caseSensitive);
     if (key === "") return NONE;
     const a = this.alnum.get(key);
-    if (a !== undefined) return { level: 2, row: a, similarity: similarity(normalKey(raw, this.caseSensitive), key), risky: false };
+    // Shown as the keys are written, punctuation included ("C00219" against "C-00219": 0.86), not after stripping it.
+    if (a !== undefined) return { level: 2, row: a, similarity: similarity(normalKey(raw, this.caseSensitive), normalKey(this.keys[a]!, this.caseSensitive)), risky: false };
     if (maxLevel < 3) return NONE;
     // Typos: the closest candidate one or two edits away. Two equally good candidates: no match, rather than a guess.
     let best: { level: number; risky: boolean; weight: number; distance: number; key: string } | null = null;

@@ -65,6 +65,8 @@ import {
   type TypeEdit,
 } from "./app-files.js";
 import { clearRecovery, describeRecovery, readRecovery, stashRecovery, type Recovery } from "./session-recovery.js";
+import { showToast } from "./toast.js";
+import { pickLookupFile, startJoin, type JoinFlowContext } from "./join/join-flow.js";
 import { buildColumnHealth, buildIssues, type FixStep, type PageIssue } from "../data/dq-issues.js";
 import { columnsIgnoring, idLikeColumns, nearDuplicateFinding } from "../data/near-duplicates.js";
 import { maskValue } from "../data/mask-value.js";
@@ -267,7 +269,7 @@ import { timeDimension, type TsViewSource } from "../data/timeseries/view-source
 import { fuzzyRank } from "../search/fuzzy-match.js";
 import { createMapPage, type MapPageHandle } from "./map-page.js";
 import { buildAbout, buildVersion } from "./about.js";
-import { FRONT_COPY, FrontCompare, FrontSwitch, type FrontMode } from "./front-page.js";
+import { FRONT_COPY, FrontCompare, FrontSwitch, JOIN_COPY, type FrontMode } from "./front-page.js";
 import { buildFileTypeIcons, buildFrontHero } from "./front-showcase.js";
 import {
   coMissingnessFindings,
@@ -637,6 +639,7 @@ export class App {
   private frontCompare!: FrontCompare;
   private singlePane!: HTMLElement;
   private comparePane!: HTMLElement;
+  private joinPane!: HTMLElement;
   private frontTitle!: HTMLElement;
   private frontSub!: HTMLElement;
   private explodeButton!: HTMLButtonElement;
@@ -917,6 +920,11 @@ export class App {
           action: () => this.pickAppendFile(),
         },
         {
+          label: "Join a look-up table…",
+          title: "Bring columns in from another table by a key, such as a customer list: you choose how keys match first",
+          action: () => pickLookupFile(this.joinContext()),
+        },
+        {
           label: "Compare with a file…",
           title: "Line up this data with another file and see what changed (the data here stays as it is)",
           action: () => this.pickCompareFile(),
@@ -983,6 +991,9 @@ export class App {
     const singlePane = el("div", { class: "front-pane" });
     this.singlePane = singlePane;
     this.comparePane = el("div", { class: "front-pane hidden" }, [this.frontCompare.element]);
+    // Join two tables: your table, then the one to look values up in; the set-up page opens over everything.
+    const frontJoin = new FrontCompare({ onCompare: (main, lookup, sources) => void startJoin(this.joinContext(), lookup, sources.b, main), onError: (message) => this.setStatusError(message) }, JOIN_COPY);
+    this.joinPane = el("div", { class: "front-pane hidden" }, [frontJoin.element]);
     card.append(this.frontSwitch.element);
 
     this.pasteCancel = el(
@@ -1016,7 +1027,7 @@ export class App {
       ]),
     ]);
     singlePane.append(dropzone, buildFileTypeIcons());
-    card.append(singlePane, this.comparePane, privacy);
+    card.append(singlePane, this.joinPane, this.comparePane, privacy);
 
     this.loadPanel = el("div", {
       class: "load-progress load-progress-floating hidden",
@@ -7287,6 +7298,7 @@ export class App {
     this.frontSwitch.set(mode);
     this.singlePane.classList.toggle("hidden", mode !== "single");
     this.comparePane.classList.toggle("hidden", mode !== "compare");
+    this.joinPane.classList.toggle("hidden", mode !== "join");
     this.frontTitle.textContent = FRONT_COPY[mode].title;
     this.frontSub.textContent = FRONT_COPY[mode].sub;
     this.statusEl.textContent = "";
@@ -7468,6 +7480,23 @@ export class App {
   }
 
   /** Load more → Compare with a file: choose B, then compare mode opens with the loaded data as A. */
+  /** What Join two tables needs from the page: load your table (asking before steps are lost), apply the join, report. */
+  private joinContext(): JoinFlowContext {
+    return {
+      client: this.client,
+      loadMain: async (file) => {
+        const steps = this.lastLoaded === null ? 0 : this.stepEntries().length;
+        if (steps > 0 && !(await openConfirm({ title: "Join and clear the loaded table?", body: `Your table loads in place of “${this.datasetName}” and its ${steps} Recipe step${steps === 1 ? "" : "s"}. To keep them, Cancel and save the Recipe first.`, confirmLabel: "Continue", danger: true }))) return false;
+        if (this.lastLoaded !== null) this.clearData();
+        await this.loadFile(file);
+        return this.lastLoaded !== null;
+      },
+      applyJoin: (op, label) => void (this.setView("table"), this.applyTransform([...this.transformOps, op], label)),
+      clearData: () => this.clearData(),
+      showError: (message) => this.showToast(message),
+    };
+  }
+
   private pickCompareFile(): void {
     const input = el("input", { type: "file", accept: COMPARE_FILE_TYPES }) as HTMLInputElement;
     input.addEventListener("change", () => {
@@ -8225,31 +8254,7 @@ export class App {
 
   /** One transient toast at a time, with an optional action button (Undo by default). */
   private showToast(message: string, onUndo?: () => void, actionLabel = "Undo", ms = 6000): void {
-    for (const existing of document.querySelectorAll(".toast")) existing.remove();
-    const toast = el("div", { class: "toast", role: "status" });
-    toast.append(el("span", { class: "toast-text" }, [message]));
-    const timer = window.setTimeout(() => toast.remove(), ms);
-    if (onUndo !== undefined) {
-      const undo = el("button", { class: "toast-undo", type: "button" }, [actionLabel]);
-      undo.title = actionLabel === "Undo" ? "Reverse this action" : actionLabel;
-      undo.addEventListener("click", () => {
-        window.clearTimeout(timer);
-        toast.remove();
-        onUndo();
-      });
-      toast.append(undo);
-    }
-    const dismiss = el(
-      "button",
-      { class: "toast-close icon-btn", type: "button", title: "Dismiss" },
-      ["×"],
-    );
-    dismiss.addEventListener("click", () => {
-      window.clearTimeout(timer);
-      toast.remove();
-    });
-    toast.append(dismiss);
-    document.body.append(toast);
+    showToast(message, onUndo, actionLabel, ms);
   }
 
   private async confirmDeleteColumn(column: number): Promise<void> {

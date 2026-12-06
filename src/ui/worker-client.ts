@@ -226,7 +226,7 @@ export class SearchWorkerClient {
   }
 
   /** Join two tables: reads the look-up table beside the loaded one and suggests the key pair. */
-  joinLoad(options: { name: string; buffer: ArrayBuffer; sheet?: string; delimiter: Delimiter | "auto"; hasHeaders: boolean }): Promise<JoinTablesMessage> {
+  joinLoad(options: { name: string; buffer: ArrayBuffer; source?: string; sheet?: string; delimiter: Delimiter | "auto"; hasHeaders: boolean }): Promise<JoinTablesMessage> {
     return this.request<JoinTablesMessage>({ type: "joinLoad", ...options }, [options.buffer]);
   }
 

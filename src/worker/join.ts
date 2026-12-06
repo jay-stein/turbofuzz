@@ -12,7 +12,7 @@ import type { JoinBuildRequest, JoinLoadRequest, JoinTableInfo } from "./protoco
  * (what every setting would match), and the step for the join as set up. The loaded table is the one the page
  * shows now, after any steps, so the step's column numbers are the ones the next transform sees.
  */
-let lookup: { dataset: Dataset; sheet?: string } | null = null;
+let lookup: { dataset: Dataset; source: string; sheet?: string } | null = null;
 /** The last profile, for the table object it was made on: a clean or a transform makes a new one, so it is never stale. */
 let cached: { main: Dataset; table: Dataset; mainKey: number; lookupKey: number; profile: JoinProfile } | null = null;
 
@@ -37,12 +37,14 @@ export async function loadLookup(main: Dataset, message: JoinLoadRequest): Promi
     table = (await ingestDatasetAsync({ name: message.name, delimiter: message.delimiter, hasHeaders: message.hasHeaders, buffer: message.buffer }))?.dataset ?? null;
   }
   if (table === null) throw new Error(`Could not read ${message.name}`);
-  lookup = { dataset: table, ...(message.sheet === undefined ? {} : { sheet: message.sheet }) };
+  const source = message.source ?? message.name;
+  lookup = { dataset: table, source, ...(message.sheet === undefined ? {} : { sheet: message.sheet }) };
   cached = null;
-  return { main: info(main), lookup: info(table), suggestions: suggestJoinKeys(main.columns.map(planColumn), table.columns.map(planColumn)) };
+  const shown = message.sheet === undefined ? source : `${source} › ${message.sheet}`;
+  return { main: info(main), lookup: { ...info(table), name: shown }, suggestions: suggestJoinKeys(main.columns.map(planColumn), table.columns.map(planColumn)) };
 }
 
-function current(): { dataset: Dataset; sheet?: string } {
+function current(): { dataset: Dataset; source: string; sheet?: string } {
   if (lookup === null) throw new Error("No look-up table loaded");
   return lookup;
 }
@@ -57,12 +59,12 @@ export function profileJoin(main: Dataset, mainKey: number, lookupKey: number): 
 }
 
 export function buildJoin(main: Dataset, message: JoinBuildRequest): LookupOp {
-  const { dataset: table, sheet } = current();
+  const { dataset: table, source, sheet } = current();
   const key = main.columns[message.mainKey];
   if (key === undefined || table.columns[message.lookupKey] === undefined) throw new Error("That key column is not there any more");
   if (message.columns.length === 0) throw new Error("Pick at least one column to bring in");
   return buildLookupOp(key, message.mainKey, table.columns, message.lookupKey, message.columns, message.settings, message.keepUnmatched, {
-    name: table.name,
+    name: source,
     ...(sheet === undefined ? {} : { sheet }),
   });
 }

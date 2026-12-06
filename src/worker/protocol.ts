@@ -1606,7 +1606,9 @@ export interface JoinLoadRequest {
   requestId: number;
   name: string;
   buffer: ArrayBuffer;
-  /** The worksheet, when the look-up came from a workbook (for the Recipe and the exported script). */
+  /** The file the person chose, when `name` is a converted worksheet (for the Recipe and the exported script). */
+  source?: string;
+  /** The worksheet, when the look-up came from a workbook. */
   sheet?: string;
   delimiter: Delimiter | "auto";
   hasHeaders: boolean;

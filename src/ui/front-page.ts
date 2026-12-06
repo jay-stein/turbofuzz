@@ -8,13 +8,17 @@
 import { el, svgIcon } from "./dom.js";
 import { isWorkbookName, openWorkbook, sheetAsFile, unreadableReason, SOURCE_FILE_TYPES, type OpenedWorkbook } from "./source-resolver.js";
 
-export type FrontMode = "single" | "compare";
+export type FrontMode = "single" | "join" | "compare";
 
 /** The front page's heading and line for each mode. */
 export const FRONT_COPY: Record<FrontMode, { title: string; sub: string }> = {
   single: {
     title: "Drop a messy table. Get answers in minutes.",
     sub: "A CSV or Excel file, or several with the same columns to stack into one. It cleans the mess, flags what is odd and charts what matters, all in this tab: nothing is uploaded.",
+  },
+  join: {
+    title: "Bring columns in from another table",
+    sub: "Drop your table and a table to look values up in, such as a customer list or a price list. You choose the key and how closely it must match, and see every row that doesn’t before anything changes.",
   },
   compare: {
     title: "See what changed between two tables",
@@ -24,6 +28,7 @@ export const FRONT_COPY: Record<FrontMode, { title: string; sub: string }> = {
 
 const ICON_TABLE = '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>';
 const ICON_COMPARE = '<rect x="2" y="5" width="8" height="14" rx="1.5"/><rect x="14" y="5" width="8" height="14" rx="1.5"/><path d="M11 9h2M11 15h2"/>';
+const ICON_JOIN = '<rect x="2" y="5" width="9" height="14" rx="1.5"/><rect x="15" y="8" width="7" height="8" rx="1.5"/><path d="M15 12h-4M13 10l-2 2 2 2"/>';
 const ICON_UPLOAD = '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>';
 const ICON_BOOK = '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path d="M9 12l4 5M13 12l-4 5"/>';
 const ICON_FILE = '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path d="M8 13h8M8 17h5"/>';
@@ -49,6 +54,7 @@ export class FrontSwitch {
     ]);
     const options: [FrontMode, string, string, string][] = [
       ["single", ICON_TABLE, "Analyse one table", "one file, or several stacked into one"],
+      ["join", ICON_JOIN, "Join two tables", "add columns from a second table by a key"],
       ["compare", ICON_COMPARE, "Compare two tables", "two files, or two sheets of one workbook"],
     ];
     for (const [mode, icon, label, caption] of options) {
@@ -63,7 +69,9 @@ export class FrontSwitch {
     this.element.addEventListener("keydown", (event) => {
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
       event.preventDefault();
-      const next: FrontMode = this.mode === "single" ? "compare" : "single";
+      const order = options.map(([mode]) => mode);
+      const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+      const next = order[(order.indexOf(this.mode) + step + order.length) % order.length]!;
       this.select(next);
       this.buttons.get(next)?.focus();
     });
@@ -132,11 +140,28 @@ type Side =
   | { kind: "file"; file: File }
   | { kind: "book"; book: OpenedWorkbook; sheet: string };
 
+/** Where a side came from: its file, and the worksheet when it was one sheet of a workbook. */
+export interface SideSource {
+  name: string;
+  sheet?: string;
+}
+
 export interface FrontCompareCallbacks {
-  /** Both sides chosen and Compare pressed: plain files (a worksheet arrives as its own CSV). */
-  onCompare(a: File, b: File): void;
+  /** Both sides chosen and Compare pressed: plain files (a worksheet arrives as its own CSV), and where each came from. */
+  onCompare(a: File, b: File, sources: { a: SideSource; b: SideSource }): void;
   onError(message: string): void;
 }
+
+/** The two slots' words: Compare's by default; Join two tables uses its own. */
+export interface FrontPairCopy {
+  a: string;
+  b: string;
+  go: string;
+  goTitle: string;
+}
+
+const COMPARE_COPY: FrontPairCopy = { a: "Original", b: "New version", go: "Compare", goTitle: "Compare them and open Spot the difference" };
+export const JOIN_COPY: FrontPairCopy = { a: "Your table", b: "Look values up in", go: "Continue", goTitle: "Choose the key and how it matches, before anything changes" };
 
 /**
  * The A and B drop areas. A workbook dropped on either side lists its sheets
@@ -154,7 +179,10 @@ export class FrontCompare {
   private readonly swapButton: HTMLButtonElement;
   private readonly compareButton: HTMLButtonElement;
 
-  constructor(private readonly callbacks: FrontCompareCallbacks) {
+  constructor(
+    private readonly callbacks: FrontCompareCallbacks,
+    private readonly copy: FrontPairCopy = COMPARE_COPY,
+  ) {
     this.slots = { a: el("div", { class: "fc-slot-body" }), b: el("div", { class: "fc-slot-body" }) };
     const column = (side: "a" | "b", label: string): HTMLElement =>
       el("div", { class: "fc-slot", "data-side": side }, [
@@ -167,10 +195,10 @@ export class FrontCompare {
       [this.a, this.b] = [this.b, this.a];
       this.render();
     });
-    this.compareButton = el("button", { class: "primary fc-go", type: "button" }, ["Compare"]) as HTMLButtonElement;
+    this.compareButton = el("button", { class: "primary fc-go", type: "button" }, [this.copy.go]) as HTMLButtonElement;
     this.compareButton.addEventListener("click", () => void this.go());
     this.element = el("div", { class: "front-compare" }, [
-      el("div", { class: "fc-slots" }, [column("a", "Original"), column("b", "New version")]),
+      el("div", { class: "fc-slots" }, [column("a", this.copy.a), column("b", this.copy.b)]),
       el("div", { class: "fc-footer" }, [this.summary, el("span", { class: "grow" }), this.swapButton, this.compareButton]),
     ]);
     this.render();
@@ -236,7 +264,8 @@ export class FrontCompare {
     this.compareButton.disabled = true;
     try {
       const fileOf = (side: Side): Promise<File> => (side.kind === "file" ? Promise.resolve(side.file) : sheetAsFile(side.book, side.sheet));
-      this.callbacks.onCompare(await fileOf(a), await fileOf(b));
+      const sourceOf = (side: Side): SideSource => (side.kind === "file" ? { name: side.file.name } : { name: side.book.name, sheet: side.sheet });
+      this.callbacks.onCompare(await fileOf(a), await fileOf(b), { a: sourceOf(a), b: sourceOf(b) });
     } catch (error) {
       this.callbacks.onError(error instanceof Error ? error.message : "Could not read the worksheets.");
     } finally {
@@ -256,7 +285,7 @@ export class FrontCompare {
     );
     this.swapButton.disabled = this.a === null || this.b === null;
     this.compareButton.disabled = !ready;
-    this.compareButton.title = ready ? "Compare them and open Spot the difference" : this.sameSheet() ? "A and B are the same worksheet: pick another for one of them" : "Choose A and B first";
+    this.compareButton.title = ready ? this.copy.goTitle : this.sameSheet() ? "A and B are the same worksheet: pick another for one of them" : "Choose A and B first";
   }
 
   private slotContent(side: "a" | "b"): HTMLElement {

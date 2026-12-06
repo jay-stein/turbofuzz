@@ -184,8 +184,9 @@ test("two files dropped on the front page's compare area fill both sides, the ea
     data.items.add(new File([a], "orders_2026-09.csv", { type: "text/csv" }));
     return data;
   }, [A, B]);
-  await page.locator('.fc-drop[data-side="a"]').dispatchEvent("drop", { dataTransfer: drop });
-  const summary = page.locator(".fc-summary");
+  // The visible pane only: Join two tables has the same drop areas, hidden.
+  await page.locator('.front-pane:not(.hidden) .fc-drop[data-side="a"]').dispatchEvent("drop", { dataTransfer: drop });
+  const summary = page.locator(".front-pane:not(.hidden) .fc-summary");
   await expect(summary).toContainText(/A\s*orders_2026-09\.csv\s*vs\s*B\s*orders_2026-10\.csv/);
   await expect(page.getByRole("button", { name: "Compare", exact: true })).toBeEnabled();
 });
