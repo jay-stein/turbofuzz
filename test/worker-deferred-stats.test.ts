@@ -24,6 +24,13 @@ test("deferred load opens rows before dataset metrics are finalized", async () =
   await import("../src/worker/search.worker.js");
   assert.ok(onmessage !== null);
   const send = (data: WorkerMessage): void => onmessage?.({ data });
+  // Waits for the reply rather than a fixed sleep, which a busy machine (the full suite in parallel) outran.
+  const reply = async (type: string, requestId: number): Promise<void> => {
+    for (let waited = 0; waited < 5000; waited += 10) {
+      if (responses.some((response) => response.type === type && response.requestId === requestId)) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  };
   const find = (type: string, requestId: number): WorkerMessage => {
     const message = responses.find((response) => response.type === type && response.requestId === requestId);
     assert.ok(message !== undefined, `expected ${type}#${requestId}`);
@@ -39,7 +46,7 @@ test("deferred load opens rows before dataset metrics are finalized", async () =
     buffer: new TextEncoder().encode("id,value\n1,a\n1,a\n2,b").buffer,
     deferStats: true,
   });
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await reply("loaded", 1);
   const loaded = find("loaded", 1) as unknown as {
     statsPending?: boolean;
     stats: { duplicateRows: number };
@@ -49,7 +56,7 @@ test("deferred load opens rows before dataset metrics are finalized", async () =
   assert.equal(loaded.stats.duplicateRows, 0);
 
   send({ type: "finalizeStats", requestId: 2 });
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  await reply("datasetStats", 2);
   const finalized = find("datasetStats", 2) as unknown as {
     stats: { duplicateRows: number };
     columns: { anomalyCounts: { values: number } }[];
