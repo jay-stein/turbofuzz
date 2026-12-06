@@ -1246,6 +1246,8 @@ export interface RowsAffectedMessage {
   type: "rowsAffected";
   requestId: number;
   count: number;
+  /** Rows failing something other than a placeholder; caps the score band. */
+  defects: number;
   total: number;
   ms: number;
 }

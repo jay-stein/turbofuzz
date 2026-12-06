@@ -23,6 +23,19 @@ Record significant product and UX decisions so future AI sessions do not repeate
 
 Add decisions here. Do not treat AI-generated suggestions as accepted decisions until a human approves them.
 
+### DEC-2026-12-06-01 — Rows holding a wrong value cap the score band; the number stays
+
+- **Status:** Approved by the owner (2026-12-06); refines DEC-2026-11-14-02, which stays rejected
+- **Context:** A 100k-row orders file with about 5,500 defective rows and 50,000 mis-scaled discounts read 99.1 "good". The number pools cells, so failures spread across rows vanish into 1.7M checked cells.
+- **Evidence:** Head-of-analytics assessment, 2026-12-06 (seeded test pack with planted defects).
+- **Decision:** The number is unchanged. Like the D7 column caps, the band is capped at fair when more than 5% of rows hold a value that fails a check, and at poor above 25%, with the reason said ("Fair because 5.5% of rows (5,512) have a value that fails a check"). A row counts only for a wrong value: unreadable, a spelling variant, garbled text, a day/month conflict, a percentage among fractions, an off-format value. It does not count for a placeholder (Unknown, N/A), the reason the clean-rows headline was rejected, nor for a style that still reads as the right value (65,000 beside 65000, a second date layout), as D7 lets only values that fail outright cap the band. Empty cells never count, so optional columns need no rule. Checks set aside as reviewed stop counting.
+- **Alternatives considered:** A rows-based headline number (the rejected 2026-11-14 idea, with placeholders excluded); leaving the band to the number.
+- **Trade-offs:** A false-positive check now costs a band, not a fraction of a point, so false alarms matter more; "Not a problem" on the issue removes its rows.
+- **Features / journeys affected:** F-DQ-01, F-DQ-04
+- **Acceptance criteria:** The real-world corpus keeps its bands except ask-a-manager (good → fair, 17% of rows with country and title spelling variants); test/score.test.ts and test/dq-rows-set-aside.test.ts.
+- **Revisit trigger:** An honest table read fair or poor because of a check that should not count as a defect.
+- **Date / owner:** 2026-12-06 / owner
+
 ### DEC-2026-11-15-01 — Compare can pair rows by similar key, off by default, never automatic
 
 - **Status:** Approved by the owner (2026-11-15)

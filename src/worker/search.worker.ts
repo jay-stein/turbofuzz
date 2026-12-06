@@ -2741,6 +2741,7 @@ function handleGetRowsAffected(message: GetRowsAffectedRequest): void {
     type: "rowsAffected",
     requestId: message.requestId,
     count: result.count,
+    defects: result.defects,
     total: result.total,
     ms: performance.now() - started,
   });

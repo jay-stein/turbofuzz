@@ -93,16 +93,22 @@ export interface RowLimit {
 /** The band a column problem holds the dataset to, with a plain-English reason. */
 export interface BandCap {
   band: "fair" | "poor";
-  column: number;
+  /** The column at fault; null when the cap comes from rows spread across columns. */
+  column: number | null;
   reason: string;
 }
 
-/** Band-cap thresholds (decision D7): share of a column that is empty or invalid. */
+/**
+ * Band-cap thresholds (decision D7): share of a column that is empty or invalid. The row caps
+ * (DEC-2026-12-06-01): share of rows with a value failing a check, placeholders not counted.
+ */
 export const BAND_CAP = {
   fairEmpty: 0.5,
   poorEmpty: 0.75,
   fairInvalid: 0.2,
   poorInvalid: 0.5,
+  fairRows: 0.05,
+  poorRows: 0.25,
 } as const;
 
 export interface DQScoreConfig {
@@ -115,8 +121,12 @@ export interface DQScoreConfig {
   reviewed?: Record<string, number>;
   /** false keeps the plain number-only band (the pre-cap behaviour). */
   capBand?: boolean;
-  /** Distinct rows failing at least one check; counted separately (one pass in the worker). Absent: no row limit yet. */
-  rowsAffected?: { count: number; total: number } | null;
+  /**
+   * Distinct rows failing at least one check; counted separately (one pass in the worker). Absent: no row
+   * limit yet. `defects` leaves out rows whose only failure is a placeholder; it caps the band (decision
+   * DEC-2026-12-06-01).
+   */
+  rowsAffected?: { count: number; total: number; defects?: number } | null;
   /**
    * Rows equal to another row on every column except the id column(s), counted in the
    * worker (blank matches blank). With an id, no two rows are ever exact duplicates, so
@@ -596,11 +606,11 @@ export function computeDQScore(
   const overall = weightedMean;
   const rowLimit: RowLimit | null = counted ? { count: affected.count, total: affected.total } : null;
   const numberBand = bandOf(overall);
-  const bandCap =
-    config.capBand === false
-      ? null
-      : findBandCap(scoredColumns, optionalSet, rowCount, byDimension.get("validity") ?? []);
   const rank = { good: 2, fair: 1, poor: 0 } as const;
+  const columnCap = config.capBand === false ? null : findBandCap(scoredColumns, optionalSet, rowCount, byDimension.get("validity") ?? []);
+  const rowCap = config.capBand === false || !counted ? null : rowBandCap(affected.defects, affected.total);
+  // The stricter cap wins; on a tie the column one, which names where to look.
+  const bandCap = rowCap !== null && (columnCap === null || rank[rowCap.band] < rank[columnCap.band]) ? rowCap : columnCap;
   const band =
     numberBand !== null && bandCap !== null && rank[bandCap.band] < rank[numberBand]
       ? bandCap.band
@@ -690,6 +700,24 @@ export function columnScore(score: DQScore, column: number): ColumnScore {
     weighted += dimension.weight * rate;
   }
   return { score: weightSum === 0 ? null : weighted / weightSum, parts };
+}
+
+/**
+ * Rows spread across columns that hold the band down (DEC-2026-12-06-01). The number pools cells,
+ * so 5,000 bad rows among a hundred thousand and seventeen columns still read 99; the band says what
+ * an analyst would. Placeholders do not count (the reason the clean-rows headline was reverted).
+ */
+function rowBandCap(defects: number | undefined, total: number): BandCap | null {
+  if (defects === undefined || total === 0) return null;
+  const share = defects / total;
+  if (share <= BAND_CAP.fairRows) return null;
+  const percent = share * 100;
+  const shown = percent < 10 ? percent.toFixed(1) : String(Math.round(percent));
+  return {
+    band: share > BAND_CAP.poorRows ? "poor" : "fair",
+    column: null,
+    reason: `${shown}% of rows (${formatCount(defects)}) have a value that fails a check`,
+  };
 }
 
 /**

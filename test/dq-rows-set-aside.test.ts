@@ -35,6 +35,22 @@ test("with nothing set aside every failing row counts", () => {
   assert.equal(count().count, 4);
 });
 
+test("a row whose only failure is a placeholder counts, but is not a defect; a placeholder beside a wrong value is", () => {
+  assert.equal(count().defects, 3, "variants in rows 0-1 and the unreadable row 3; the n/a row 2 is not a defect");
+  // Row 2 now also holds a spelling variant in another column: a defect after all.
+  const status2 = column(["active", "active", "active", "Active", "Active"], {});
+  assert.equal(computeRowsAffected([status2, qty], 5, [null, null], sources).defects, 4);
+});
+
+test("a number written in a minority style (a thousands separator) is counted but is not a defect", () => {
+  const salary = column(["65000", "72000", "65,000", "81000"], {
+    numberSymbols: { withSymbol: 1, plain: 3, minority: 1, total: 4, example: "65,000", plainExample: "65000", minorityIs: "withSymbol", groupedCounts: true } as unknown as ColumnData["numberSymbols"],
+  });
+  const result = computeRowsAffected([salary], 4, [null], [null]);
+  assert.equal(result.count, 1);
+  assert.equal(result.defects, 0);
+});
+
 test("a set-aside check stops counting its rows and no others", () => {
   const variants = count(["consistency.variants.0"]);
   assert.equal(variants.count, 2, "only the placeholder and the unreadable value remain");

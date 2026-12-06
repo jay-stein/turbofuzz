@@ -104,7 +104,7 @@ export async function profileBuffer(
   });
   const affected = computeRowsAffected(dataset.columns, dataset.rowCount, dataset.patternColumnBits, variantSources);
   const score = computeDQScore(metas, dataset.stats, dataset.rowCount, {
-    rowsAffected: { count: affected.count, total: affected.total },
+    rowsAffected: { count: affected.count, defects: affected.defects, total: affected.total },
   });
   const sensitive = scoreSensitivity(
     dataset.columns.map((column, index) => {

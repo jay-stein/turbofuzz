@@ -279,6 +279,21 @@ test("failing rows are reported beside the headline without lowering it", () => 
   assert.equal(counted.bandReason, null);
 });
 
+test("many rows holding a wrong value cap the band, with the share said; placeholders alone do not", () => {
+  const columns = Array.from({ length: 17 }, (_, i) => meta({ name: `c${i}` }));
+  const rows = 100_000;
+  const at = (defects: number) => computeDQScore(columns, stats({ totalCells: rows * 17 }), rows, { rowsAffected: { count: 60_000, defects, total: rows } });
+  const fair = at(5_512);
+  assert.equal(fair.overall, at(0).overall, "the number is unchanged; only the band says it");
+  assert.equal(fair.band, "fair");
+  assert.equal(fair.bandReason, "Fair because 5.5% of rows (5,512) have a value that fails a check");
+  assert.equal(at(30_000).band, "poor");
+  assert.match(at(30_000).bandReason ?? "", /30% of rows \(30,000\)/);
+  // 60,000 rows counted, but only placeholders such as Unknown: the band stays where the number puts it.
+  assert.equal(at(0).band, "good");
+  assert.equal(at(5_000).band, "good", "5% exactly is not over the line");
+});
+
 test("a stale row count, from another table size, is ignored", () => {
   const columns = [meta({ name: "a" })];
   const score = computeDQScore(columns, stats(), 100, { rowsAffected: { count: 50, total: 80 } });

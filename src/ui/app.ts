@@ -809,7 +809,7 @@ export class App {
   private sensitiveRenderTimer: number | null = null;
   private sensitiveNotes = new Map<number, string>();
   /** Distinct rows failing a deterministic check; undefined while counting. */
-  private rowsAffected: { count: number; total: number } | null | undefined = undefined;
+  private rowsAffected: { count: number; defects: number; total: number } | null | undefined = undefined;
   private rowsAffectedKey = "";
   private rowsAffectedBase = "";
   private rowsAffectedTable = "";
@@ -5735,11 +5735,11 @@ export class App {
     try {
       const message = await this.client.getRowsAffected(setAside);
       if (key !== this.rowsAffectedKey) return;
-      this.rowsAffected = { count: message.count, total: message.total };
+      this.rowsAffected = { count: message.count, defects: message.defects, total: message.total };
     } catch {
       if (key === this.rowsAffectedKey) this.rowsAffected = null;
     }
-    // The count is shown beside the score only; the score itself does not change.
+    // The count is shown beside the score; the number does not change, but many failing rows cap the band.
     this.refreshScore(true);
   }
 

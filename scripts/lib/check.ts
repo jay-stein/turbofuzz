@@ -66,7 +66,7 @@ export async function runCheck(path: string, options: CheckOptions = {}): Promis
     metas,
     dataset.stats,
     dataset.rowCount,
-    { rowsAffected: { count: affected.count, total: affected.total } },
+    { rowsAffected: { count: affected.count, defects: affected.defects, total: affected.total } },
     checks,
   );
 

@@ -10,6 +10,8 @@ const NONE: ReadonlySet<string> = new Set();
 export interface RowsAffected {
   /** Distinct rows that fail at least one deterministic check. */
   count: number;
+  /** Of those, rows holding a wrong value, not just a placeholder (N/A) or a style (65,000 beside 65000): caps the band. */
+  defects: number;
   total: number;
   bits: BitSet;
 }
@@ -29,6 +31,13 @@ export function computeRowsAffected(
   setAside: ReadonlySet<string> = NONE,
 ): RowsAffected {
   const bits = new BitSet(rowCount);
+  // The same rows less those whose only failures are a placeholder ("N/A", "Unknown"), which can be honest,
+  // or a matter of style (a second date layout, a thousands separator), which still reads as the right value.
+  const defects = new BitSet(rowCount);
+  const mark = (row: number): void => {
+    bits.set(row);
+    defects.set(row);
+  };
   columns.forEach((column, index) => {
     if (column.role === "provenance") return;
     // A check the analyst set aside (the score's check ids) stops counting its rows; the rest still do.
@@ -36,7 +45,7 @@ export function computeRowsAffected(
     const aside = (id: string): boolean => setAside.has(`${id}.${index}`);
     const off = patternBits[index];
     if (off !== null && off !== undefined && !aside("validity")) {
-      for (let row = 0; row < rowCount; row++) if (off.get(row)) bits.set(row);
+      for (let row = 0; row < rowCount; row++) if (off.get(row)) mark(row);
     }
     const minority = aside("consistency.variants") ? null : (variantSources[index] ?? null);
     const tokens = aside("completeness")
@@ -51,7 +60,8 @@ export function computeRowsAffected(
     const percentMix = !aside("validity.percentmix") && column.stats?.percentMix !== undefined;
     if (minority === null && tokens.size === 0 && conformance === null && dateFormats === null && symbols === null && conflict === null && !garbled && !percentMix) return;
     for (let row = 0; row < rowCount; row++) {
-      if (bits.get(row)) continue;
+      // A row already known to hold a defect needs no more looking; one with only a placeholder so far does.
+      if (defects.get(row)) continue;
       const raw = column.raw[row];
       if (tokens.has(raw)) {
         bits.set(row);
@@ -59,30 +69,32 @@ export function computeRowsAffected(
       }
       if (column.nullMask.get(row)) continue;
       if (minority !== null && minority.has(raw)) {
-        bits.set(row);
+        mark(row);
         continue;
       }
       if (
         conformance !== null &&
         !rowFitsIntended(raw.trim(), conformance.intended, column.numberLocale, column.dateOrder)
       ) {
-        bits.set(row);
+        mark(row);
         continue;
       }
+      // A second date layout or a thousands separator still reads as the same value: counted, but a matter of
+      // style, so not a defect (as decision D7 lets only values that fail outright cap the band).
       if (dateFormats !== null && isMinorityDateFormat(raw, dateFormats)) {
         bits.set(row);
         continue;
       }
       if (garbled && looksMojibake(raw)) {
-        bits.set(row);
+        mark(row);
         continue;
       }
       if (conflict !== null && dateSideOf(raw) === conflict) {
-        bits.set(row);
+        mark(row);
         continue;
       }
       if (percentMix && raw.trim().endsWith("%")) {
-        bits.set(row);
+        mark(row);
         continue;
       }
       if (symbols !== null && hasNumberSymbol(raw, column.numberLocale, symbols.groupedCounts) === (symbols.minorityIs === "withSymbol")) {
@@ -90,5 +102,5 @@ export function computeRowsAffected(
       }
     }
   });
-  return { count: bits.count(), total: rowCount, bits };
+  return { count: bits.count(), defects: defects.count(), total: rowCount, bits };
 }
