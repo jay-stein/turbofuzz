@@ -872,6 +872,8 @@ async function handleLoad(message: LoadRequest): Promise<void> {
         encoding: null,
         delimiter: null,
         ragged,
+        // A big file's metrics (duplicates, outliers) are left for the page to finalise; without this flag it never asks.
+        deferredStats: message.deferStats === true,
       };
     } else {
       // Small synchronous loads complete before a cancel could ever arrive;

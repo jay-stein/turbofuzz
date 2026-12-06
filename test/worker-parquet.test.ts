@@ -43,4 +43,20 @@ test("the worker loads a pandas-written Parquet file: columns, rows and no ragge
   assert.deepEqual(reply.headers, ["order_id", "amount", "region"]);
   assert.equal(reply.rowCount, 3);
   assert.equal(reply.ragged.paddedRows, 0);
+
+  // A big file defers its metrics; the reply must say so, or the page never finalises duplicates and outliers.
+  box.onmessage({
+    data: {
+      type: "load",
+      requestId: 2,
+      name: "orders_small.parquet",
+      delimiter: "auto",
+      hasHeaders: true,
+      deferStats: true,
+      buffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    },
+  });
+  const deferred = (): WorkerMessage | undefined => responses.find((r) => r.requestId === 2 && (r.type === "loaded" || r.type === "error"));
+  for (let waited = 0; waited < 5000 && deferred() === undefined; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal((deferred() as unknown as { statsPending?: boolean }).statsPending, true);
 });
