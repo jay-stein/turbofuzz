@@ -18,6 +18,11 @@ test("percentages beside fractions are found in a column of any name, with each 
   ]);
 });
 
+test("the examples are percentages the scale changes, not 0%, even when 0% is the most common", () => {
+  const raw = ["0.05", "0%", "0%", "0.1", "10%", "0.2", "20%", "30%"];
+  assert.deepEqual(checkPercentMix("number", raw, none, "dot")?.examples, ["10%", "20%", "30%"]);
+});
+
 test("the same scale written with and without the sign (10 and 10%) is not a scale mix", () => {
   assert.equal(checkPercentMix("number", ["10", "10%", "20", "5%", "35"], none, "dot"), null);
 });

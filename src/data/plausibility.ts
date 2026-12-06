@@ -221,10 +221,12 @@ export function checkPercentMix(
     const share = String(Number((parseNumber(text, locale) / 100).toPrecision(12)));
     return locale === "comma" ? share.replace(".", ",") : share;
   };
+  // Shown and quoted: percentages the scale changes (10%), not 0% or 1%, which read the same either way.
+  const telling = sorted.filter(([text]) => Math.abs(parseNumber(text, locale)) > 1);
   return {
     percent,
     plain,
-    examples: sorted.slice(0, 3).map(([text]) => text),
+    examples: (telling.length > 0 ? telling : sorted).slice(0, 3).map(([text]) => text),
     plainExample,
     pairs: sorted.length > PERCENT_PAIRS_MAX ? null : sorted.map(([from, count]) => ({ from, to: asFraction(from), count })),
   };

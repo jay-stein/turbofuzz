@@ -410,7 +410,8 @@ export function buildIssues(input: IssueInputs): PageIssue[] {
       if (check.id.startsWith("validity.percentmix.")) {
         const mix = meta.stats.percentMix;
         if (mix === undefined) continue;
-        const first = mix.pairs?.[0];
+        const quoted = mix.examples[0] ?? "10%";
+        const first = mix.pairs?.find((pair) => pair.from === quoted);
         issues.push({
           id: `percentMix.${column}`,
           severity: "fix",
@@ -419,7 +420,7 @@ export function buildIssues(input: IssueInputs): PageIssue[] {
           columnName: meta.name,
           title: `“${meta.name}” mixes percentages with fractions`,
           evidence: `${n(mix.percent)} written as percentages, like “${mix.examples.join("”, “")}” · ${n(mix.plain)} as fractions, like “${mix.plainExample}”`,
-          impact: `As read, “${mix.examples[0] ?? "10%"}” counts as ${parseNumber(mix.examples[0] ?? "10%", meta.numberLocale)}, not ${first?.to ?? "0.1"}: averages and sums of this column are wrong until one scale is chosen`,
+          impact: `As read, “${quoted}” counts as ${parseNumber(quoted, meta.numberLocale)}, not ${first?.to ?? parseNumber(quoted, meta.numberLocale) / 100}: averages and sums of this column are wrong until one scale is chosen`,
           points,
           examples: mix.examples,
           dist: {
