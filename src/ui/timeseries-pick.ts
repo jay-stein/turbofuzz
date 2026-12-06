@@ -257,7 +257,7 @@ export function pickSideHtml(list: Cand[], shown: Cand, why: string, backToAuto:
     best !== shown ? go(best, "◆", "best", slipped(best) ? "Lowest error, but slipped on held-back data" : "Lowest error") : "",
     backToAuto ? '<button type="button" class="ts-ghost ts-choice" data-ans-show="auto"><span>Back to Auto</span></button>' : "",
   ].join("");
-  const noSimple = simple ? "" : '<p class="ts-note">No simple model does better than repeating the last cycle here.</p>';
+  const noSimple = simple ? "" : '<p class="ts-note">No simple model does better than the benchmark (repeating the last cycle) here.</p>';
   return `<div class="ts-pick-kick">Why ${escapeHtml(shown.name)}</div><p class="ts-why">${why}</p>`
     + (others || noSimple ? `<div class="ts-pick-kick">Other good choices</div>${noSimple}<div class="ts-pick-go">${others}</div>` : "");
 }

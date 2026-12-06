@@ -16932,7 +16932,9 @@ button.qp-tile:hover {
 @media (max-width: 860px) { .ts-pick { grid-template-columns: minmax(0, 1fr); } }
 .ts-pick-plot, .ts-pick-side { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); padding: 12px 14px; min-width: 0; }
 .ts-pick-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
-.ts-pick-head b { font-size: 15px; }
+.ts-pick-head > b { font-size: 15px; }
+.ts-howto summary { cursor: pointer; width: max-content; color: var(--accent); font-size: 12.5px; }
+.ts-howto p { margin: 4px 0 0; max-width: 78ch; font-size: 12.5px; line-height: 1.5; color: var(--ts-dim); }
 .ts-pick-fig { position: relative; height: 320px; }
 .ts-pick-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .ts-pick-svg text { pointer-events: none; font-size: 12px; fill: var(--ts-dim); paint-order: stroke; stroke: var(--panel-2); stroke-width: 4px; stroke-linejoin: round; }

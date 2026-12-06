@@ -367,6 +367,11 @@ test("the chart names the forecast model and how it did; Trend flexibility expla
   // The scatter of every model on top, then every model in one list, lowest error first, the pick marked Auto.
   const answer = page.locator("[data-ref=answer]");
   await expect(answer.locator("g.ts-pt").first()).toBeVisible();
+  // The long explanation is folded into one link.
+  const howto = answer.locator(".ts-howto");
+  await expect(howto.locator("p")).toBeHidden();
+  await howto.locator("summary").click();
+  await expect(howto.locator("p")).toContainText(/Each dot is a model.+benchmark/);
   await expect(answer.locator(".ts-pick-side")).toContainText(/Why .+Other good choices/s);
   await expect(answer.locator(".ts-pk-ring")).toHaveCount(1);
   await expect(answer.locator(".ts-pk-tag")).toContainText("FORECASTING");
