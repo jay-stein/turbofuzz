@@ -22,7 +22,7 @@ import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
 import { answerCardHtml, missLine, sizeAnswerBars, summarise } from "./timeseries-answer.js";
-import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
+import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, metricGuideHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
@@ -1516,7 +1516,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   let metricOpen = false;
   function renderMetricExp(s: TsSnapshot, M: ModelRun, sel: ModelKey | null): void {
     const box = ref("metricExp");
-    if (sel) box.innerHTML = metricExpHtml(s, M, sel, ui.metric, cycleWord(s));
+    if (sel) box.innerHTML = metricGuideHtml(ui.metric, s.A.yModel.subarray(0, s.A.modelN)) + metricExpHtml(s, M, sel, ui.metric, cycleWord(s));
     box.hidden = ui.mode !== "forecast" || !sel || !metricOpen;
     ref("metricHelp").setAttribute("aria-expanded", String(!box.hidden));
   }
@@ -2736,7 +2736,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   on("cvSeg", "click", (e) => { const b = (e.target as Element).closest<HTMLButtonElement>("button[data-cv]"); if (b) change({ cv: b.dataset.cv as TsConfig["cv"] }, { fade: false }); });
   on("metricSel", "change", (e) => { uiChange({ metric: (e.target as HTMLSelectElement).value as MetricKey }); invalidate("panel"); });
   on("metricHelp", "click", () => { metricOpen = !metricOpen; invalidate("panel"); });
-  on("moreBtn", "click", () => { const box = ref("moreBox"), open = box.hidden; box.hidden = !open; ref("moreBtn").setAttribute("aria-expanded", String(open)); ref("moreBtn").textContent = open ? "Fewer settings ▴" : "More settings ▾"; });
+  on("moreBtn", "click", () => { const box = ref("moreBox"), open = box.hidden; box.hidden = !open; ref("moreBtn").setAttribute("aria-expanded", String(open)); });
+  on("metricExp", "click", (e) => { const k = (e.target as Element).closest<HTMLElement>("[data-pick-metric]")?.dataset.pickMetric; if (k) { ref<HTMLSelectElement>("metricSel").value = k; uiChange({ metric: k as MetricKey }); invalidate("panel"); } });
   on("modelSel", "change", () => { const k = ref<HTMLSelectElement>("modelSel").value; if (isArSlot(k)) showArima(k, false); else uiChange({ model: k as ModelKey | "auto" }); });
   on("docsBtn", "click", () => openDocs(snap && selectedModel(snap, ui) || "auto"));
   on("guideBtn", "click", () => openModelGuide(Object.fromEntries(MODEL_KEYS.map((k) => [k, MODEL_INFO[k].name])) as Record<ModelKey, string>));

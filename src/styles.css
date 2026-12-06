@@ -15420,8 +15420,12 @@ button.qp-tile:hover {
 .ts-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 9px 14px; border-bottom: 1px solid var(--border-subtle); min-height: 50px; border-top: 3px solid var(--ts-mode); border-radius: var(--radius) var(--radius) 0 0; transition: border-color 200ms; }
 .ts-tb { display: contents; }
 /* Forecast: three controls on show; the rest under More settings, on a row of their own. */
-.ts-more-btn { margin-left: auto; min-height: 32px; }
-.ts-more { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding-top: 8px; border-top: 1px dashed var(--border-subtle); }
+.ts-page .ts-more-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px 0 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13.5px; font-weight: 600; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05); transition: background var(--dur), border-color var(--dur); }
+.ts-page .ts-more-btn:hover { background: var(--panel-2); border-color: color-mix(in srgb, var(--ts-forecast) 40%, var(--border)); }
+.ts-page .ts-more-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--ts-forecast) 9%, var(--panel)); border-color: color-mix(in srgb, var(--ts-forecast) 55%, var(--border)); color: var(--ts-forecast); }
+.ts-more-chev { transition: transform var(--dur); }
+.ts-more-btn[aria-expanded="true"] .ts-more-chev { transform: rotate(180deg); }
+.ts-more { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border-subtle); }
 .ts-more[hidden] { display: none; }
 .ts-card-head { display: flex; align-items: center; gap: 10px; padding: 9px 14px 0; flex-wrap: wrap; }
 .ts-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--ts-dim); }
@@ -16489,8 +16493,19 @@ button.qp-tile:hover {
 /* Model and Judge by: the two choices that drive the page, big enough not to miss. */
 .ts-ctl-key label { color: var(--text); font-weight: 700; font-size: 15px; }
 .ts-select-key { border: 2px solid var(--ts-forecast); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ts-forecast) 16%, transparent); background: color-mix(in srgb, var(--ts-forecast) 6%, var(--panel)); font-weight: 700; font-size: 15px; padding: 7px 10px; min-height: 40px; border-radius: 8px; color: var(--text); }
-.ts-help-dot { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--ts-dim); font: 600 12px/1 inherit; cursor: pointer; padding: 0; }
-.ts-help-dot:hover { color: var(--text); border-color: var(--ts-forecast); }
+.ts-page .ts-help-btn { min-height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ts-forecast) 35%, var(--border)); background: color-mix(in srgb, var(--ts-forecast) 6%, var(--panel)); color: var(--ts-forecast); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.ts-page .ts-help-btn:hover, .ts-page .ts-help-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--ts-forecast) 14%, var(--panel)); border-color: var(--ts-forecast); }
+/* Which measure: a question per row, the measure that answers it, and a note; the chosen one marked. */
+.ts-mg { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border-subtle); }
+.ts-mg-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 6px; }
+.ts-page .ts-mg-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "q k" "n n"; gap: 2px 10px; text-align: left; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.ts-page .ts-mg-row:hover { border-color: color-mix(in srgb, var(--ts-forecast) 50%, var(--border)); }
+.ts-page .ts-mg-row.on { border: 2px solid var(--ts-forecast); padding: 7px 9px; background: color-mix(in srgb, var(--ts-forecast) 7%, var(--panel)); }
+.ts-mg-q { grid-area: q; font-weight: 600; font-size: 13px; }
+.ts-mg-k { grid-area: k; color: var(--ts-forecast); font-size: 13px; white-space: nowrap; }
+.ts-mg-k small { font-weight: 500; color: var(--ts-dim); }
+.ts-mg-n { grid-area: n; color: var(--ts-dim); font-size: 12.5px; }
+.ts-mg-foot { color: var(--ts-dim); font-size: 12px; }
 .ts-legend small { opacity: 0.8; font-weight: 400; }
 
 .ts-export-btn { font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; cursor: pointer; }

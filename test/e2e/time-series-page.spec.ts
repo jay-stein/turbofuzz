@@ -225,11 +225,16 @@ test("the board validates on an expanding or rolling window, ranks by any measur
   await expect(page.getByRole("button", { name: "Rolling window" })).toHaveAttribute("aria-pressed", "true");
   await expect(card).toContainText(/each trained on the \d+ days before it \(rolling window\)/);
 
-  // The measure's explainer opens from the ? beside Judge by.
+  // The measure's explainer opens from "Which one?" beside Judge by: a guide to choosing, then the chosen measure explained.
   const exp = page.locator(".ts-page [data-ref=metricExp]");
   await expect(exp).toBeHidden();
-  await page.getByRole("button", { name: "What this measure means, on this series" }).click();
+  await page.getByRole("button", { name: "Which one?" }).click();
   await expect(exp).toBeVisible();
+  await expect(exp.locator(".ts-mg-row.on")).toContainText("MASE");
+  await exp.locator(".ts-mg-row", { hasText: "typical miss in the column's own units" }).click();
+  await expect(page.getByLabel("Judge by")).toHaveValue("mae");
+  await expect(exp.locator(".ts-mg-row.on")).toContainText("MAE");
+  await page.getByLabel("Judge by").selectOption("mase");
   await expect(exp).toContainText("MASE: mean absolute scaled error");
   await page.getByLabel("Judge by").selectOption("wape");
   await expect(exp).toContainText("WAPE: weighted absolute percentage error");
@@ -478,7 +483,7 @@ test("a slow calculation shows a Calculating pill with a spinner, and quick ones
   await expect(busy).toBeHidden();
   await page.evaluate(() => { (window as unknown as { __slowTs: boolean }).__slowTs = true; });
   await page.locator(".ts-modes [data-mode=forecast]").click();
-  await page.getByRole("button", { name: "More settings ▾" }).click();
+  await page.getByRole("button", { name: "More settings" }).click();
   await page.locator(".ts-page [data-ref=hPresets] button").first().click();
   await expect(busy).toBeVisible();
   await expect(busy).toContainText("Calculating");
@@ -774,7 +779,7 @@ test("the band levels can be set, are remembered, and the outer band can be turn
   const outer = page.locator(".ts-page [data-ref=bandOuter]");
   // Bands are under More settings: out of sight until asked for.
   await expect(inner).toBeHidden();
-  await page.getByRole("button", { name: "More settings ▾" }).click();
+  await page.getByRole("button", { name: "More settings" }).click();
   await expect(page.locator(".ts-page [data-ref=moreBtn]")).toHaveAttribute("aria-expanded", "true");
   await expect(inner).toHaveValue("80");
   await expect(outer).toHaveValue("95");

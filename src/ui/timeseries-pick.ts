@@ -54,6 +54,27 @@ export function percentErrorCaution(metric: MetricKey, y: ArrayLike<number>): st
  * The strip under the toolbar: what the chosen measure is, what it says about the model on the chart in this
  * series' own numbers, and when a forecaster reaches for it. For people who have never met WAPE.
  */
+/** Which measure to judge by: the question an analyst is answering, and the measure that answers it. */
+const GUIDE: [MetricKey, string, string][] = [
+  ["mase", "Not sure, or comparing several series", "Recommended. Scale-free, and safe with zeros."],
+  ["mae", "You want the typical miss in the column's own units", "Easy to explain: “off by about 4 a month”."],
+  ["rmse", "A few big misses cost far more than many small ones", "Stock-outs, capacity, staffing: squaring makes big misses dominate."],
+  ["wape", "You report to the business as a share of total volume", "Sales and demand totals. Misleading when the totals are near zero."],
+  ["mape", "Every value is well above zero and you need a % per period", "Or sMAPE. Both break near zero; MAPE punishes over-forecasts more."],
+  ["bias", "You want to know whether forecasts run high or low", "A check, not a way to pick: a model can be unbiased and still miss a lot."],
+];
+/** The chooser at the head of the measure explainer: each row switches Judge by to its measure; risky ones on this series are flagged. HTML. */
+export function metricGuideHtml(mk: MetricKey, y: ArrayLike<number>): string {
+  let sum = 0, n = 0;
+  for (let t = 0; t < y.length; t++) if (Number.isFinite(y[t])) { sum += y[t]!; n++; }
+  const lowTotal = n > 0 && Math.abs(sum / n) < 1e-9;
+  const rows = GUIDE.map(([k, q, note]) => {
+    const warn = k === "mape" ? percentErrorCaution("mape", y) : k === "wape" && lowTotal ? "the series averages about zero" : "";
+    return `<button type="button" class="ts-mg-row${k === mk ? " on" : ""}" data-pick-metric="${k}" aria-pressed="${k === mk}"><span class="ts-mg-q">${escapeHtml(q)}</span><b class="ts-mg-k">${METRIC_INFO[k].label}${k === "mase" ? ' <small>default</small>' : ""}</b><span class="ts-mg-n">${escapeHtml(note)}${warn ? ` <span class="ts-warn">Not advised here: ${escapeHtml(warn)}.</span>` : ""}</span></button>`;
+  }).join("");
+  return `<div class="ts-mg"><span class="ts-mx-k">Which measure should I judge by?</span><div class="ts-mg-list">${rows}</div><p class="ts-mg-foot">The measure ranks the models and picks the Auto model. Changing it never refits anything: every model is already scored on all of them.</p></div>`;
+}
+
 export function metricExpHtml(s: TsSnapshot, M: ModelRun, sel: ModelKey, mk: MetricKey, cycle: string): string {
   const info = METRIC_INFO[mk], m = M.models[sel], v = m.metrics[mk];
   const name = `<b>${escapeHtml(MODEL_INFO[sel].name)}</b>`, noun = s.A.g.noun, units = unitsOf(s);
