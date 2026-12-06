@@ -609,3 +609,16 @@ test("Missing values and All columns start open, minimise to one line and are re
   localStorage.clear();
   void window;
 });
+
+test("percentages among fractions lead the next steps when they touch more cells than a missing-value code", () => {
+  const percentMix = { percent: 49_874, plain: 50_376, examples: ["5%"], plainExample: "0.05", pairs: null };
+  const discount = meta({ name: "discount", type: "number", stats: { ...meta().stats, percentMix } });
+  const quantity = meta({ name: "quantity", type: "integer", suggestions: [{ kind: "sentinel", value: "-999", count: 301 } as never] });
+  const steps = pickNextSteps([quantity, discount], stats(), 100_000);
+  assert.deepEqual(steps.slice(0, 2).map((step) => step.id), ["scale", "sentinels"]);
+  assert.match(steps[0]!.text, /“discount” mixes percentages with fractions: 49,874 values like “5%” read as 5/);
+  assert.equal(steps[0]!.action.kind, "openClean");
+  // A few percentages and many -999s: the code leads.
+  const few = meta({ name: "discount", type: "number", stats: { ...meta().stats, percentMix: { ...percentMix, percent: 12 } } });
+  assert.equal(pickNextSteps([quantity, few], stats(), 100_000)[0]!.id, "sentinels");
+});

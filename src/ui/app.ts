@@ -5342,7 +5342,7 @@ export class App {
     this.overview?.setScore(
       score === null
         ? null
-        : { overall: score.overall, band: score.band, bandWord: bandWord(score.band), bandReason: score.bandReason ?? null },
+        : { overall: score.overall, band: score.band, bandWord: bandWord(score.band), bandReason: score.bandReason ?? null, bandCapRows: score.bandCap !== null && score.bandCap.column === null },
     );
     if (score === null || score.overall === null) {
       this.scoreTile.classList.add("hidden");

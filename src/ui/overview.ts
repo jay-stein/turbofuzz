@@ -1,5 +1,6 @@
 import { readSettings } from "./settings.js";
 import type { DatasetStats } from "../data/stats.js";
+import { parseNumber } from "../parse/numbers.js";
 import {
   ARCHETYPE_LABELS,
   detectArchetypes,
@@ -65,6 +66,8 @@ export interface OverviewScore {
   band: "good" | "fair" | "poor" | null;
   bandWord: string;
   bandReason: string | null;
+  /** The band is held down by failing rows, not by one column: the number and the band can look at odds. */
+  bandCapRows?: boolean;
 }
 
 /** Sections a person can minimise; the choice is remembered in this browser. */
@@ -126,13 +129,15 @@ export type NextStepAction =
   | { kind: "combineDate"; op: CombineDateOp }
   | { kind: "blankTokens"; tokens: string[] }
   | { kind: "chooseDateOrder" }
-  | { kind: "dropEmpty"; columns: number[] };
+  | { kind: "dropEmpty"; columns: number[] }
+  | { kind: "openClean" };
 
 export interface NextStep {
   id:
     | "empties"
     | "nullTokens"
     | "sentinels"
+    | "scale"
     | "dateOrder"
     | "emptyColumns"
     | "duplicates"
@@ -170,6 +175,7 @@ export const STATS_ICON =
  */
 const NEXT_STEP_TONE: Record<NextStep["id"], { tone: "fix" | "check" | "idea"; tag: string; icon: string }> = {
   sentinels: { tone: "fix", tag: "Needs fixing", icon: "!" },
+  scale: { tone: "fix", tag: "Needs fixing", icon: "!" },
   emptyColumns: { tone: "fix", tag: "Needs fixing", icon: "!" },
   duplicates: { tone: "fix", tag: "Needs fixing", icon: "!" },
   empties: { tone: "fix", tag: "Needs fixing", icon: "!" },
@@ -374,6 +380,29 @@ export function pickNextSteps(
       score: Number.MAX_SAFE_INTEGER,
       action: { kind: "blankTokens", tokens: [value] },
     });
+  }
+
+  // Percentages among fractions (10% beside 0.05): every average of the column is wrong. Of this and a missing-value code,
+  // the one touching more cells leads; the other follows the date and empty-column steps.
+  const scaled = columns.filter((column) => column.stats.percentMix !== undefined).sort((a, b) => (b.stats.percentMix?.percent ?? 0) - (a.stats.percentMix?.percent ?? 0));
+  const worst = scaled[0]?.stats.percentMix;
+  if (worst !== undefined) {
+    const name = scaled.length === 1 ? `“${scaled[0]!.name}”` : `${scaled.length} columns`;
+    const quoted = worst.examples[0] ?? "10%";
+    const step: NextStep = {
+      id: "scale",
+      text: `${name} mixes percentages with fractions: ${worst.percent.toLocaleString()} ${plural(worst.percent, "value")} like “${quoted}” read as ${parseNumber(quoted, scaled[0]!.numberLocale)}, beside fractions like “${worst.plainExample}”`,
+      button: "Choose a scale",
+      score: Number.MAX_SAFE_INTEGER,
+      action: { kind: "openClean" },
+    };
+    const sentinel = rules.find((rule) => rule.id === "sentinels");
+    const sentinelCells = topCode?.[1].cells ?? 0;
+    if (sentinel !== undefined) {
+      if (worst.percent >= sentinelCells) sentinel.score = Number.MAX_SAFE_INTEGER - 3;
+      else step.score = Number.MAX_SAFE_INTEGER - 3;
+    }
+    rules.push(step);
   }
 
   const withNulls = columns.filter((column) => column.stats.nulls > 0 && !(rowCount > 0 && column.stats.nulls >= rowCount));
@@ -681,7 +710,11 @@ export class Overview {
       ]),
     );
     const line = el("div", { class: "overview-score-line" });
-    if (score.bandReason !== null && score.bandReason !== "") line.append(el("span", {}, [score.bandReason]));
+    if (score.bandReason !== null && score.bandReason !== "") {
+      // A high number in a poor band reads as a contradiction unless it is said why.
+      const why = score.bandCapRows === true ? ". The number counts cells; the band counts rows" : "";
+      line.append(el("span", {}, [`${score.bandReason}${why}`]));
+    }
     if (this.callbacks.onScoreDetails !== undefined) {
       const details = el("button", { class: "link overview-score-details", type: "button", title: "The dimensions, checks, weights and bands behind the score, on the Clean page" }, ["How it's scored"]);
       details.addEventListener("click", () => this.callbacks.onScoreDetails?.());
@@ -1164,6 +1197,9 @@ export class Overview {
         break;
       case "dropEmpty":
         this.callbacks.onDropColumns?.(step.action.columns);
+        break;
+      case "openClean":
+        this.callbacks.onOpenQuality?.();
         break;
     }
   }
