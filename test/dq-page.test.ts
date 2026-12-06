@@ -455,6 +455,11 @@ test("a score above the good line that reads fair says why, on the Clean page to
     "Fair because “notes” is 62% empty, even though 90.3 is above 90. One column that bad holds the band down until it is fixed.",
   );
   assert.equal(buildCleanHero({ ...base, band: "good", bandWord: "good", bandReason: null }, actions).querySelector("[data-qp='band-reason']"), null, "nothing to explain");
+  const rows = buildCleanHero({ ...base, band: "poor", bandWord: "poor", bandReason: "Poor because 52% of rows (51,742) have a value that fails a check", bandCapRows: true }, actions);
+  assert.equal(
+    rows.querySelector("[data-qp='band-reason']")?.textContent,
+    "Poor because 52% of rows (51,742) have a value that fails a check, even though 90.3 is above 90. The number counts cells; the band counts rows, and holds until those rows are fixed or marked Not a problem.",
+  );
 });
 
 test("finishing a step says so and names the next; finishing the last says all done with the score gained", () => {

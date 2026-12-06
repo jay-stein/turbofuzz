@@ -78,6 +78,8 @@ export interface CleanHeroInput {
   bandWord: string;
   /** Why the band is below what the number alone gives ("Fair because “notes” is 62% empty"); null when it is not. */
   bandReason?: string | null;
+  /** The band is held down by failing rows across columns, not by one column (DEC-2026-12-06-01). */
+  bandCapRows?: boolean;
   /** The score of the data as loaded, before any step; null when not known. */
   raw: number | null;
   /** The score if every scored issue still on the page were fixed. */
@@ -133,11 +135,14 @@ export function buildCleanHero(
   }
   if (facts.length > 0) head.append(el("span", { class: "cl-score-facts" }, facts));
   meter.append(head);
-  // A score past the good line can still read fair: one column bad enough holds the band down. Say so, or it looks wrong.
+  // A score past the good line can still read fair: one column bad enough, or many failing rows, holds the band down. Say so, or it looks wrong.
   const reason = input.bandReason ?? null;
   if (reason !== null) {
     const line = now !== null && now >= input.bandGood ? `, even though ${now.toFixed(1)} is above ${input.bandGood}` : "";
-    meter.append(el("p", { class: "cl-band-reason", "data-qp": "band-reason" }, [`${reason}${line}. One column that bad holds the band down until it is fixed.`]));
+    const why = input.bandCapRows === true
+      ? "The number counts cells; the band counts rows, and holds until those rows are fixed or marked Not a problem."
+      : "One column that bad holds the band down until it is fixed.";
+    meter.append(el("p", { class: "cl-band-reason", "data-qp": "band-reason" }, [`${reason}${line}. ${why}`]));
   }
   if (now !== null) {
     const base = raw === null ? now : Math.min(raw, now);

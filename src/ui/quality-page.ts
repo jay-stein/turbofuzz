@@ -462,6 +462,7 @@ export class QualityPage {
           band: score.band,
           bandWord: bandWord(score.band),
           bandReason: score.bandReason,
+          bandCapRows: score.bandCap !== null && score.bandCap.column === null,
           raw: baseline === null || baseline.overall === null ? null : Math.round(baseline.overall * 10) / 10,
           potential: potential === null ? null : Math.round(potential * 10) / 10,
           bandFair: this.callbacks.config?.bandFair ?? 75,
