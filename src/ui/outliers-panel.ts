@@ -36,7 +36,7 @@ import {
 import { votesForRow, type RowVotes } from "../data/outlier-votes.js";
 import type { OutlierProgress } from "../data/outliers.js";
 import { paintComputeDonut, renderComputeDonut } from "./outliers-compute-donut.js";
-import { buildChartControls, buildForestAdvice, describeChange, drawChangeMarks, FLAG_LEVELS, flaggedRows } from "./outliers-chart-controls.js";
+import { buildChartControls, buildForestAdvice, describeChange, drawChangeMarks, FLAG_LEVELS, flaggedRows, viewRange } from "./outliers-chart-controls.js";
 import { clearPointTip, contributionReason, fillPointTip, findDetail, formatScore, markColumns } from "./outliers-point-tip.js";
 import { clear, el } from "./dom.js";
 import { pageHead } from "./page-head.js";
@@ -1183,18 +1183,10 @@ export class OutliersPanel {
     const xs = Array.from(result.visualX);
     const ys = Array.from(result.visualY);
     if (xs.length === 0) return [];
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const value of xs) {
-      if (value < minX) minX = value;
-      if (value > maxX) maxX = value;
-    }
-    for (const value of ys) {
-      if (value < minY) minY = value;
-      if (value > maxY) maxY = value;
-    }
+    // Scaled to where the rows are, not to the most extreme one: a few -999s or ×100 typos would otherwise squash
+    // every other row into a corner. Points beyond are pinned to the edge and counted.
+    let [minX, maxX] = viewRange(xs);
+    let [minY, maxY] = viewRange(ys);
     if (!(maxX > minX)) {
       minX -= 1;
       maxX += 1;
@@ -1204,10 +1196,15 @@ export class OutliersPanel {
       maxY += 1;
     }
     const pad = 14;
+    let pinned = 0;
+    const clamp = (value: number, lo: number, hi: number): number => {
+      if (value < lo || value > hi) pinned++;
+      return Math.min(hi, Math.max(lo, value));
+    };
     const px = (value: number): number =>
-      pad + ((value - minX) / (maxX - minX)) * (width - pad * 2);
+      pad + ((clamp(value, minX, maxX) - minX) / (maxX - minX)) * (width - pad * 2);
     const py = (value: number): number =>
-      height - pad - ((value - minY) / (maxY - minY)) * (height - pad * 2);
+      height - pad - ((clamp(value, minY, maxY) - minY) / (maxY - minY)) * (height - pad * 2);
     const points: Point[] = [];
     for (let i = 0; i < xs.length; i++) {
       const flagged = (result.visualFlagged[i] ?? 0) === 1;
@@ -1275,6 +1272,10 @@ export class OutliersPanel {
     ctx.fillStyle = cssVar("--text-dim", "#62707f");
     ctx.font = "10px system-ui, sans-serif";
     ctx.fillText("projection component 2", 8, 14);
+    if (pinned > 0) {
+      const text = `${pinned.toLocaleString()} far-out ${pinned === 1 ? "point is" : "points are"} pinned to the edge`;
+      ctx.fillText(text, width - 8 - ctx.measureText(text).width, 14);
+    }
     if (!onScreen) return points;
     drawChangeMarks(ctx, points, this.previousFlags?.rows);
     const selectedRow = this.selectedDetail?.row;

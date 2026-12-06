@@ -2,6 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import { OutliersPanel, type OutliersPage } from "../src/ui/outliers-panel.js";
+import { viewRange } from "../src/ui/outliers-chart-controls.js";
+
+test("the outlier map scales to where the rows are; a few far-out points do not set the scale", () => {
+  const bulk = Array.from({ length: 1000 }, (_, i) => i / 100); // 0 to 10
+  const [lo, hi] = viewRange([...bulk, -999, -999, 5000]);
+  assert.ok(lo > -5 && hi < 15, `view ${lo} to ${hi}`);
+  // No far-out tail: the full span, unchanged.
+  assert.deepEqual(viewRange(bulk), [0, 9.99]);
+});
 import type { DatasetStats } from "../src/data/stats.js";
 import type {
   ColumnMeta,

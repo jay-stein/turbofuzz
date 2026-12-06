@@ -159,8 +159,10 @@ export function buildForestAdvice(result: OutlierAnalysisMessage, trees: number)
   const costs = TREE_CHOICES.filter((choice) => choice !== trees).map(
     (choice) => `${choice} trees ≈ ${formatSeconds(perTree * choice)}`,
   );
-  return el("div", { class: `outliers-forest-advice ${verdict}` }, [
-    el("strong", {}, [headline]),
+  // The verdict is the line people need; the reasoning behind it opens on request, so it does not stand between the
+  // map and the ranked rows.
+  return el("details", { class: `outliers-forest-advice ${verdict}` }, [
+    el("summary", {}, [el("strong", {}, [headline]), " Why…"]),
     el("p", { class: "outliers-forest-why" }, [
       el("b", {}, ["What a bigger forest buys you: "]),
       "each tree is one random way of cutting the rows apart, and a row's score is its average over all the trees. With few trees, a row near the flag line can be flagged or not depending on which random cuts were drawn, so it may flip if you run again. More trees make that average steadier, so borderline rows stop flipping. They do not find new kinds of outlier: the same rows stand out, just more reliably. So it is worth the wait only when rows sit near the line, which the points below measure for this data.",
@@ -170,6 +172,22 @@ export function buildForestAdvice(result: OutlierAnalysisMessage, trees: number)
       `This run: ${check.trees} trees in ${formatSeconds(result.ms)}. Trade-off: ${costs.join(", ")} (the wait grows with the trees; the scores get steadier, not different in kind).`,
     ]),
   ]);
+}
+
+/**
+ * The span an outlier map shows on one axis: the 1st to 99th percentile with a fifth of that again on each side, or
+ * the full span when nothing sits far beyond it. A handful of extreme rows then sit on the edge instead of setting
+ * the scale for everyone.
+ */
+export function viewRange(values: readonly number[]): [number, number] {
+  const sorted = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
+  if (sorted.length === 0) return [0, 0];
+  const at = (q: number): number => sorted[Math.min(sorted.length - 1, Math.floor(q * (sorted.length - 1)))]!;
+  const min = sorted[0]!, max = sorted[sorted.length - 1]!;
+  const lo = at(0.01), hi = at(0.99), margin = (hi - lo) * 0.2;
+  const view: [number, number] = [Math.max(min, lo - margin), Math.min(max, hi + margin)];
+  // Only zoom in when it buys something: the bulk of rows must use well under half of the full span.
+  return view[1] - view[0] > 0 && (max - min) / (view[1] - view[0]) > 2 ? view : [min, max];
 }
 
 function formatSeconds(ms: number): string {
