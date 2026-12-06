@@ -122,6 +122,8 @@ export interface ColumnMeta {
   numberSymbols?: NumberSymbolSummary | null;
   /** Values outside the plausible range the column name implies (exact), or null. */
   rangeViolation?: RangeViolation | null;
+  /** Another column that decides this one (each country, one region): how its gaps are best filled. */
+  fillFrom?: { column: number; name: string; fillable: number; groups: number } | null;
   /** Semantic type shared by every detector. */
   semantic?: Semantic | null;
   /** Case/space/accent spelling variants of one value (category columns). */

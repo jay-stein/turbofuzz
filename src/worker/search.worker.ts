@@ -4308,6 +4308,13 @@ function coordinateStats(dataset: Dataset, column: ColumnData): ColumnData["stat
   return review === null ? column.stats : { ...column.stats, coordinates: review };
 }
 
+/** The column that decides this one's gaps, from the dataset stats; null when none does (or stats are still pending). */
+function fillFromMeta(dataset: Dataset, index: number): ColumnMeta["fillFrom"] {
+  const found = dataset.stats.fillSources?.find((source) => source.target === index);
+  const name = found === undefined ? undefined : dataset.columns[found.column]?.name;
+  return found === undefined || name === undefined ? null : { column: found.column, name, fillable: found.fillable, groups: found.groups };
+}
+
 function metaFor(dataset: Dataset, column: ColumnData, index: number): ColumnMeta {
   const role = column.role ?? undefined;
   if (isNumericLikeType(column.type)) {
@@ -4355,6 +4362,7 @@ function metaFor(dataset: Dataset, column: ColumnData, index: number): ColumnMet
     mojibake: column.mojibake,
     numberSymbols: column.numberSymbols,
     rangeViolation: column.rangeViolation,
+    fillFrom: fillFromMeta(dataset, index),
     semantic: column.semantic,
     variants,
     pattern:

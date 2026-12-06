@@ -7,6 +7,7 @@ import {
 } from "./anomalies.js";
 import type { ColumnData } from "./column.js";
 import { computePatternProfiles, type PatternProfile } from "./mask-profile.js";
+import { findFillSources, type FillSource } from "./fill-sources.js";
 
 export interface DatasetStats {
   duplicateRows: number;
@@ -19,6 +20,8 @@ export interface DatasetStats {
   valueAnomalyRows: number;
   lengthAnomalyRows: number;
   computeMs: number;
+  /** Columns with gaps that another column decides (each country, one region): their right fill. */
+  fillSources?: FillSource[];
 }
 
 export interface IngestStats {
@@ -205,6 +208,7 @@ export function computeDatasetStats(
       totalCells: rowCount * contentCount,
       valueAnomalyRows: anomalies.valueBits.count(),
       lengthAnomalyRows: anomalies.lengthBits.count(),
+      fillSources: findFillSources(columns, rowCount),
       computeMs: performance.now() - started,
     },
     duplicateBits,

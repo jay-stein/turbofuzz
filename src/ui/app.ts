@@ -7748,7 +7748,7 @@ export class App {
   private fillContext(): FillMenuContext {
     return {
       metas: this.metas,
-      confirmFill: (columns, strategy, label) => this.confirmFill(columns, strategy, label),
+      confirmFill: (columns, strategy, label, groupColumn) => this.confirmFill(columns, strategy, label, groupColumn),
       openImpute: (column) => this.openTransform({ type: "impute", column }),
       openKnn: (column) => void this.openKnnFill(column),
     };
@@ -7841,8 +7841,10 @@ export class App {
     );
   }
 
-  private confirmFill(columns: number[], strategy: ImputeStrategy, label: string): void {
+  private confirmFill(columns: number[], strategy: ImputeStrategy, label: string, groupColumn?: number): void {
     const cells = columns.reduce((sum, index) => sum + (this.metas[index]?.stats.nulls ?? 0), 0);
+    // From a deciding column: each gap gets its own group's value, never the whole column's (rows with no rule stay empty).
+    const group = groupColumn === undefined ? { groupColumn: null } : { groupColumn, groupOnly: true };
     const names = columns
       .slice(0, 3)
       .map((index) => `“${this.metas[index]?.name ?? "?"}”`)
@@ -7858,7 +7860,7 @@ export class App {
           [
             ...this.transformOps,
             ...columns.map(
-              (column): TransformOp => ({ kind: "impute", column, strategy, groupColumn: null }),
+              (column): TransformOp => ({ kind: "impute", column, strategy, ...group }),
             ),
           ],
           label,

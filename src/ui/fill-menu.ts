@@ -19,13 +19,43 @@ export interface FillChoice {
   phrase: string;
   /** One line on what the method does, shown under the choice. */
   note: string;
+  /** Fill from the row's own group of this column only (a lookup rule): each country's region. */
+  groupColumn?: number;
+}
+
+/**
+ * "From country": when another column decides this one (each country has one region), each gap takes its own
+ * row's value of that rule. Offered first, ahead of the most common value, which would put one region in every
+ * country's gaps. Rows whose country has no known region stay empty.
+ */
+function fromSource(meta: ColumnMeta): FillChoice | null {
+  const from = meta.fillFrom;
+  if (from === null || from === undefined) return null;
+  const gaps = meta.stats.nulls;
+  const reach = from.fillable >= gaps ? `all ${gaps.toLocaleString()} gaps` : `${from.fillable.toLocaleString()} of ${gaps.toLocaleString()} gaps`;
+  return {
+    id: "fromSource",
+    short: `From “${from.name}” (each has one ${meta.name})`,
+    menu: `Fill from “${from.name}” (each has one ${meta.name})`,
+    strategy: { kind: "mode" },
+    groupColumn: from.column,
+    clean: true,
+    phrase: `the ${meta.name} of the row's ${from.name}`,
+    note: `In the rows that have both, each ${from.name} always has the same ${meta.name} (${from.groups.toLocaleString()} ${from.groups === 1 ? "value" : "values"}), so ${reach} get their own ${from.name}'s ${meta.name}. Rows whose ${from.name} has no known ${meta.name} stay empty.`,
+  };
 }
 
 const KNN_TYPES = new Set(["integer", "number", "string", "category", "boolean"]);
 
-/** The fills that suit one column's type, most usual first. Identifiers get none. */
+/** The fills that suit one column's type, most usual first; a column that decides this one leads. Identifiers get none. */
 export function fillChoices(meta: ColumnMeta): FillChoice[] {
   if (meta.type === "identifier") return [];
+  const source = fromSource(meta);
+  const byType = typeFillChoices(meta);
+  return source === null ? byType : [source, ...byType];
+}
+
+function typeFillChoices(meta: ColumnMeta): FillChoice[] {
   const above: FillChoice = { id: "forward", short: "Row above", menu: null, strategy: { kind: "forward" }, clean: true, phrase: "the row above", note: "Each gap copies the value in the row above: sort first if the order matters." };
   const below: FillChoice = { id: "backward", short: "Row below", menu: null, strategy: { kind: "backward" }, clean: true, phrase: "the row below", note: "Each gap copies the value in the row below." };
   const knn: FillChoice = {
@@ -92,7 +122,8 @@ export function cleanFillOptions(meta: ColumnMeta): { id: string; label: string;
 
 export interface FillMenuContext {
   metas: readonly ColumnMeta[];
-  confirmFill(columns: number[], strategy: ImputeStrategy, label: string): void;
+  /** `groupColumn`: fill each gap only from its own row's group of that column (a lookup rule). */
+  confirmFill(columns: number[], strategy: ImputeStrategy, label: string, groupColumn?: number): void;
   /** The full Fill missing transform, on one column. */
   openImpute(column: number | undefined): void;
   openKnn(column: number): void;
@@ -109,7 +140,7 @@ export function runFill(ctx: FillMenuContext, column: number, id: string): void 
   const choice = fillChoices(meta).find((entry) => entry.id === id);
   if (choice === undefined) return;
   if (choice.strategy === null) ctx.openKnn(column);
-  else ctx.confirmFill([column], choice.strategy, `Fill “${meta.name}” with ${choice.phrase}`);
+  else ctx.confirmFill([column], choice.strategy, `Fill “${meta.name}” with ${choice.phrase}`, choice.groupColumn);
 }
 
 /**
@@ -128,7 +159,9 @@ export function fillMenuItems(ctx: FillMenuContext, candidates: number[]): MenuI
   const numeric: number[] = [];
   const textual: number[] = [];
   for (const { index, meta } of ranked) {
-    if (meta.type === "identifier") continue;
+    // A column another one decides (each country, one region) is filled by that rule, its own first item; one
+    // typical value for every gap would be wrong for most of its rows.
+    if (meta.type === "identifier" || (meta.fillFrom !== null && meta.fillFrom !== undefined)) continue;
     if (isNumericLikeType(meta.type)) numeric.push(index);
     else if (meta.type === "string" || meta.type === "category" || meta.type === "boolean") textual.push(index);
   }
@@ -142,7 +175,7 @@ export function fillMenuItems(ctx: FillMenuContext, candidates: number[]): MenuI
       const label = choice.menu;
       const strategy = choice.strategy;
       if (label === null || strategy === null) continue;
-      items.push({ label, title: `${label} — recorded in the Recipe and can be undone`, action: () => ctx.confirmFill([index], strategy, label) });
+      items.push({ label, title: `${label} — recorded in the Recipe and can be undone`, action: () => ctx.confirmFill([index], strategy, label, choice.groupColumn) });
     }
   }
   if (ranked.length > 6) {
