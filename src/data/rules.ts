@@ -22,12 +22,28 @@ export interface Rule {
   min?: number;
   max?: number;
   values?: string[];
+  /** Where an `inList` rule's values were loaded from. The values are kept in the rule; this only names them. */
+  source?: RuleListSource;
   pattern?: string;
   /** Second column for `compare`: the column must be >= / > / = this one. */
   other?: string;
   operator?: CompareOperator;
   /** Proposed by the recommender, not yet accepted by the user. */
   suggested?: boolean;
+}
+
+export interface RuleListSource {
+  /** The file chosen. */
+  name: string;
+  /** The worksheet, for a workbook. */
+  sheet?: string;
+  /** The column the values came from. */
+  column: string;
+}
+
+/** "cost_centres.xlsx › Codes · code": where a loaded list came from, in one line. */
+export function describeListSource(source: RuleListSource): string {
+  return `${source.name}${source.sheet === undefined ? "" : ` › ${source.sheet}`} · ${source.column}`;
 }
 
 export interface RuleResult {
@@ -105,6 +121,7 @@ export function describeRule(rule: Rule): string {
       return `${name} is ${rule.min !== undefined && rule.max !== undefined ? `between ${rule.min} and ${rule.max}` : rule.min !== undefined ? `at least ${rule.min}` : `at most ${rule.max}`}`;
     case "inList": {
       const values = rule.values ?? [];
+      if (rule.source !== undefined) return `${name} is one of the ${values.length.toLocaleString()} values in ${describeListSource(rule.source)}`;
       const shown = values.slice(0, 4).join(", ");
       return `${name} is one of ${shown}${values.length > 4 ? `, +${values.length - 4} more` : ""}`;
     }
@@ -349,6 +366,9 @@ export function parseRulesFile(text: string): { file: RulesFile; dropped: number
       ...(typeof raw.min === "number" ? { min: raw.min } : {}),
       ...(typeof raw.max === "number" ? { max: raw.max } : {}),
       ...(Array.isArray(raw.values) ? { values: raw.values.map(String) } : {}),
+      ...(raw.type === "inList" && typeof raw.source?.name === "string" && typeof raw.source.column === "string"
+        ? { source: { name: raw.source.name, column: raw.source.column, ...(typeof raw.source.sheet === "string" ? { sheet: raw.source.sheet } : {}) } }
+        : {}),
       ...(typeof raw.pattern === "string" ? { pattern: raw.pattern } : {}),
       ...(typeof raw.other === "string" ? { other: raw.other } : {}),
       ...(raw.operator === "gte" || raw.operator === "gt" || raw.operator === "eq" ? { operator: raw.operator } : {}),

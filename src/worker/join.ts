@@ -44,7 +44,8 @@ export async function loadLookup(main: Dataset, message: JoinLoadRequest): Promi
   return { main: info(main), lookup: { ...info(table), name: shown }, suggestions: suggestJoinKeys(main.columns.map(planColumn), table.columns.map(planColumn)) };
 }
 
-function current(): { dataset: Dataset; source: string; sheet?: string } {
+/** The table read by the last joinLoad: also the source of a rule's master list. */
+export function current(): { dataset: Dataset; source: string; sheet?: string } {
   if (lookup === null) throw new Error("No look-up table loaded");
   return lookup;
 }

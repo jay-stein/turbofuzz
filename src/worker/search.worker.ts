@@ -76,6 +76,7 @@ import {
 } from "../parse/null-tokens.js";
 import { isParquetName, readParquetGrid } from "../parse/parquet.js";
 import { buildJoin, clearLookup, loadLookup, profileJoin } from "./join.js";
+import { listColumns, listValues, profileListFix } from "./list-fix.js";
 import { columnNameKey, pairColumns } from "../data/compare/columns.js";
 import { keyColumnStats, suggestKeys } from "../data/compare/keys.js";
 import { suggestColumnPairs, type PairSuggestion } from "../data/compare/pair-suggest.js";
@@ -391,6 +392,18 @@ async function handle(message: WorkerRequest): Promise<void> {
     case "joinBuild":
       post({ type: "joinBuild", requestId: message.requestId, op: buildJoin(state().dataset, message) });
       break;
+    case "listColumns":
+      post({ type: "listColumns", requestId: message.requestId, ...listColumns(state().dataset, message.column) });
+      break;
+    case "listValues":
+      post({ type: "listValues", requestId: message.requestId, ...listValues(message.column) });
+      break;
+    case "listFix": {
+      const started = performance.now();
+      const profile = profileListFix(state().dataset, message.column, message.values);
+      post({ type: "listFix", requestId: message.requestId, profile, ms: performance.now() - started });
+      break;
+    }
     case "joinClear":
       clearLookup();
       post({ type: "compareCleared", requestId: message.requestId });

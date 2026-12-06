@@ -10,6 +10,7 @@ import type { ColumnSelection, SelectStage } from "../data/cluster-select.js";
 import type { ViewDef } from "../data/aggregate.js";
 import type { JoinKeySuggestion, JoinProfile } from "../data/join-plan.js";
 import type { JoinMatchSettings } from "../data/join-match.js";
+import type { ListFixProfile } from "../data/list-fix.js";
 import type { LookupOp } from "../data/join-op.js";
 import type { PivotDef, PivotResult } from "../data/pivot.js";
 import type { PairOperator } from "../data/pair-checks.js";
@@ -1666,6 +1667,54 @@ export interface JoinClearRequest {
   requestId: number;
 }
 
+/** A rule's master list: the columns of the file read by joinLoad, each with the share of the rule column it holds. */
+export interface ListColumnsRequest {
+  type: "listColumns";
+  requestId: number;
+  column: string;
+}
+
+export interface ListColumnsMessage {
+  type: "listColumns";
+  requestId: number;
+  source: string;
+  sheet?: string;
+  rows: number;
+  columns: { name: string; distinct: number; blank: number; share: number }[];
+  /** The column picked for you. */
+  best: number;
+}
+
+export interface ListValuesRequest {
+  type: "listValues";
+  requestId: number;
+  column: number;
+}
+
+export interface ListValuesMessage {
+  type: "listValues";
+  requestId: number;
+  values: string[];
+  blanks: number;
+  trimmed: number;
+  repeats: number;
+}
+
+/** Every value failing a list rule, with its closest listed value at each setting. */
+export interface ListFixRequest {
+  type: "listFix";
+  requestId: number;
+  column: string;
+  values: string[];
+}
+
+export interface ListFixMessage {
+  type: "listFix";
+  requestId: number;
+  profile: ListFixProfile;
+  ms: number;
+}
+
 /** Pairs the columns (with any made by hand) and suggests key columns. */
 export interface CompareSetupRequest {
   type: "compareSetup";
@@ -1909,6 +1958,9 @@ export type WorkerRequest =
   | JoinProfileRequest
   | JoinBuildRequest
   | JoinClearRequest
+  | ListColumnsRequest
+  | ListValuesRequest
+  | ListFixRequest
   | CompareLoadRequest
   | CompareSetupRequest
   | CompareRunRequest
@@ -2325,6 +2377,9 @@ export type WorkerResponse =
   | JoinTablesMessage
   | JoinProfileMessage
   | JoinBuildMessage
+  | ListColumnsMessage
+  | ListValuesMessage
+  | ListFixMessage
   | CompareResultMessage
   | CompareClearedMessage
   | CompareRowsMessage

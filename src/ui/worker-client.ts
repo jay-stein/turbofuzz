@@ -87,6 +87,9 @@ import type {
   JoinBuildRequest,
   JoinProfileMessage,
   JoinTablesMessage,
+  ListColumnsMessage,
+  ListFixMessage,
+  ListValuesMessage,
   CompareDiffsMessage,
   CompareRowsMessage,
   CompareShiftMessage,
@@ -238,6 +241,20 @@ export class SearchWorkerClient {
   /** The step for the join as set up, ready to apply as a transform. */
   joinBuild(options: Omit<JoinBuildRequest, "type" | "requestId">): Promise<JoinBuildMessage> {
     return this.request<JoinBuildMessage>({ type: "joinBuild", ...options });
+  }
+
+  /** A rule's master list, from the file joinLoad read: its columns, then one column's values. */
+  listColumns(column: string): Promise<ListColumnsMessage> {
+    return this.request<ListColumnsMessage>({ type: "listColumns", column });
+  }
+
+  listValues(column: number): Promise<ListValuesMessage> {
+    return this.request<ListValuesMessage>({ type: "listValues", column });
+  }
+
+  /** Every value failing a list rule, with its closest listed value at each setting. */
+  listFix(column: string, values: string[]): Promise<ListFixMessage> {
+    return this.request<ListFixMessage>({ type: "listFix", column, values });
   }
 
   joinClear(): Promise<unknown> {
