@@ -1013,7 +1013,7 @@ textarea:focus {
   justify-content: center;
   gap: 6px;
   /* Taller and tinted blue with a blue dashed edge, so the place to drop a file stands out from the card. */
-  min-height: 190px;
+  min-height: 285px;
   padding: 30px;
   border: 2px dashed color-mix(in srgb, var(--accent) 65%, var(--border));
   border-radius: 12px;
