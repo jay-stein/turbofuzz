@@ -59,6 +59,12 @@ test("DV-ARIMA follows AutoARIMA in the background and joins as its own row, kee
   await expect(page.locator("[data-ref=answer] g.ts-pt[data-pcard=dv]")).toHaveCount(1);
   // The button now shows the background run instead of starting a second one.
   await expect(page.locator(".ts-page [data-ref=arimaVoteBtn]")).toHaveText("Show DV-ARIMA");
+  // Shown on the chart, it is also what the data table and the answer card name, not the page model.
+  await page.locator(".ts-page [data-ref=arimaVoteBtn]").click();
+  await page.locator(".ts-page [data-ref=tableBtn]").click();
+  const dvName = (await ranked.locator("tr[data-arima='dv'] .ts-mname").textContent())?.trim() ?? "";
+  await expect(page.locator(".ts-page [data-ref=tableWrap] thead")).toContainText(`Forecast ${dvName}`);
+  await expect(page.locator(".ts-page [data-ref=answerCard]")).toContainText(dvName);
 });
 
 test("the Deep check runs by itself for the model on the chart", async ({ page }) => {

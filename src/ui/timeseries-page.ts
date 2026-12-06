@@ -2212,8 +2212,11 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const s = snap as TsSnapshot, a = s.A, wrap = ref("tableWrap");
     const T = times(), [i0, i1] = visibleRange();
     const P = proj();
-    const lbl = P ? [`Forecast <small>${MODEL_INFO[P.key].name}</small>`, `${levelText(ui.inner)}% low`, `${levelText(ui.inner)}% high`] : [];
-    const tableBand = P ? bandsOf(P.f, s.A.nonNeg).inner : null;
+    // The forecast the chart shows: an ARIMA run has its own 80% and 95% bands, so its columns take the nearer of the two.
+    const ar = P ? arimaShown && arimaLive(arimaShown) : null, a95 = ui.inner > 87.5, lvl = ar ? (a95 ? "95" : "80") : levelText(ui.inner);
+    const lbl = P ? [`Forecast <small${ar ? ' class="ts-mono"' : ""}>${escapeHtml(ar ? ar.label : MODEL_INFO[P.key].name)}</small>`, `${lvl}% low`, `${lvl}% high`] : [];
+    const tableBand = !P ? null : ar ? { lo: a95 ? ar.forecast.lo95 : ar.forecast.lo80, hi: a95 ? ar.forecast.hi95 : ar.forecast.hi80 } : bandsOf(P.f, s.A.nonNeg).inner;
+    const tableF = ar ? ar.forecast.F : P?.f.F;
     const dec = s.dec.dec;
     const head = `<tr><th>Period</th><th>Status</th><th>Actual <small>${measureWord(s)}</small></th>${ui.mode === "explore" ? `<th>Rolling ${escapeHtml(s.cfg.smoothStat)}</th>` : ""}${ui.mode === "decompose" ? "<th>Trend</th><th>Seasonal</th><th>Remainder</th>" : ""}${lbl.map((l) => `<th>${l}</th>`).join("")}</tr>`;
     const rows: string[] = [];
@@ -2225,7 +2228,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       const status = i >= a.n ? ["forecast", "Forecast"] : a.filled[i] ? ["filled", `No rows; ${fillWord}`] : !(a.y[i] === a.y[i]) ? ["empty", "No rows"]
         : inP ? ["heldout", "Actual, held out"] : a.partial[i] ? ["partial", "Actual, partial"] : ["actual", "Actual"];
       let tail = "";
-      if (P && tableBand) tail = inP ? `<td>${full(P.f.F[h])}</td><td>${full(tableBand.lo[h])}</td><td>${full(tableBand.hi[h])}</td>` : "<td></td><td></td><td></td>";
+      if (P && tableBand && tableF) tail = inP ? `<td>${full(tableF[h])}</td><td>${full(tableBand.lo[h])}</td><td>${full(tableBand.hi[h])}</td>` : "<td></td><td></td><td></td>";
       rows.push(`<tr class="ts-row-${status[0]}"><td>${periodLabel(a.g, T[i])}</td><td class="ts-status">${status[1]}</td><td>${i < a.n ? full(a.y[i]) : ""}</td>` +
         (ui.mode === "explore" ? `<td>${i < a.modelN ? full(s.smooth[i]) : ""}</td>` : "") +
         (ui.mode === "decompose" ? (dec && i < a.modelN ? `<td>${full(dec.trend[i])}</td><td>${full(dec.seasonal[i])}</td><td>${full(dec.rem[i])}</td>` : "<td></td><td></td><td></td>") : "") + tail + "</tr>");
