@@ -21,7 +21,7 @@ import { arimaCard, paramCard, type ParamCard } from "./timeseries-params.js";
 import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
-import { answerCardHtml, sizeAnswerBars } from "./timeseries-answer.js";
+import { answerCardHtml, sizeAnswerBars, summarise } from "./timeseries-answer.js";
 import { bestSimple, bgCardHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
@@ -1089,13 +1089,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (d) cells.push(["Season", `${seasonName(gr, d).replace(/^./, (ch) => ch.toUpperCase())} <small>strength ${d.fs.toFixed(2)}</small>`]);
     const key = selectedModel(s, ui);
     if (key) {
-      const r = ratioOf(s, key), M0 = models(), sf = M0 && s.futures ? shownModel(s, M0) : null;
-      if (sf) {
-        cells.push(["Forecast", `<span${sf.mono ? ' class="ts-mono"' : ""}>${escapeHtml(sf.name)}</span> <span class="ts-pill ts-verdict ${sf.v.cls}">${sf.v.label}</span> <small>${escapeHtml(sf.v.why)}</small>`]);
-      } else {
-        const gd = grade(r, key);
-        cells.push(["Forecast", `${MODEL_INFO[key].name} <span class="ts-pill ${gd.cls}">${gd.text}</span>`]);
-      }
+      const M0 = models(), sf = M0 && s.futures ? shownModel(s, M0) : null, gd = grade(ratioOf(s, key), key);
+      cells.push(["Forecast", sf ? `<span${sf.mono ? ' class="ts-mono"' : ""}>${escapeHtml(sf.name)}</span> <span class="ts-pill ts-verdict ${sf.v.cls}">${sf.v.label}</span> <small>${escapeHtml(sf.v.why)}</small>` : `${MODEL_INFO[key].name} <span class="ts-pill ${gd.cls}">${gd.text}</span>`]);
     }
     ref("strip").innerHTML = cells.map(([k, val]) => `<div><dt>${k}</dt><dd>${val}</dd></div>`).join("");
 
@@ -1122,16 +1117,19 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (ui.mode === "forecast" && s.futures) lg.push(`<span style="color:${C.forecast}"><span style="color:${C.forecast}"><i class="band"></i>${ui.outer > 0 ? `${levelText(ui.inner)}% and ${levelText(ui.outer)}%` : `${levelText(ui.inner)}%`} range</span>`);
     if (a.filled.some((x) => x)) lg.push(`<span style="color:${C.dim}">○ Filled</span>`);
     ref("legend").innerHTML = lg.join("");
-    ref("insights").innerHTML = INS.map((it, k) => `
-      <article class="ts-insight">
+    // On Forecast the findings sit in Notes on this series, under the hood, without the forecast card the answer card replaces.
+    const insBox = ref("insights"), insHome = ui.mode === "forecast" ? ref("foldNotes") : host.querySelector<HTMLElement>(".ts-rail")!;
+    if (insBox.parentElement !== insHome) insHome.append(insBox);
+    insBox.innerHTML = INS.map((it, k) => ui.mode === "forecast" && it.kind.startsWith("Forecast") ? "" : `
+      <article class="ts-insight" data-k="${k}">
         <div class="ts-kick"><i style="background:${toneColor(it.tone)}"></i>${escapeHtml(it.kind)}</div>
         <p>${it.html}</p>
         ${it.meter != null ? `<div class="ts-mini" title="${it.meterLabel ?? ""} ${it.meter.toFixed(2)}"><i style="width:${(it.meter * 100).toFixed(0)}%;background:${toneColor(it.tone)}"></i></div>` : ""}
         ${it.acts.length ? `<div class="ts-acts">${it.acts.map((x, j) => `<button type="button" data-ins="${k}:${j}">${escapeHtml(x.label)}</button>`).join("")}</div>` : ""}
       </article>`).join("");
     // Each finding shows two lines; the rest opens with "More", so the rail is a list you can read in one look.
-    ref("insights").querySelectorAll<HTMLElement>(".ts-insight").forEach((art, k) => {
-      const p = art.querySelector<HTMLElement>("p"), kind = INS[k]?.kind;
+    insBox.querySelectorAll<HTMLElement>(".ts-insight").forEach((art) => {
+      const p = art.querySelector<HTMLElement>("p"), kind = INS[Number(art.dataset.k)]?.kind;
       if (!p || !kind) return;
       const open = insOpen.has(kind);
       p.classList.toggle("ts-clamp", !open);
@@ -1917,11 +1915,10 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     box.hidden = !M || !sf || !c || !key;
     if (!M || !sf || !c || !key) return;
     const H = Math.min(M.H, sf.F.length), T = times(), g = s.A.g, F = sf.F, ar = arimaShown ? arimaRow(s, M, arimaShown) : null;
-    let sum = 0, lo = 0, hi = 0, pk = 0, lw = 0;
-    for (let h = 0; h < H; h++) { sum += F[h]!; lo += sf.lo80[h]!; hi += sf.hi80[h]!; if (F[h]! > F[pk]!) pk = h; if (F[h]! < F[lw]!) lw = h; }
-    const mae = ar ? ar.mae : M.models[key].metrics.mae, wape = ar ? ar.wape : M.models[key].metrics.wape, cyc = cycleWord(s);
+    const { avg, lo, hi, pk, lw } = summarise(F, sf.lo80, sf.hi80, H), cyc = cycleWord(s);
+    const mae = ar ? ar.mae : M.models[key].metrics.mae, wape = ar ? ar.wape : M.models[key].metrics.wape;
     box.innerHTML = answerCardHtml({
-      noun: nounFor(g, 1), nouns: nounFor(g, 2), H, avg: compact(sum / H), lo: compact(lo / H), hi: compact(hi / H),
+      noun: nounFor(g, 1), nouns: nounFor(g, 2), H, avg: compact(avg), lo: compact(lo), hi: compact(hi),
       peak: { v: compact(F[pk]!), when: periodLabel(g, T[M.T + pk]!) }, low: { v: compact(F[lw]!), when: periodLabel(g, T[M.T + lw]!) },
       miss: compact(mae), missPct: Number.isFinite(wape) ? `${(wape * 100).toFixed(wape < 0.1 ? 1 : 0)}%` : "",
       model: sf.name, mono: sf.mono, who: sf.picked ? "picked by you" : ar ? "chosen by Auto: the lowest error once the ARIMA search finished" : "chosen by Auto",
@@ -2700,13 +2697,14 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   on("flex", "input", (e) => change({ flex: Number((e.target as HTMLInputElement).value) }, { fade: false }));
   on("flexCheck", "click", () => checkFlex());
   /** The Under the hood cards start closed; a person's choice is remembered in this browser. */
-  const folds: Record<string, boolean> = { compare: false, compute: false, hood: false };
+  const folds: Record<string, boolean> = { compare: false, compute: false, hood: false, notes: false };
+  const FOLD_BODY: Record<string, string> = { compare: "foldCompare", compute: "foldCompute", hood: "foldHood", notes: "foldNotes" };
   try { Object.assign(folds, JSON.parse(localStorage.getItem("ts.forecast.folds.v3") || "{}")); } catch { /* storage unavailable */ }
   function applyFolds(): void {
     for (const b of host.querySelectorAll<HTMLButtonElement>(".ts-fold")) {
       const k = b.dataset.fold ?? "", open = !!folds[k];
       b.setAttribute("aria-expanded", String(open));
-      ref(k === "hood" ? "foldHood" : k === "compute" ? "foldCompute" : "foldCompare").hidden = !open;
+      ref(FOLD_BODY[k] ?? "foldCompare").hidden = !open;
     }
   }
   for (const b of host.querySelectorAll<HTMLButtonElement>(".ts-fold")) b.addEventListener("click", () => {
@@ -2714,6 +2712,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     folds[k] = !folds[k];
     try { localStorage.setItem("ts.forecast.folds.v3", JSON.stringify(folds)); } catch { /* ignore */ }
     applyFolds();
+    // The findings measure their two-line clamp when shown: a closed card has no height to measure.
+    if (k === "notes" && folds[k]) invalidate("ui");
   });
   applyFolds();
   on("answerCard", "click", (e) => {

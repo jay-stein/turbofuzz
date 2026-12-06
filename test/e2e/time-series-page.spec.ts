@@ -347,7 +347,16 @@ test("the chart names the forecast model and how it did; Trend flexibility expla
   // The strip and the findings say the same word as the badge, not a second grade.
   const word = (await badge.locator(".ts-verdict").textContent()) ?? "";
   await expect(page.locator(".ts-page [data-ref=strip]")).toContainText(word);
-  await expect(page.locator(".ts-page [data-ref=insights]")).toContainText(`Forecast · ${word}`);
+  // On Forecast the strip and the findings rail give way to the answer card; the findings sit in Notes on this series,
+  // without a second forecast card.
+  await expect(page.locator(".ts-page [data-ref=strip]")).toBeHidden();
+  await page.locator(".ts-fold[data-fold=notes]").click();
+  const notes = page.locator(".ts-page [data-ref=foldNotes]");
+  await expect(notes.locator(".ts-insight").first()).toBeVisible();
+  await expect(notes).not.toContainText("Forecast ·");
+  await page.locator(".ts-modes [data-mode=explore]").click();
+  await expect(page.locator(".ts-page .ts-rail [data-ref=insights]")).toContainText(`Forecast · ${word}`);
+  await page.locator(".ts-modes [data-mode=forecast]").click();
   await expect(page.locator(".ts-page")).not.toContainText(/Heads up:|error vs naive|Holds up|Middling|Doubtful/);
   await expect(badge).not.toContainText("lead");
   await expect(page.locator(".ts-fold[data-fold=compare]")).toHaveAttribute("aria-expanded", "false");

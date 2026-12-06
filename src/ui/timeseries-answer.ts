@@ -33,6 +33,13 @@ export type AnswerData = {
   seen: number; held: number | null; folds: number; measure: string;
 };
 
+/** The average forecast and 80% band over the first H steps, and the steps of the peak and the low. */
+export function summarise(F: ArrayLike<number>, lo80: ArrayLike<number>, hi80: ArrayLike<number>, H: number): { avg: number; lo: number; hi: number; pk: number; lw: number } {
+  let sum = 0, lo = 0, hi = 0, pk = 0, lw = 0;
+  for (let h = 0; h < H; h++) { sum += F[h]!; lo += lo80[h]!; hi += hi80[h]!; if (F[h]! > F[pk]!) pk = h; if (F[h]! < F[lw]!) lw = h; }
+  return { avg: sum / H, lo: lo / H, hi: hi / H, pk, lw };
+}
+
 const LEVEL_WORD: Record<HoldLevel, string> = { good: "Good on new data", weaker: "Weaker on new data", poor: "Poor on new data", untested: "Not tested on new data" };
 
 /** "40% better" or "8% worse" than the benchmark. */

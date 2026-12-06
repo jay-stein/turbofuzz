@@ -139,6 +139,8 @@ export const TEMPLATE = `
           <div class="ts-arima-out" data-ref="arimaOut" hidden></div>
         </div>
         </div>
+        <button class="ts-fold" type="button" data-fold="notes" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><b>Notes on this series</b><span class="ts-note">Trend, season, unusual periods and data quality: the findings the other tabs show beside the chart</span></button>
+        <div class="ts-fold-body" data-ref="foldNotes" hidden></div>
       </section>
       <section class="ts-card ts-panel" data-panel="patterns" hidden>
         <div class="ts-panel-head"><h3>Typical patterns</h3><p>What a usual day, week and year look like. Hover any bar, cell or point for its value.</p></div>

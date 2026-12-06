@@ -74,7 +74,7 @@ test("AutoARIMA runs on request and returns the parameters, fit, residual check,
   const out = page.locator(".ts-page [data-ref=arimaOut]");
   await expect(out).toBeHidden();
   // The searches have a card of their own under the hood, after the ranking and the checks.
-  await expect(page.locator(".ts-page .ts-fold b")).toHaveText(["All models, ranked", "How it was checked", "Background searches"]);
+  await expect(page.locator(".ts-page .ts-fold b")).toHaveText(["All models, ranked", "How it was checked", "Background searches", "Notes on this series"]);
   await expect(page.locator(".ts-page .ts-fold[data-fold=compute]")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator(".ts-page [data-ref=arimaVoteBtn]")).toHaveText("DV-ARIMA…");
   // Plain auto.arima, to compare with R: the differencing vote is its own button, with its own test below.

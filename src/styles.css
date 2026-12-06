@@ -16911,7 +16911,7 @@ button.qp-tile:hover {
 .ts-ac-bar.good { background: var(--ok); }
 .ts-ac-bar.weaker { background: color-mix(in srgb, var(--qa-warn) 65%, var(--panel)); }
 .ts-ac-bar.poor { background: var(--qa-warn); }
-.ts-ac-val { font-family: var(--mono); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.ts-ac-val { position: relative; z-index: 1; padding: 0 4px; border-radius: 4px; background: var(--panel); font-family: var(--mono); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
 .ts-ac-val.good { color: var(--ok-text); }
 .ts-ac-val.weaker, .ts-ac-val.poor { color: var(--qa-warn-text); }
 .ts-ac-axis { position: relative; height: 18px; font-size: 12px; color: var(--ts-dim); }
@@ -16924,6 +16924,10 @@ button.qp-tile:hover {
 .ts-ac-foot { color: var(--ts-dim); }
 @media (max-width: 640px) { .ts-ac-bars { grid-template-columns: minmax(0, 1fr); gap: 4px; } .ts-ac-bars > div:empty { display: none; } }
 .ts-page[data-mode="forecast"] .ts-hero { height: clamp(340px, 58vh, 580px); }
+/* On Forecast the answer card says what the summary strip and the findings rail did: the findings move under the hood. */
+.ts-page[data-mode="forecast"] .ts-strip, .ts-page[data-mode="forecast"] .ts-rail { display: none; }
+.ts-page[data-mode="forecast"] .ts-work { grid-template-columns: minmax(0, 1fr); }
+[data-ref="foldNotes"] .ts-insights { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; padding: 4px 0 8px; }
 .ts-pick { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(220px, 1fr); gap: 14px; }
 @media (max-width: 860px) { .ts-pick { grid-template-columns: minmax(0, 1fr); } }
 .ts-pick-plot, .ts-pick-side { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); padding: 12px 14px; min-width: 0; }
