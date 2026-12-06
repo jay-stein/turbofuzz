@@ -273,13 +273,27 @@ export function searchNoteHtml(items: [string, SearchState][]): string {
 export type BgJob = { slot: ArSlot; name: string; p: ArimaProgress | null; started: number; waiting: boolean };
 
 /**
+ * The search drawn small and alive, from its real progress: a little magnifier sweeps over a row of candidate models, each
+ * lighting up as it is tried, then a row of squares fills as the backtest folds are scored. Nothing here is faked: with no
+ * progress yet, only the sweep moves.
+ */
+function bgPicture(j: BgJob): string {
+  const tried = Math.min(j.p?.tried ?? 0, 10), fold = /(\d+) of (\d+) folds/.exec(j.p?.stage ?? "");
+  const done = fold ? Number(fold[1]) : 0, of = fold ? Math.min(Number(fold[2]), 10) : 0;
+  let g = "";
+  for (let i = 0; i < 10; i++) g += `<circle cx="${5 + i * 7}" cy="6" r="2.4" class="${i < tried ? "on" : ""}"/>`;
+  for (let i = 0; i < of; i++) g += `<rect x="${2.5 + i * 7}" y="13" width="5" height="5" rx="1.2" class="${i < done ? "on" : i === done ? "now" : ""}"/>`;
+  return `<svg class="ts-bg-pic" viewBox="0 0 74 20" aria-hidden="true">${g}<g class="ts-bg-lens"><circle cx="0" cy="6" r="4.2"/><path d="M3 9l3 3"/></g></svg>`;
+}
+
+/**
  * The pill beside Export: each search with its real stage once one has run for a second (fast ones never flash it), then
  * a line on where a finished one ranked. Null when there is nothing to show.
  */
 export function bgPillHtml(jobs: BgJob[], now: number, done: string | null): string | null {
   const live = jobs.filter((j) => !j.waiting);
   if (!live.some((j) => now - j.started > 1000)) return done ? `<span class="ts-bg-done">✓ ${escapeHtml(done)}</span>` : null;
-  const runs = live.map((j) => `<span class="ts-donut ts-donut-sm" aria-hidden="true"></span><b>${j.name}</b> <small>${escapeHtml(j.p?.stage ?? "Starting")} · ${Math.round((now - j.started) / 1000)} s</small> <button type="button" class="ts-link" data-bg-stop="${j.slot}" aria-label="Stop ${j.name}">Stop</button>`);
+  const runs = live.map((j) => `${bgPicture(j)}<b>${j.name}</b> <small>${escapeHtml(j.p?.stage ?? "Starting")} · ${Math.round((now - j.started) / 1000)} s</small> <button type="button" class="ts-link" data-bg-stop="${j.slot}" aria-label="Stop ${j.name}">Stop</button>`);
   const next = jobs.filter((j) => j.waiting).map((j) => `<small>then ${j.name}</small>`);
   return `${[...runs, ...next].join(" · ")} <button type="button" class="ts-link" data-arima-open="1">Details</button>`;
 }

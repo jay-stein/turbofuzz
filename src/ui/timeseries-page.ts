@@ -1733,7 +1733,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (!jobs.length && !done && bgTick) { window.clearInterval(bgTick); bgTick = 0; }
     const html = ui.mode === "forecast" && visible ? bgPillHtml(jobs, now, done) : null;
     box.hidden = html === null;
-    if (html !== null) box.innerHTML = html;
+    // Rebuilt each second: the sweep keeps its phase so it glides instead of restarting.
+    if (html !== null) { box.innerHTML = html; for (const el of box.querySelectorAll<SVGElement>(".ts-bg-lens")) el.style.animationDelay = `-${(now % 4800) / 1000}s`; }
     renderSearchNote();
   }
   /** The Background searches card's title line: where each search that runs by itself has got to. */
