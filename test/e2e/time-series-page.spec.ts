@@ -705,6 +705,28 @@ test("Patterns shows the full series chart, and a click folds it to a strip", as
   await expect.poll(async () => (await hero.boundingBox())!.height).toBeLessThan(90);
 });
 
+test("the answer card says the forecast in words and whether the model works on new data", async ({ page }) => {
+  await openPage(page);
+  const card = page.locator(".ts-page [data-ref=answerCard]");
+  await expect(card).toBeHidden();
+  await page.locator(".ts-modes [data-mode=forecast]").click();
+  await expect(card.locator(".ts-ac-h")).toHaveText(/^About .+ a day over the next \d+ days, most likely between .+ and .+$/);
+  await expect(card).toContainText("Typical miss so far");
+  await expect(card).toContainText(/The benchmark is the simplest sensible forecast/);
+  // The model's error on the stretches it was picked on against the stretch kept hidden, each over the benchmark's.
+  await expect(card.locator(".ts-ac-scale .on")).toHaveCount(1);
+  await expect(card.locator(".ts-ac-lab b").first()).toHaveText("Data it has seen");
+  await expect(card.locator(".ts-ac-val").first()).toHaveText(/^\d\.\d\d×/);
+  await expect.poll(async () => (await card.locator(".ts-ac-bar").first().boundingBox())?.width ?? 0).toBeGreaterThan(10);
+  await expect(card.locator(".ts-ac-sum")).toContainText(/on data it has seen/);
+  const [download] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Export this forecast" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/-forecast\.csv$/);
+  await card.getByRole("button", { name: "Compare models ↓" }).click();
+  await expect(page.locator(".ts-fold[data-fold=compare]")).toHaveAttribute("aria-expanded", "true");
+  await page.locator(".ts-modes [data-mode=explore]").click();
+  await expect(card).toBeHidden();
+});
+
 test("each finding shows two lines, and More opens the rest", async ({ page }) => {
   await openPage(page);
   const more = page.locator(".ts-insights .ts-more").first();

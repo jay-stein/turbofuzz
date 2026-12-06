@@ -12,14 +12,15 @@ import { METRIC_INFO } from "./timeseries-metrics.js";
 const num = (v: number | undefined): string => (v === undefined || !(v === v) || !Number.isFinite(v) ? "" : String(Math.round(v * 1e6) / 1e6));
 
 /** Future periods only: the chosen model's forecast and both bands. */
-export function forecastRows(s: TsSnapshot, key: ModelKey, starts: ArrayLike<number>, iso: (ms: number) => string, label: (ms: number) => string): string[][] {
+export function forecastRows(s: TsSnapshot, key: ModelKey, starts: ArrayLike<number>, iso: (ms: number) => string, label: (ms: number) => string, other?: { name: string; f: Record<"F" | "lo80" | "hi80" | "lo95" | "hi95", ArrayLike<number>> }): string[][] {
   const rows = [["period_start", "period", "model", "forecast", "lo80", "hi80", "lo95", "hi95"]];
   if ("error" in s.models || !s.futures) return rows;
-  const { T, H } = s.models, f = s.futures[key];
-  for (let h = 0; h < H; h++) {
+  // `other` is a forecast from outside the page's models (an ARIMA run on the chart).
+  const { T, H } = s.models, f = other?.f ?? s.futures[key], name = other?.name ?? MODEL_INFO[key].name;
+  for (let h = 0; h < Math.min(H, f.F.length); h++) {
     const t = starts[T + h];
     if (t === undefined) break;
-    rows.push([iso(t), label(t), MODEL_INFO[key].name, num(f.F[h]), num(f.lo80[h]), num(f.hi80[h]), num(f.lo95[h]), num(f.hi95[h])]);
+    rows.push([iso(t), label(t), name, num(f.F[h]), num(f.lo80[h]), num(f.hi80[h]), num(f.lo95[h]), num(f.hi95[h])]);
   }
   return rows;
 }

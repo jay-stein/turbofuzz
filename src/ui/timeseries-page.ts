@@ -21,6 +21,7 @@ import { arimaCard, paramCard, type ParamCard } from "./timeseries-params.js";
 import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
+import { answerCardHtml, sizeAnswerBars } from "./timeseries-answer.js";
 import { bestSimple, bgCardHtml, isArSlot, metricExpHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, unitsOf, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
@@ -1117,6 +1118,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       ? `<span style="color:${C.forecast}"><i class="dash"></i>Forecast: <b class="ts-mono">${escapeHtml(arShown.label)}</b> <small>${arimaPicked() ? "picked by you" : "Auto · lowest error once the ARIMA search finished"}</small></span>`
       : `<span style="color:${C.forecast}"><i class="dash"></i>Forecast: <b>${fk ? MODEL_INFO[fk].name : ""}</b> <small>${ui.model === "auto" ? autoLabel() : "picked"}</small></span>`);
     renderHeroBadge(s, fk);
+    renderAnswerCard(s);
     if (ui.mode === "forecast" && s.futures) lg.push(`<span style="color:${C.forecast}"><span style="color:${C.forecast}"><i class="band"></i>${ui.outer > 0 ? `${levelText(ui.inner)}% and ${levelText(ui.outer)}%` : `${levelText(ui.inner)}%`} range</span>`);
     if (a.filled.some((x) => x)) lg.push(`<span style="color:${C.dim}">○ Filled</span>`);
     ref("legend").innerHTML = lg.join("");
@@ -1908,6 +1910,26 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const key = selectedModel(s, ui), f = key && s.futures ? s.futures[key] : null;
     return key && f ? { name: MODEL_INFO[key].name, mono: false, v: verdictFor(s, M, key), F: f.F, lo80: f.lo80, hi80: f.hi80, picked: ui.model !== "auto" } : null;
   }
+  /** The card above the chart: the forecast in words, and whether the model works on data it never saw (timeseries-answer). */
+  function renderAnswerCard(s: TsSnapshot): void {
+    const box = ref("answerCard"), M = models(), sf = M && s.futures && ui.mode === "forecast" ? shownModel(s, M) : null;
+    const c = sf && M ? shownCand(s, candidates(s, M)) : null, key = selectedModel(s, ui);
+    box.hidden = !M || !sf || !c || !key;
+    if (!M || !sf || !c || !key) return;
+    const H = Math.min(M.H, sf.F.length), T = times(), g = s.A.g, F = sf.F, ar = arimaShown ? arimaRow(s, M, arimaShown) : null;
+    let sum = 0, lo = 0, hi = 0, pk = 0, lw = 0;
+    for (let h = 0; h < H; h++) { sum += F[h]!; lo += sf.lo80[h]!; hi += sf.hi80[h]!; if (F[h]! > F[pk]!) pk = h; if (F[h]! < F[lw]!) lw = h; }
+    const mae = ar ? ar.mae : M.models[key].metrics.mae, wape = ar ? ar.wape : M.models[key].metrics.wape, cyc = cycleWord(s);
+    box.innerHTML = answerCardHtml({
+      noun: nounFor(g, 1), nouns: nounFor(g, 2), H, avg: compact(sum / H), lo: compact(lo / H), hi: compact(hi / H),
+      peak: { v: compact(F[pk]!), when: periodLabel(g, T[M.T + pk]!) }, low: { v: compact(F[lw]!), when: periodLabel(g, T[M.T + lw]!) },
+      miss: compact(mae), missPct: Number.isFinite(wape) ? `${(wape * 100).toFixed(wape < 0.1 ? 1 : 0)}%` : "",
+      model: sf.name, mono: sf.mono, who: sf.picked ? "picked by you" : ar ? "chosen by Auto: the lowest error once the ARIMA search finished" : "chosen by Auto",
+      bench: M.m <= 1 ? "repeat the last value" : /^\d/.test(cyc) ? `repeat the value from ${cyc} before` : `repeat the same ${nounFor(g, 1)} from last ${cyc}`,
+      benchName: M.m <= 1 ? "naive" : "seasonal naive", seen: c.ratio, held: c.held, folds: ar ? ar.of : M.models[key].folds.of, measure: METRIC_INFO[ui.metric].label,
+    });
+    sizeAnswerBars(box);
+  }
   /** The ranked table's AutoARIMA row while it searches, or why it has no result. */
   function arimaStatusRow(span: number): string {
     const st = arimaStatus();
@@ -2391,8 +2413,10 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   function exportForecast(): void {
     const s = snap, key = s ? selectedModel(s, { ...ui, mode: "forecast" }) : null;
     if (!s || !key) return;
-    const rows = forecastRows(s, key, times(), csvIso(s), (ms) => periodLabel(s.A.g, ms));
-    if (downloadCsv(`${csvBase(s)}-forecast.csv`, rows)) options.onAction(`Exported the ${nf.format(rows.length - 1)}-${s.A.g.noun} forecast (${MODEL_INFO[key].name}) with 80% and 95% bands`);
+    // The forecast on the chart: the ARIMA run when one is shown.
+    const ar = ui.mode === "forecast" && arimaShown ? arimaLive(arimaShown) : null;
+    const rows = forecastRows(s, key, times(), csvIso(s), (ms) => periodLabel(s.A.g, ms), ar ? { name: ar.label, f: ar.forecast } : undefined);
+    if (downloadCsv(`${csvBase(s)}-forecast.csv`, rows)) options.onAction(`Exported the ${nf.format(rows.length - 1)}-${s.A.g.noun} forecast (${ar ? ar.label : MODEL_INFO[key].name}) with 80% and 95% bands`);
   }
   function exportScorecard(): void {
     const s = snap;
@@ -2692,6 +2716,13 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     applyFolds();
   });
   applyFolds();
+  on("answerCard", "click", (e) => {
+    const a = (e.target as Element).closest<HTMLElement>("[data-ac]")?.dataset.ac, go = (el: Element | null): void => el?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (a === "export") exportForecast();
+    else if (a === "months") { if (!tableOpen) ref("tableBtn").click(); go(ref("tableWrap")); }
+    else if (a === "compare" || a === "hood") { folds[a] = true; applyFolds(); go(host.querySelector(`.ts-fold[data-fold=${a}]`)); }
+    else if (a === "why") go(ref("answer"));
+  });
   on("deepBtn", "click", () => runDeep());
   on("arimaBtn", "click", () => { arimaStopped = ""; runArima(false); });
   on("arimaVoteBtn", "click", () => { if (arimaLive("dv")) showArima("dv"); else runArima(true); });

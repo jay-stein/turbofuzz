@@ -28,6 +28,7 @@ export const TEMPLATE = `
   <dl class="ts-strip" data-ref="strip"></dl>
   <div class="ts-work">
     <div class="ts-stage">
+      <section class="ts-card ts-answer-card" data-ref="answerCard" aria-label="The forecast" hidden></section>
       <section class="ts-card ts-card-main" aria-label="Series chart">
         <div class="ts-pcard" data-ref="pcard" id="ts-pcard" role="tooltip" hidden></div>
         <div class="ts-bgcard" data-ref="bgCard" role="status" aria-live="polite" hidden></div>
