@@ -1,4 +1,8 @@
 import { listLegacySheets, readLegacySheet } from "../../src/parse/xls.js";
+import { listWorkbookSheets, readWorkbookSheet } from "../../src/parse/xlsx.js";
+import { isParquetName, readParquetGrid } from "../../src/parse/parquet.js";
+import { NOT_A_TABLE_SAMPLE_BYTES, notATableMessage } from "../../src/parse/not-a-table.js";
+import { buildDataset } from "../../src/data/build.js";
 import { ingestDataset } from "../../src/worker/ingest.js";
 import { computeDQScore, type DQScore } from "../../src/data/score.js";
 import { computeRowsAffected } from "../../src/data/dq-rows.js";
@@ -28,16 +32,32 @@ export async function profileBuffer(
   const started = performance.now();
   const hasHeaders = options.hasHeaders ?? true;
   let table: { rows: string[][]; hasHeaders: boolean } | undefined;
-  if (/\.xls$/i.test(name)) {
-    const listing = await listLegacySheets(buffer);
-    table = { rows: await readLegacySheet(listing.workbook, listing.sheets[0].name), hasHeaders };
+  let dataset: Dataset;
+  if (isParquetName(name)) {
+    // The page's own path: Parquet carries its column names, so there is no header to detect.
+    const grid = await readParquetGrid(buffer);
+    dataset = buildDataset(name, grid.headers, grid.rows);
+  } else {
+    if (/\.xls$/i.test(name)) {
+      const listing = await listLegacySheets(buffer);
+      table = { rows: await readLegacySheet(listing.workbook, listing.sheets[0].name), hasHeaders };
+    } else if (/\.xls[xm]$/i.test(name)) {
+      const listing = await listWorkbookSheets(buffer);
+      const first = listing.sheets[0];
+      if (first === undefined) throw new Error(`${name} has no worksheet with data`);
+      table = { rows: await readWorkbookSheet(buffer, first.name), hasHeaders };
+    } else {
+      // A zip, PDF or other binary is refused with the page's message, never scored as if it were text.
+      const notTable = notATableMessage(name, new Uint8Array(buffer.slice(0, NOT_A_TABLE_SAMPLE_BYTES)));
+      if (notTable !== null) throw new Error(notTable);
+    }
+    dataset = ingestDataset({
+      name,
+      delimiter: "auto",
+      hasHeaders,
+      ...(table ? { table } : { buffer }),
+    }).dataset;
   }
-  const { dataset } = ingestDataset({
-    name,
-    delimiter: "auto",
-    hasHeaders,
-    ...(table ? { table } : { buffer }),
-  });
   const loadMs = performance.now() - started;
   const metas: ColumnMeta[] = dataset.columns.map((column, index) => {
     const profile = dataset.patternProfiles[index] ?? null;

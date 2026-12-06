@@ -38,3 +38,13 @@ test("rules fail the run beyond their allowance, and the minimum score gates it"
   const lenient = await runCheck(titanic, { rulesText: serialiseRules([rules[2]], base.profile.metas) });
   assert.equal(lenient.failed, false);
 });
+
+test("Parquet and Excel are read with the page's readers; a file that is not a table is refused, never scored", async () => {
+  const parquet = await runCheck("test/fixtures/orders_small.parquet");
+  assert.equal(parquet.rows, 3);
+  assert.equal(parquet.columns, 3);
+  const workbook = await runCheck("test/fixtures/messy_report.xlsx");
+  assert.ok(workbook.rows > 0);
+  assert.ok(!workbook.profile.dataset.columns.some((column) => /PK|\u0000/.test(column.name)), "column names are not zip bytes");
+  await assert.rejects(runCheck("test/fixtures/archive-not-a-table.zip"), /not a table/);
+});
