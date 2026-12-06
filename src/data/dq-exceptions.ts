@@ -1,6 +1,6 @@
 import type { ColumnData } from "./column.js";
 import { rowFitsIntended } from "./conformance.js";
-import { dateShapeKey, dateSideOf, minoritySide } from "./date-formats.js";
+import { dateSideOf, isMinorityDateFormat, minoritySide } from "./date-formats.js";
 import { maskValue } from "./mask-value.js";
 import { looksMojibake } from "./mojibake.js";
 import { hasNumberSymbol } from "./number-symbols.js";
@@ -159,7 +159,7 @@ function walkExceptions(
         emit(row, index, column, `consistency.variants.${index}`, "consistency", FIX, raw, "Spelling variant of another value");
         continue;
       }
-      if (dateFormats !== null && dateShapeKey(raw) !== dateFormats.dominantKey) {
+      if (dateFormats !== null && isMinorityDateFormat(raw, dateFormats)) {
         emit(row, index, column, `validity.dateformat.${index}`, "validity", "review", raw, "Date written in a different format from most of the column");
         continue;
       }

@@ -1,7 +1,7 @@
 import { BitSet } from "../search/bitset.js";
 import type { ColumnData } from "./column.js";
 import { rowFitsIntended } from "./conformance.js";
-import { dateShapeKey, dateSideOf, minoritySide } from "./date-formats.js";
+import { dateSideOf, isMinorityDateFormat, minoritySide } from "./date-formats.js";
 import { looksMojibake } from "./mojibake.js";
 import { hasNumberSymbol } from "./number-symbols.js";
 
@@ -69,7 +69,7 @@ export function computeRowsAffected(
         bits.set(row);
         continue;
       }
-      if (dateFormats !== null && dateShapeKey(raw) !== dateFormats.dominantKey) {
+      if (dateFormats !== null && isMinorityDateFormat(raw, dateFormats)) {
         bits.set(row);
         continue;
       }

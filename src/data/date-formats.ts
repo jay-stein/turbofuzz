@@ -27,7 +27,7 @@ export interface DateFormatSummary {
   ambiguous: boolean;
   /** The order the slashed values imply, or null when ambiguous / none. */
   order: DateOrder | null;
-  /** Internal shape key of the most common format (see dateShapeKey), for row-level checks. */
+  /** Internal shape key of the most common format (see isMinorityDateFormat), for row-level checks. */
   dominantKey: string;
 }
 
@@ -36,13 +36,17 @@ const ISO_DATETIME = /^\d{4}-\d{1,2}-\d{1,2}[Tt ]\d/;
 const YMD_SLASH = /^\d{4}[/.]\d{1,2}[/.]\d{1,2}$/;
 const SLASH = /^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})$/;
 const SLASH_TIME = /^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})[ Tt]+\d/;
-const HAS_MONTH_NAME = /[A-Za-z]{3}/;
+/** A real month word beside a digit ("12 Apr 2023", "March 3, 2024"); "TBC" or "pending" is not one. */
+const HAS_MONTH_NAME = /(?:^|[^A-Za-z])(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?![A-Za-z])/i;
+const HAS_DIGIT = /\d/;
 
-type Shape = "iso" | "isoTime" | "ymdSlash" | "slash" | "slashTime" | "monthName" | "other";
+/** "word": no digit at all (TBC, pending): not a way of writing a date, so not a format. */
+type Shape = "iso" | "isoTime" | "ymdSlash" | "slash" | "slashTime" | "monthName" | "other" | "word";
 
-/** The shape key of one raw value, as stored in DateFormatSummary.dominantKey. */
-export function dateShapeKey(value: string): string {
-  return shapeOf(value.trim());
+/** Is this value a date written in a layout other than the column's usual one? A word (TBC) is not a layout. */
+export function isMinorityDateFormat(value: string, summary: DateFormatSummary): boolean {
+  const shape = shapeOf(value.trim());
+  return shape !== "word" && shape !== summary.dominantKey;
 }
 
 function shapeOf(value: string): Shape {
@@ -51,6 +55,7 @@ function shapeOf(value: string): Shape {
   if (YMD_SLASH.test(value)) return "ymdSlash";
   if (SLASH.test(value)) return "slash";
   if (SLASH_TIME.test(value)) return "slashTime";
+  if (!HAS_DIGIT.test(value)) return "word";
   if (HAS_MONTH_NAME.test(value)) return "monthName";
   return "other";
 }
@@ -71,8 +76,11 @@ export function summariseDateFormats(
   for (let i = 0; i < raw.length; i++) {
     const value = (raw[i] ?? "").trim();
     if (value === "" || isMissing(value)) continue;
-    total++;
     const shape = shapeOf(value);
+    // A word where a date should be is a value that does not parse, reported as such; standardising
+    // the layout cannot turn "TBC" into a date, so it is not offered as one.
+    if (shape === "word") continue;
+    total++;
     let key: string = shape;
     if (shape === "slash" || shape === "slashTime") {
       slashed++;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summariseDateFormats } from "../src/data/date-formats.js";
+import { isMinorityDateFormat, summariseDateFormats } from "../src/data/date-formats.js";
 import { computeDQScore } from "../src/data/score.js";
 import { buildIssues } from "../src/data/dq-issues.js";
 import type { ColumnMeta } from "../src/worker/protocol.js";
@@ -11,6 +11,18 @@ const none = (): boolean => false;
 test("one format yields no summary", () => {
   assert.equal(summariseDateFormats(["2023-01-02", "2023-02-03"], none), null);
   assert.equal(summariseDateFormats([], none), null);
+});
+
+test("a word where a date should be (TBC, pending) is not a date layout; a real month name is", () => {
+  assert.equal(summariseDateFormats(["2023-01-02", "2023-02-03", "TBC", "pending", "TBC"], none), null);
+  const summary = summariseDateFormats(["2023-01-02", "2023-02-03", "TBC", "12 Apr 2023", "March 3, 2024"], none);
+  assert.ok(summary !== null);
+  assert.equal(summary.total, 4);
+  assert.equal(summary.minority, 2);
+  assert.deepEqual(summary.formats.map((format) => format.label), ["yyyy-mm-dd", "12 Apr 2023 (month name)"]);
+  assert.equal(isMinorityDateFormat("TBC", summary), false);
+  assert.equal(isMinorityDateFormat("12 Apr 2023", summary), true);
+  assert.equal(isMinorityDateFormat("2024-05-06", summary), false);
 });
 
 test("iso plus slashed dates: exact split, order from an unambiguous value", () => {
