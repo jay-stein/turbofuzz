@@ -513,7 +513,18 @@ export class App {
   private loading = false;
   private generation = 0;
   /** One worker request at a time: latest-wins for queries, in order for changes that must all land. */
-  private readonly sends = new SendQueue(() => this.generation, () => this.memory.soon());
+  /** "Working…" while a change is still being applied; shown only when it takes long enough to notice (no fake latency). */
+  private readonly workingPill = el("span", { class: "working-pill hidden", role: "status", "aria-live": "polite" }, ["Working…"]);
+  private workingTimer = 0;
+  private readonly sends = new SendQueue(
+    () => this.generation,
+    () => this.memory.soon(),
+    (busy) => {
+      window.clearTimeout(this.workingTimer);
+      if (busy) this.workingTimer = window.setTimeout(() => this.workingPill.classList.remove("hidden"), 400);
+      else this.workingPill.classList.add("hidden");
+    },
+  );
   private readonly prepareNote = new PrepareNote((text) => { this.countEl.textContent = text; });
   private filters = new Map<number, ColumnFilter>();
   private readonly cleanedColumns = new Map<number, CleanOp[]>();
@@ -888,7 +899,7 @@ export class App {
     helpButton.classList.add("topbar-wide");
     settingsButton.classList.add("topbar-wide");
     this.themeButton.classList.add("topbar-wide");
-    topbar.append(paletteButton, el("span", { class: "grow" }), memoryGauge(this.memory), this.scoreTile, settingsButton, helpButton, this.themeButton);
+    topbar.append(paletteButton, el("span", { class: "grow" }), this.workingPill, memoryGauge(this.memory), this.scoreTile, settingsButton, helpButton, this.themeButton);
 
     this.newButton = el("button", { class: "ghost small topbar-wide", type: "button" }, ["New data"]);
     this.newButton.title = "Load a CSV, Excel, JSON or Parquet file";
@@ -3762,7 +3773,8 @@ export class App {
     const hadFilter = this.filters.has(column);
     const name = this.metas[column]?.name ?? `Column ${column + 1}`;
     const previous = this.metas[column]?.type;
-    this.queueSend(() =>
+    // A Recipe step: runs in order, never replaced by a filter or sort typed straight after it.
+    void this.sendInOrder(() =>
       this.client
         .setType(column, type)
         .then((message) => {
@@ -4055,7 +4067,7 @@ export class App {
   }
 
   private changeNumberLocale(column: number, locale: NumberLocale): void {
-    this.queueSend(() =>
+    void this.sendInOrder(() =>
       this.client
         .setNumberLocale(column, locale)
         .then((message) => {
@@ -8516,6 +8528,7 @@ export class App {
 
   /** Everything on the page that a workspace file keeps, as JSON. */
   private async buildWorkspaceFile(): Promise<WorkspaceFile> {
+    await this.sends.settled();
     const names = this.metas.map((meta) => meta.name);
     const nameOf = (column: number): string | null => this.metas[column]?.name ?? null;
     const removed = this.excludedRowCount > 0 ? (await this.client.getExcludedRows().catch(() => null))?.ids ?? [] : [];
@@ -8815,7 +8828,7 @@ export class App {
       },
       onCopyRecipe: (target) => this.copyRecipe(target),
       recipeSupport: (target) => supportHint(target, this.recipeScript(target).entries),
-      onSaveRecipe: () => this.saveRecipe(),
+      onSaveRecipe: () => void this.sends.settled().then(() => this.saveRecipe()),
       onReplayRecipe: () => this.pickRecipeFile(),
       onSaveWorkspace: () => void this.saveWorkspace(),
       onOpenWorkspace: () => this.pickWorkspaceFile(),
@@ -8908,6 +8921,8 @@ export class App {
   }
 
   private async copyRecipe(target: RecipeTarget): Promise<boolean> {
+    // A change still being applied would be missing from the script: wait for it first.
+    await this.sends.settled();
     const recipe = this.recipeScript(target).code;
     return copyText(recipe);
   }
@@ -9099,7 +9114,7 @@ export class App {
   }
 
   private applyHeaderRename(headers: string[]): void {
-    this.queueSend(() =>
+    void this.sendInOrder(() =>
       this.client
         .renameHeaders(headers)
         .then((message) => {
@@ -9204,7 +9219,8 @@ export class App {
         .catch((error: unknown) => this.showError(error));
     };
     if (options.ordered === true) return this.sendInOrder(send).then(() => result);
-    this.queueSend(send);
+    // A Recipe step is never latest-wins: a filter typed right after must not replace it.
+    void this.sendInOrder(send);
     return Promise.resolve(result);
   }
 
@@ -9292,7 +9308,7 @@ export class App {
         })
         .catch((error: unknown) => this.showError(error));
     if (options.ordered === true) return this.sendInOrder(send).then(() => landed);
-    this.queueSend(send);
+    void this.sendInOrder(send);
     return Promise.resolve(false);
   }
 
@@ -9301,7 +9317,7 @@ export class App {
     keep: string[],
     options: { record?: boolean } = {},
   ): void {
-    this.queueSend(() =>
+    void this.sendInOrder(() =>
       this.client
         .resolveNullsAll(extra, keep)
         .then((message) => {
@@ -9405,7 +9421,7 @@ export class App {
         })
         .catch((error: unknown) => this.showError(error));
     if (ordered) return this.sendInOrder(send).then(() => landed);
-    this.queueSend(send);
+    void this.sendInOrder(send);
     return Promise.resolve(false);
   }
 

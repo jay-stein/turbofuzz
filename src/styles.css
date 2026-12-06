@@ -11718,6 +11718,16 @@ label.null-row {
 .score-tile-value.band-poor { color: var(--danger); }
 
 .score-tile-label { color: var(--text-dim); font-size: var(--fs-xs); }
+
+/* A change still being applied: shown only after 400 ms, so quick ones never flash it. */
+.working-pill {
+  align-self: center;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
 .score-tile-delta { font-size: var(--fs-xs); }
 .score-tile-delta.up { color: var(--ok); }
 .score-tile-delta.down { color: var(--danger); }

@@ -23,7 +23,14 @@ export class SendQueue {
   constructor(
     private readonly generation: () => number,
     private readonly afterEach: () => void = () => undefined,
+    /** Called with true when the worker starts on a send after being idle, false when the queue empties. */
+    private readonly onBusy: (busy: boolean) => void = () => undefined,
   ) {}
+
+  /** Resolves once everything queued so far has run: an export waits here so it never misses a change in flight. */
+  settled(): Promise<void> {
+    return this.busy ? this.inOrder(async () => undefined) : Promise.resolve();
+  }
 
   /** Runs now when idle; otherwise replaces a latest-wins send waiting at the back. */
   latest(send: Send): void {
@@ -72,6 +79,7 @@ export class SendQueue {
   }
 
   private run(item: Queued): void {
+    if (!this.busy) this.onBusy(true);
     this.busy = true;
     void item.send().finally(() => {
       item.done?.();
@@ -85,6 +93,7 @@ export class SendQueue {
         }
         next.done?.();
       }
+      this.onBusy(false);
     });
   }
 }
