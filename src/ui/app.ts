@@ -41,6 +41,7 @@ import {
 } from "../data/workspace-file.js";
 import { openKnnDialog, openKnnResult } from "./knn-dialog.js";
 import { openWorkspaceProgress } from "./workspace-progress.js";
+import { clearRecovery, describeRecovery, readRecovery, stashRecovery, type Recovery } from "./session-recovery.js";
 import { buildColumnHealth, buildIssues, type FixStep, type PageIssue } from "../data/dq-issues.js";
 import { columnsIgnoring, idLikeColumns, nearDuplicateFinding } from "../data/near-duplicates.js";
 import { maskValue } from "../data/mask-value.js";
@@ -679,6 +680,11 @@ export class App {
   private pipelinePhases: PipelinePhase[] = [];
   /** A workspace opened before its data: applied as soon as the data loads. */
   private pendingWorkspace: WorkspaceFile | null = null;
+  /** Steps applied since the last Save workspace: leaving the page asks first. */
+  private unsavedSteps = false;
+  private recoveryTimer = 0;
+  /** The tab's copy from before a reload, offered back when the same file is loaded again (see session-recovery.ts). */
+  private recovery: Recovery | null = readRecovery();
   /** Recipe steps in the order they were made, one list per action, so Undo can reverse the latest. */
   private stepActions: string[][] = [];
   private exportNullAsBlank = true;
@@ -1681,6 +1687,12 @@ export class App {
   }
 
   private bindEvents(): void {
+    // Steps not yet in a saved workspace: the browser asks before a refresh or close throws them away.
+    window.addEventListener("beforeunload", (event) => {
+      if (!this.unsavedSteps || this.datasetName === "") return;
+      event.preventDefault();
+      event.returnValue = "";
+    });
     this.textarea.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
@@ -2894,7 +2906,10 @@ export class App {
     if (loaded.type === "loaded" && this.pendingWorkspace !== null) {
       const pending = this.pendingWorkspace;
       this.pendingWorkspace = null;
+      this.recovery = null;
       window.setTimeout(() => void this.applyWorkspace(pending), 60);
+    } else if (loaded.type === "loaded") {
+      this.offerRecovery();
     }
     this.updateNewButton();
 
@@ -7751,7 +7766,37 @@ export class App {
     this.pasteView.classList.remove("hidden");
     this.pasteCancel.classList.add("hidden");
     this.updateNewButton();
+    this.unsavedSteps = false;
+    this.recovery = null;
+    window.clearTimeout(this.recoveryTimer);
+    clearRecovery();
     this.setAction("Data cleared — load a file to start again");
+  }
+
+  /** Keeps the tab's recovery copy current, a moment after the last change (building it reads the worker). */
+  private scheduleRecovery(): void {
+    window.clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = window.setTimeout(() => {
+      if (this.datasetName === "" || this.loading) return;
+      void this.buildWorkspaceFile()
+        .then((file) => stashRecovery(file, this.workspaceStepCount(file)))
+        .catch(() => undefined);
+    }, 800);
+  }
+
+  /** After a reload: the same file loaded again gets its steps, views and charts offered back. */
+  private offerRecovery(): void {
+    const recovery = this.recovery;
+    if (recovery === null || recovery.file.data.name !== this.datasetName) return;
+    this.recovery = null;
+    const what = describeRecovery(recovery);
+    if (what === "") return;
+    this.showToast(
+      `Before the page reloaded, this file had ${what}. Put them back?`,
+      () => void this.applyWorkspace(recovery.file),
+      "Restore",
+      30_000,
+    );
   }
 
   /** Worker restart after an out-of-memory crash: reset to the start screen. */
@@ -8246,11 +8291,11 @@ export class App {
   }
 
   /** One transient toast at a time, with an optional action button (Undo by default). */
-  private showToast(message: string, onUndo?: () => void, actionLabel = "Undo"): void {
+  private showToast(message: string, onUndo?: () => void, actionLabel = "Undo", ms = 6000): void {
     for (const existing of document.querySelectorAll(".toast")) existing.remove();
     const toast = el("div", { class: "toast", role: "status" });
     toast.append(el("span", { class: "toast-text" }, [message]));
-    const timer = window.setTimeout(() => toast.remove(), 6000);
+    const timer = window.setTimeout(() => toast.remove(), ms);
     if (onUndo !== undefined) {
       const undo = el("button", { class: "toast-undo", type: "button" }, [actionLabel]);
       undo.title = actionLabel === "Undo" ? "Reverse this action" : actionLabel;
@@ -8423,6 +8468,8 @@ export class App {
       count === 0
         ? "No changes yet — clean, fix or transform a column to start the recipe"
         : "Review, undo or export the applied changes";
+    this.unsavedSteps = count > 0;
+    this.scheduleRecovery();
     this.hints?.refresh();
   }
 
@@ -8600,6 +8647,7 @@ export class App {
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
+    this.unsavedSteps = false;
     const steps = this.workspaceStepCount(file);
     this.showToast(`Saved the workspace: ${steps} step${steps === 1 ? "" : "s"}, ${file.views?.defs.length ?? 0} view${file.views?.defs.length === 1 ? "" : "s"}, ${file.charts?.length ?? 0} chart${file.charts?.length === 1 ? "" : "s"}. Open it beside the same data file to come back to this.`);
   }
