@@ -10,6 +10,7 @@ import {
   type TransformOp,
 } from "./transform-ops.js";
 import { clusterScriptLines } from "./recipe-cluster.js";
+import { lookupScriptLines } from "./recipe-join.js";
 import {
   joinScript,
   missingTokenSetup,
@@ -999,6 +1000,12 @@ function transformLines(
         }
         break;
       }
+      case "lookup": {
+        const script = lookupScriptLines(op, names, "pandas");
+        lines.push(...script.lines);
+        entries.push({ label: `join: ${op.source.name}`, status: "supported_with_warning", note: script.note });
+        break;
+      }
       case "winsorize": {
         const columnName = names[op.column];
         if (columnName === undefined) {
@@ -1438,6 +1445,7 @@ export function pandasRecipeScript(input: RecipeInput): RecipeScript {
   body.push("", 'df.to_csv("cleaned.csv", index=False)');
 
   const needsRe = body.some((line) => /\bre\./.test(line));
+  const needsUnicode = body.some((line) => /\bunicodedata\./.test(line));
   const header = [
     "# TurboFuzz pandas recipe — generated from the applied Recipe.",
     ...versionHeaderLines("pandas"),
@@ -1457,6 +1465,7 @@ export function pandasRecipeScript(input: RecipeInput): RecipeScript {
   ];
   const setup = [
     ...(needsRe ? ["import re", ""] : []),
+    ...(needsUnicode ? ["import unicodedata", ""] : []),
     "import pandas as pd",
     "",
     readerPlan(input.source) === null

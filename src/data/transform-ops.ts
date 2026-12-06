@@ -26,6 +26,7 @@ export function takeKnnFilled(): Map<number, Uint8Array> | null {
 }
 import { applyExplodeColumn, type ExplodeColumnOp } from "./explode-column.js";
 import { applySplitColumn, type SplitColumnOp } from "./split-column.js";
+import { applyLookup, lookupColumnNames, lookupColumnNumeric, type LookupOp } from "./join-op.js";
 import { hashRows, rowsEqual } from "./stats.js";
 import { parseNumber } from "../parse/numbers.js";
 import type { ColumnType } from "../types.js";
@@ -104,6 +105,7 @@ export type TransformOp =
       at: number;
       formula: string;
     }
+  | LookupOp
   | ClusterOp
   | FlagOutliersOp
   | {
@@ -401,6 +403,9 @@ export function applyTransformOps(
         break;
       case "clip":
         current = clipColumn(current, op);
+        break;
+      case "lookup":
+        current = applyLookup(current, op);
         break;
     }
   }
@@ -1267,6 +1272,10 @@ export function describeTransformOp(op: TransformOp, headers: readonly string[])
         ? `Empty ${quoted(nameAt(op.column))} values outside ${range}`
         : `Clip ${quoted(nameAt(op.column))} to ${range}`;
     }
+    case "lookup": {
+      const brought = op.table.columns.map((column) => quoted(column.name)).join(", ");
+      return `Joined ${brought} from ${quoted(op.source.name)} by ${quoted(nameAt(op.key))}${op.keepUnmatched ? "" : ", rows with no match left out"}`;
+    }
   }
 }
 
@@ -1335,6 +1344,8 @@ export function describeTransformOpDetail(op: TransformOp, headers: readonly str
       return `winsorize(column=${nameAt(op.column)}, percent=${op.percent})`;
     case "clip":
       return `clip(column=${nameAt(op.column)}, min=${op.min ?? "None"}, max=${op.max ?? "None"}, outside=${op.outside})`;
+    case "lookup":
+      return `lookup(key=${nameAt(op.key)}, source=${JSON.stringify(op.source.name)}, on=${JSON.stringify(op.source.key)}, columns=[${op.table.columns.map((c) => c.name).join(", ")}], match=${op.settings.mode}${op.settings.mode === "fuzzy" ? `/${["strict", "normal", "loose"][op.settings.strictness]}` : ""}, capitals=${op.settings.caseSensitive ? "matter" : "ignored"}, unmatched=${op.keepUnmatched ? "kept" : "left out"})`;
   }
 }
 
@@ -1461,5 +1472,9 @@ export function schemaAfter(schema: readonly ColumnSchema[], op: TransformOp): C
     case "winsorize":
     case "clip":
       return schema.slice();
+    case "lookup": {
+      const names = lookupColumnNames(op, schema.map((c) => c.name));
+      return [...schema, ...op.table.columns.map((column, c) => ({ name: names[c]!, numeric: lookupColumnNumeric(column.values) }))];
+    }
   }
 }

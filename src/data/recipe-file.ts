@@ -92,6 +92,11 @@ function remapTransform(
       if (columns.includes(null)) return null;
       return { ...op, columns: columns as number[] };
     }
+    // The look-up's columns travel inside the step; only your key column is matched by name.
+    case "lookup": {
+      const key = map(op.key);
+      return key === null ? null : { ...op, key };
+    }
     case "drop":
     case "round":
     case "explodeColumn":

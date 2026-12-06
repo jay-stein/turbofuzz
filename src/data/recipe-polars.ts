@@ -14,6 +14,7 @@ import {
   type TransformOp,
 } from "./transform-ops.js";
 import { clusterScriptLines } from "./recipe-cluster.js";
+import { lookupScriptLines } from "./recipe-join.js";
 import {
   joinScript,
   missingTokenSetup,
@@ -1069,6 +1070,12 @@ function polarsTransformLines(
         }
         break;
       }
+      case "lookup": {
+        const script = lookupScriptLines(op, names, "polars");
+        lines.push(...script.lines);
+        entries.push({ label: `join: ${op.source.name}`, status: "supported_with_warning", note: script.note });
+        break;
+      }
       case "winsorize": {
         const columnName = names[op.column];
         if (columnName === undefined) {
@@ -1499,6 +1506,7 @@ export function polarsRecipeScript(input: RecipeInput): RecipeScript {
     ...supportHeaderLines(entries),
   ];
   const setup = [
+    ...(body.some((line) => /\bunicodedata\./.test(line)) ? ["import unicodedata", ""] : []),
     "import polars as pl",
     "",
     readerPlan(input.source) === null
