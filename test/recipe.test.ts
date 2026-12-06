@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pandasRecipe, pandasRecipeScript } from "../src/data/recipe.js";
+import { polarsRecipeScript } from "../src/data/recipe-polars.js";
 
 test("generates pandas lines for clean ops", () => {
   const recipe = pandasRecipe({
@@ -167,7 +168,7 @@ import re
 import pandas as pd
 
 # Input: replace with your own path/reader (CSV, Excel, JSON, Parquet…).
-df = pd.read_csv("input.csv")
+df = pd.read_csv("input.csv", low_memory=False)
 
 # Missing values as TurboFuzz counts them (any case, padded with spaces)
 _tf_missing = ["-", "--", "---", "----", "—", "–", "?", "??", "???", "...", "…", "####", "null", "nil", "none", "nan", "na", "n/a", "n.a", "n.a.", "#n/a", "undefined", "missing", "unknown", "unspecified", "tbd", "tba", "empty", "blank", "(empty)", "(blank)", "(null)", "[empty]", "[blank]", "[null]", "<na>", "<null>", "<none>", "not available", "not applicable", "not provided", "not specified", "no data", "no value", "no answer", "no response", "null value", "none supplied", "\\n", "#value!", "#div/0!", "#ref!", "#name?", "#num!", "#null!", "#error!", "error", "#error"]
@@ -181,7 +182,7 @@ df["city"] = df["city"].str.strip().str.replace(r"\s+", " ", regex=True)
 df["city"] = df["city"].map(lambda v: ("'" + v) if isinstance(v, str) and v != "" and (v[0] in "=@\t\r" or (v[0] in "+-" and v[1:] != "" and not re.fullmatch(r"[0-9.,\s]+", v[1:]))) else v)
 
 # Missing-value policy
-df["town"] = df["town"].replace(["TBC"], pd.NA)
+df["town"] = df["town"].mask(df["town"].astype(str).str.strip().isin(["TBC"]))
 # “town”: “NULL” stays a value — read with keep_default_na=False and list the real missing tokens of this column in na_values
 
 # Logical types
@@ -304,8 +305,16 @@ test("pandas date clean reads every layout in a mixed column and keeps what it c
 
 test("pandas reader keeps identifier and date columns as text, numbers untouched", () => {
   const { code } = pandasRecipeScript(mixedDateInput as never);
-  assert.match(code, /df = pd\.read_csv\("input\.csv", dtype=\{"postcode": str, "order_date": str\}\)/);
+  assert.match(code, /df = pd\.read_csv\("input\.csv", dtype=\{"postcode": str, "order_date": str\}, low_memory=False\)/);
   assert.doesNotMatch(code, /"qty": str/);
+});
+
+test("a numeric missing-value code is blanked whether the reader typed the column as text or numbers", () => {
+  const input = { ...mixedDateInput, nulls: [{ name: "qty", extra: ["-999"], keep: [] }] };
+  const pandas = pandasRecipeScript(input as never).code;
+  assert.match(pandas, /df\["qty"\] = df\["qty"\]\.mask\(df\["qty"\]\.astype\(str\)\.str\.strip\(\)\.isin\(\["-999"\]\) \| pd\.to_numeric\(df\["qty"\], errors="coerce"\)\.isin\(\[-999\]\)\)/);
+  const polars = polarsRecipeScript(input as never).code;
+  assert.match(polars, /pl\.col\("qty"\)\.cast\(pl\.Float64, strict=False\)\.is_in\(\[-999\.0\]\)/);
 });
 
 const bucketInput = (by: unknown, dateOrders?: Record<string, string>) =>

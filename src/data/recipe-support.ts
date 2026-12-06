@@ -151,6 +151,14 @@ export function readAsTextColumns(schema: readonly { name: string; type?: Column
 }
 
 /**
+ * The missing-value codes that are plain numbers (-999, 9999, 0), as Python literals. A
+ * reader types such a column as numbers, where matching the text "-999" finds nothing.
+ */
+export function numericTokens(tokens: readonly string[]): string[] {
+  return tokens.map((token) => token.trim()).filter((token) => /^[+-]?\d+(\.\d+)?$/.test(token)).map((token) => String(Number(token)));
+}
+
+/**
  * The words and symbols the app counts as missing in every column (any case, padded with
  * spaces), as a Python list literal, plus the per-column tokens the user chose to keep as
  * values. A reader's own default list is shorter, so the script blanks these itself.

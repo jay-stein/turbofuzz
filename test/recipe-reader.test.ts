@@ -32,8 +32,8 @@ const messy: RecipeSource = {
 test("without source info the script keeps the plain default reader and says the format is not recorded", () => {
   const pandas = pandasRecipeScript(input()).code;
   const polars = polarsRecipeScript(input()).code;
-  assert.match(pandas, /^df = pd\.read_csv\("input\.csv", dtype=\{"city": str\}\)$/m);
-  assert.match(polars, /^df = pl\.read_csv\("input\.csv", schema_overrides=\{"city": pl\.Utf8\}\)$/m);
+  assert.match(pandas, /^df = pd\.read_csv\("input\.csv", dtype=\{"city": str\}, low_memory=False\)$/m);
+  assert.match(polars, /^df = pl\.read_csv\("input\.csv", infer_schema_length=None, schema_overrides=\{"city": pl\.Utf8\}\)$/m);
   assert.match(pandas, /does not record the source file format/);
   assert.doesNotMatch(pandas, /_tf_skip|usecols/);
 });
@@ -48,7 +48,7 @@ test("pandas repeats the delimiter, encoding, skipped rows and footer of the fil
   assert.match(code, /_tf_skip = _tf_skip_lines\("input\.csv", 2, ";", "cp1252"\)/);
   assert.match(
     code,
-    /^df = pd\.read_csv\("input\.csv", sep=";", encoding="cp1252", encoding_errors="replace", skiprows=_tf_skip, header=0, names=\["city", "qty"\], usecols=range\(2\), dtype=\{"city": str\}\)$/m,
+    /^df = pd\.read_csv\("input\.csv", sep=";", encoding="cp1252", encoding_errors="replace", skiprows=_tf_skip, header=0, names=\["city", "qty"\], usecols=range\(2\), dtype=\{"city": str\}, low_memory=False\)$/m,
   );
   assert.match(code, /^df = df\.dropna\(how="all"\)/m);
   assert.match(code, /^df = df\.iloc\[:-1\]/m);

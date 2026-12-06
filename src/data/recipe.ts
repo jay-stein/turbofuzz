@@ -13,6 +13,7 @@ import { clusterScriptLines } from "./recipe-cluster.js";
 import {
   joinScript,
   missingTokenSetup,
+  numericTokens,
   readAsTextColumns,
   supportHeaderLines,
   versionHeaderLines,
@@ -1236,7 +1237,12 @@ function nullPolicyLines(
   const lines: string[] = [];
   for (const { name, extra, keep } of nulls) {
     if (extra.length > 0) {
-      lines.push(`${target(name)} = ${target(name)}.replace([${extra.map((token) => py(token)).join(", ")}], pd.NA)`);
+      // The column may arrive as text or as numbers (pandas types it from the file), so the
+      // code is matched both as text and, when it is a number, by value: -999 and -999.0 alike.
+      const column = target(name);
+      const numbers = numericTokens(extra);
+      const byValue = numbers.length === 0 ? "" : ` | pd.to_numeric(${column}, errors="coerce").isin([${numbers.join(", ")}])`;
+      lines.push(`${column} = ${column}.mask(${column}.astype(str).str.strip().isin([${extra.map((token) => py(token)).join(", ")}])${byValue})`);
       entries.push({
         label: `nulls: treat ${extra.map((token) => `“${token}”`).join(", ")} as missing in “${name}”`,
         status: "supported",
@@ -1352,7 +1358,10 @@ function pandasMissingLines(nulls: NonNullable<RecipeInput["nulls"]>): string[] 
  */
 function pandasReadLines(schema: readonly ColumnSchema[], source?: RecipeSource): string[] {
   const text = readAsTextColumns(schema);
-  const dtype = text.length === 0 ? [] : [`dtype={${text.map((name) => `${py(name)}: str`).join(", ")}}`];
+  // low_memory=False types each column from all of its rows. Without it pandas types a long
+  // file in chunks, so one stray word gives a column ints in some chunks and text in others,
+  // and equal rows stop comparing equal (drop_duplicates keeps both copies).
+  const dtype = [...(text.length === 0 ? [] : [`dtype={${text.map((name) => `${py(name)}: str`).join(", ")}}`]), "low_memory=False"];
   const plan = readerPlan(source);
   if (plan === null) return [`df = pd.read_csv(${["\"input.csv\"", ...dtype].join(", ")})`];
   // The same reader choices the importer made. Empty lines are not rows for TurboFuzz, so the rows to

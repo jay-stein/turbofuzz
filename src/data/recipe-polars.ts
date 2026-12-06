@@ -17,6 +17,7 @@ import { clusterScriptLines } from "./recipe-cluster.js";
 import {
   joinScript,
   missingTokenSetup,
+  numericTokens,
   readAsTextColumns,
   supportHeaderLines,
   versionHeaderLines,
@@ -348,8 +349,11 @@ function polarsNullLines(
   const lines: string[] = [];
   for (const { name, extra, keep } of nulls) {
     if (extra.length > 0) {
+      // Matched as text and, for a numeric code, by value: the reader may have typed the column as numbers.
+      const numbers = numericTokens(extra).map((token) => (token.includes(".") ? token : `${token}.0`));
+      const byValue = numbers.length === 0 ? "" : ` | ${col(name)}.cast(pl.Float64, strict=False).is_in([${numbers.join(", ")}])`;
       lines.push(
-        `df = df.with_columns(pl.when(${col(name)}.is_in([${extra.map((token) => py(token)).join(", ")}])).then(None).otherwise(${col(name)}).alias(${py(name)}))`,
+        `df = df.with_columns(pl.when(${col(name)}.cast(pl.Utf8).str.strip_chars().is_in([${extra.map((token) => py(token)).join(", ")}])${byValue}).then(None).otherwise(${col(name)}).alias(${py(name)}))`,
       );
       entries.push({
         label: `nulls: treat ${extra.map((token) => `“${token}”`).join(", ")} as missing in “${name}”`,
@@ -1399,7 +1403,9 @@ function polarsReadLines(schema: RecipeInput["schema"], source?: RecipeSource): 
   const text = readAsTextColumns(schema);
   const overrides = text.length === 0 ? [] : [`schema_overrides={${text.map((name) => `${py(name)}: pl.Utf8`).join(", ")}}`];
   const plan = readerPlan(source);
-  if (plan === null) return [`df = pl.read_csv(${["\"input.csv\"", ...overrides].join(", ")})`];
+  // Polars types a column from its first 100 rows by default; one word further down then stops the
+  // read. infer_schema_length=None types every column from all of its rows, as the importer does.
+  if (plan === null) return [`df = pl.read_csv(${["\"input.csv\"", "infer_schema_length=None", ...overrides].join(", ")})`];
   const lines = [...plan.notes, ...plan.codecSetup];
   if (plan.skipRecords > 0) {
     lines.push(...SKIP_LINES_HELPER, `_tf_skip = _tf_skip_lines("input.csv", ${plan.skipRecords}, ${py(plan.sep)}, ${plan.codec})`);
@@ -1415,7 +1421,6 @@ function polarsReadLines(schema: RecipeInput["schema"], source?: RecipeSource): 
     path = 'io.BytesIO(_tf_raw.encode("utf-8"))';
   }
   const names = plan.names ?? (plan.fileHeader ? null : schema.map((entry) => entry.name));
-  const footer = (plan.footerRows ?? 0) > 0;
   const args = [
     path,
     ...(plan.sep === "," ? [] : [`separator=${py(plan.sep)}`]),
@@ -1425,8 +1430,8 @@ function polarsReadLines(schema: RecipeInput["schema"], source?: RecipeSource): 
     ...(names === null ? [] : [`new_columns=[${names.map((name) => py(name)).join(", ")}]`]),
     // Cells past the last column are dropped, as the importer does; a wider totals row cannot stop the read.
     "truncate_ragged_lines=True",
-    // The rows left out at the end are cut after the read; typing every row keeps a "Total" label from breaking the column types.
-    ...(footer ? ["infer_schema_length=None"] : []),
+    // Every row types its column: a word past row 100 (or a "Total" label in the rows cut after the read) cannot stop the read.
+    "infer_schema_length=None",
     ...overrides,
   ];
   return [...lines, `df = pl.read_csv(${args.join(", ")})`, ...afterReadLines(plan, "polars")];

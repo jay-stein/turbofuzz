@@ -29,7 +29,7 @@ test("golden Polars script: cleans, null policy, types, transforms", () => {
 import polars as pl
 
 # Input: replace with your own path/reader (CSV, Excel, JSON, Parquet…).
-df = pl.read_csv("input.csv")
+df = pl.read_csv("input.csv", infer_schema_length=None)
 
 # Missing values as TurboFuzz counts them (any case, padded with spaces)
 _tf_missing = ["-", "--", "---", "----", "—", "–", "?", "??", "???", "...", "…", "####", "null", "nil", "none", "nan", "na", "n/a", "n.a", "n.a.", "#n/a", "undefined", "missing", "unknown", "unspecified", "tbd", "tba", "empty", "blank", "(empty)", "(blank)", "(null)", "[empty]", "[blank]", "[null]", "<na>", "<null>", "<none>", "not available", "not applicable", "not provided", "not specified", "no data", "no value", "no answer", "no response", "null value", "none supplied", "\\n", "#value!", "#div/0!", "#ref!", "#name?", "#num!", "#null!", "#error!", "error", "#error"]
@@ -57,7 +57,7 @@ df = df.with_columns(
 )
 
 # Missing-value policy
-df = df.with_columns(pl.when(pl.col("town").is_in(["TBC"])).then(None).otherwise(pl.col("town")).alias("town"))
+df = df.with_columns(pl.when(pl.col("town").cast(pl.Utf8).str.strip_chars().is_in(["TBC"])).then(None).otherwise(pl.col("town")).alias("town"))
 # “town”: “NULL” stays a value — read with null_values=[] and list the real missing tokens for this column
 
 # Logical types
@@ -227,7 +227,7 @@ test("Polars date clean coalesces every layout in a mixed column, day first, and
 
 test("Polars reader keeps identifier and date columns as text", () => {
   const { code } = polarsRecipeScript(mixedDateInput as never);
-  assert.match(code, /df = pl\.read_csv\("input\.csv", schema_overrides=\{"postcode": pl\.Utf8, "order_date": pl\.Utf8\}\)/);
+  assert.match(code, /df = pl\.read_csv\("input\.csv", infer_schema_length=None, schema_overrides=\{"postcode": pl\.Utf8, "order_date": pl\.Utf8\}\)/);
 });
 
 const bucketInput = (by: unknown, dateOrders?: Record<string, string>) =>
