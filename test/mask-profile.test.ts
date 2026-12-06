@@ -22,6 +22,17 @@ test("maskFor collapses runs of letters, digits and separators", () => {
   assert.equal(maskFor("   "), "");
 });
 
+test("an apostrophe inside a word is part of the word, so O'Brien has the shape of Smith", () => {
+  assert.equal(maskFor("Mary O'Brien"), "A A");
+  assert.equal(maskFor("Mary O’Brien"), "A A");
+  assert.equal(maskFor("D'Angelo"), "A");
+  // Not between letters: still a separator.
+  assert.equal(maskFor("'quoted'"), "'A'");
+  assert.equal(maskFor("12'34"), "9'9");
+  const names = Array.from({ length: 200 }, (_, i) => (i % 10 === 0 ? "Linda O'Brien" : `Linda Smith${"x".repeat(i % 3)}`));
+  assert.equal(computePatternProfiles([column("customer", names)], names.length).length, 0, "no off-format names");
+});
+
 test("flags values that break the dominant format", () => {
   const values = Array.from({ length: 100 }, (_, i) => `+61 400 ${String(100000 + i)}`);
   values.push("call me", "0400-000-000", "");

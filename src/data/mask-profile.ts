@@ -44,13 +44,17 @@ const PATTERN_TYPES = new Set(["string", "category", "identifier"]);
 export function maskFor(value: string): string {
   let out = "";
   let previous = "";
-  for (const char of value.trim()) {
+  const chars = [...value.trim()];
+  for (let i = 0; i < chars.length; i++) {
+    const char = chars[i];
     const code = char.codePointAt(0) ?? 0;
     if (ZERO_WIDTH.has(code)) continue;
+    // An apostrophe inside a word (O'Brien, D'Angelo) is part of it, as the curly ’ already is.
+    const inWord = char === "'" && previous === "A" && isLetter(chars[i + 1]);
     const cls =
       code >= 48 && code <= 57
         ? "9"
-        : (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code > 127
+        : inWord || isLetter(char)
           ? "A"
           : char;
     if (cls === previous) continue;
@@ -58,6 +62,12 @@ export function maskFor(value: string): string {
     previous = cls;
   }
   return out;
+}
+
+function isLetter(char: string | undefined): boolean {
+  if (char === undefined) return false;
+  const code = char.codePointAt(0) ?? 0;
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code > 127;
 }
 
 const CATEGORY_LABEL_MAX = 30;
