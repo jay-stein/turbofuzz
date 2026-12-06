@@ -242,7 +242,7 @@ export function pairVerdict(pair: JoinPair, settings: JoinMatchSettings): { matc
   return { matches: level <= allowedLevel(settings), level, risky: settings.caseSensitive ? pair.riskyCS : pair.riskyCI };
 }
 
-export interface KeySuggestion {
+export interface JoinKeySuggestion {
   main: number;
   lookup: number;
   /** Share of your table's distinct keys found in the look-up (spaces and capitals ignored). */
@@ -256,8 +256,8 @@ const SAMPLE = 2000;
  * Column pairs that look like a join key, best first: a look-up column whose values are (nearly) all different,
  * and a column of yours whose values are mostly found in it. A shared name breaks ties.
  */
-export function suggestJoinKeys(main: readonly PlanColumn[], lookup: readonly PlanColumn[]): KeySuggestion[] {
-  const found: KeySuggestion[] = [];
+export function suggestJoinKeys(main: readonly PlanColumn[], lookup: readonly PlanColumn[]): JoinKeySuggestion[] {
+  const found: JoinKeySuggestion[] = [];
   lookup.forEach((lc, li) => {
     let filled = 0;
     for (let row = 0; row < lc.raw.length; row++) if (!lc.isBlank(row)) filled++;
@@ -275,6 +275,6 @@ export function suggestJoinKeys(main: readonly PlanColumn[], lookup: readonly Pl
       if (share >= 0.2) found.push({ main: mi, lookup: li, share });
     });
   });
-  const sameName = (s: KeySuggestion): number => (main[s.main]!.name.trim().toLowerCase() === lookup[s.lookup]!.name.trim().toLowerCase() ? 0.05 : 0);
+  const sameName = (s: JoinKeySuggestion): number => (main[s.main]!.name.trim().toLowerCase() === lookup[s.lookup]!.name.trim().toLowerCase() ? 0.05 : 0);
   return found.sort((a, b) => b.share + sameName(b) - (a.share + sameName(a))).slice(0, 8);
 }

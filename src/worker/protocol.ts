@@ -8,6 +8,9 @@ import type { ForestCheck } from "../data/outliers.js";
 import type { ClusterAnalysis, ClusterMethod, ClusterScaling } from "../data/cluster.js";
 import type { ColumnSelection, SelectStage } from "../data/cluster-select.js";
 import type { ViewDef } from "../data/aggregate.js";
+import type { JoinKeySuggestion, JoinProfile } from "../data/join-plan.js";
+import type { JoinMatchSettings } from "../data/join-match.js";
+import type { LookupOp } from "../data/join-op.js";
 import type { PivotDef, PivotResult } from "../data/pivot.js";
 import type { PairOperator } from "../data/pair-checks.js";
 import type { Rule, RuleResult } from "../data/rules.js";
@@ -1597,6 +1600,70 @@ export interface CompareLoadRequest {
   headerLayout?: HeaderLayout;
 }
 
+/** Join two tables: reads the look-up table beside the loaded one, and suggests the key pair. */
+export interface JoinLoadRequest {
+  type: "joinLoad";
+  requestId: number;
+  name: string;
+  buffer: ArrayBuffer;
+  /** The worksheet, when the look-up came from a workbook (for the Recipe and the exported script). */
+  sheet?: string;
+  delimiter: Delimiter | "auto";
+  hasHeaders: boolean;
+}
+
+export interface JoinTableInfo {
+  name: string;
+  rows: number;
+  columns: { name: string; type: string; distinct: number; filled: number }[];
+}
+
+export interface JoinTablesMessage {
+  type: "joinTables";
+  requestId: number;
+  main: JoinTableInfo;
+  lookup: JoinTableInfo;
+  suggestions: JoinKeySuggestion[];
+}
+
+/** What a key pair would match at every setting. */
+export interface JoinProfileRequest {
+  type: "joinProfile";
+  requestId: number;
+  mainKey: number;
+  lookupKey: number;
+}
+
+export interface JoinProfileMessage {
+  type: "joinProfile";
+  requestId: number;
+  profile: JoinProfile;
+  ms: number;
+}
+
+/** The step for the join as set up: applied by the page like any other transform. */
+export interface JoinBuildRequest {
+  type: "joinBuild";
+  requestId: number;
+  mainKey: number;
+  lookupKey: number;
+  columns: number[];
+  settings: JoinMatchSettings;
+  keepUnmatched: boolean;
+}
+
+export interface JoinBuildMessage {
+  type: "joinBuild";
+  requestId: number;
+  op: LookupOp;
+}
+
+/** Forgets the look-up table. */
+export interface JoinClearRequest {
+  type: "joinClear";
+  requestId: number;
+}
+
 /** Pairs the columns (with any made by hand) and suggests key columns. */
 export interface CompareSetupRequest {
   type: "compareSetup";
@@ -1836,6 +1903,10 @@ export interface CompareClearedMessage {
 }
 
 export type WorkerRequest =
+  | JoinLoadRequest
+  | JoinProfileRequest
+  | JoinBuildRequest
+  | JoinClearRequest
   | CompareLoadRequest
   | CompareSetupRequest
   | CompareRunRequest
@@ -2249,6 +2320,9 @@ export type WorkerResponse =
   | ExcludedRowsMessage
   | CleanPreviewMessage
   | CompareSetupMessage
+  | JoinTablesMessage
+  | JoinProfileMessage
+  | JoinBuildMessage
   | CompareResultMessage
   | CompareClearedMessage
   | CompareRowsMessage

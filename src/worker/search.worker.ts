@@ -75,6 +75,7 @@ import {
   type NullPolicy,
 } from "../parse/null-tokens.js";
 import { isParquetName, readParquetGrid } from "../parse/parquet.js";
+import { buildJoin, clearLookup, loadLookup, profileJoin } from "./join.js";
 import { columnNameKey, pairColumns } from "../data/compare/columns.js";
 import { keyColumnStats, suggestKeys } from "../data/compare/keys.js";
 import { suggestColumnPairs, type PairSuggestion } from "../data/compare/pair-suggest.js";
@@ -374,6 +375,24 @@ async function handle(message: WorkerRequest): Promise<void> {
     }
     case "compareClear":
       compare = null;
+      post({ type: "compareCleared", requestId: message.requestId });
+      break;
+    case "joinLoad": {
+      const tables = await loadLookup(state().dataset, message);
+      post({ type: "joinTables", requestId: message.requestId, ...tables });
+      break;
+    }
+    case "joinProfile": {
+      const started = performance.now();
+      const profile = profileJoin(state().dataset, message.mainKey, message.lookupKey);
+      post({ type: "joinProfile", requestId: message.requestId, profile, ms: performance.now() - started });
+      break;
+    }
+    case "joinBuild":
+      post({ type: "joinBuild", requestId: message.requestId, op: buildJoin(state().dataset, message) });
+      break;
+    case "joinClear":
+      clearLookup();
       post({ type: "compareCleared", requestId: message.requestId });
       break;
     case "load":

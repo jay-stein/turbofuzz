@@ -83,6 +83,10 @@ import type {
   CompareClearedMessage,
   CompareResultMessage,
   CompareSetupMessage,
+  JoinBuildMessage,
+  JoinBuildRequest,
+  JoinProfileMessage,
+  JoinTablesMessage,
   CompareDiffsMessage,
   CompareRowsMessage,
   CompareShiftMessage,
@@ -219,6 +223,25 @@ export class SearchWorkerClient {
       const settings = readSettings();
       this.worker.postMessage({ type: "load", conventions: { dateOrder: settings.dateOrder === "" ? null : settings.dateOrder, numberFormat: settings.numberFormat }, ...options, requestId } as WorkerRequest, transfer);
     });
+  }
+
+  /** Join two tables: reads the look-up table beside the loaded one and suggests the key pair. */
+  joinLoad(options: { name: string; buffer: ArrayBuffer; sheet?: string; delimiter: Delimiter | "auto"; hasHeaders: boolean }): Promise<JoinTablesMessage> {
+    return this.request<JoinTablesMessage>({ type: "joinLoad", ...options }, [options.buffer]);
+  }
+
+  /** What a key pair would match at every setting. */
+  joinProfile(mainKey: number, lookupKey: number): Promise<JoinProfileMessage> {
+    return this.request<JoinProfileMessage>({ type: "joinProfile", mainKey, lookupKey });
+  }
+
+  /** The step for the join as set up, ready to apply as a transform. */
+  joinBuild(options: Omit<JoinBuildRequest, "type" | "requestId">): Promise<JoinBuildMessage> {
+    return this.request<JoinBuildMessage>({ type: "joinBuild", ...options });
+  }
+
+  joinClear(): Promise<unknown> {
+    return this.request({ type: "joinClear" });
   }
 
   /** Compare mode: reads B beside the loaded data, then pairs columns and suggests keys. */
