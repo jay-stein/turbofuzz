@@ -373,6 +373,23 @@ export function computeDQScore(
       });
     }
 
+    // "10%" beside 0.05: a percentage reads as 10, two hundred times the fractions around it.
+    const percentMix = meta.stats.percentMix;
+    if (percentMix !== undefined) {
+      checks.push({
+        id: `validity.percentmix.${column}`,
+        dimension: "validity",
+        label: `“${meta.name}” writes shares on one scale`,
+        detail: `${formatCount(percentMix.percent)} written as percentages (e.g. “${percentMix.examples[0] ?? ""}”), ${formatCount(percentMix.plain)} as fractions (e.g. “${percentMix.plainExample}”)`,
+        pass: percentMix.plain,
+        fail: percentMix.percent,
+        na: meta.stats.nulls,
+        column,
+        filter: null,
+        fixLabel: "Review values",
+      });
+    }
+
     // Currency symbols or thousands separators on only some of the numbers.
     const symbols = meta.numberSymbols ?? null;
     if (symbols !== null && symbols.minority > 0) {

@@ -26,7 +26,7 @@ import { measureConformance, type Conformance } from "./conformance.js";
 import { detectMojibake, type MojibakeSummary } from "./mojibake.js";
 import { detectDateConflict, summariseDateFormats, type DateConflict, type DateFormatSummary } from "./date-formats.js";
 import { summariseNumberSymbols, type NumberSymbolSummary } from "./number-symbols.js";
-import { checkPlausibility, checkScaleMix, type RangeViolation } from "./plausibility.js";
+import { checkPercentMix, checkPlausibility, checkScaleMix, type RangeViolation } from "./plausibility.js";
 import { blocksConversion, inferSemanticType, skipsSimilarity, type Semantic } from "./semantic-type.js";
 import { looksLikeRowIndex } from "./identifier.js";
 import { KEY_MIN_DISTINCT_SHARE, looksLikeKeyName, valueRepeats } from "./key-duplicates.js";
@@ -352,6 +352,8 @@ export class ColumnData {
     if (!options.skipSuggestions) {
       const scaleMix = checkScaleMix(name, inferred.type, raw, (value) => isNullWithPolicy(value, nullPolicy), column.numberLocale);
       if (scaleMix !== null) stats.scaleMix = scaleMix;
+      const percentMix = checkPercentMix(inferred.type, raw, (value) => isNullWithPolicy(value, nullPolicy), column.numberLocale);
+      if (percentMix !== null) stats.percentMix = percentMix;
       // Sentinel counts come from a sample; make them exact, then add the
       // name-gated hidden zeros (counted exactly over every row already).
       for (const suggestion of column.suggestions) {

@@ -28,6 +28,8 @@ export type IssueKind =
   /** Text decoded with the wrong encoding ("Ã©" for "é"). */
   | "mojibake"
   | "numberSymbols"
+  /** Percentages ("10%") beside fractions (0.05) in one number column. */
+  | "percentMix"
   | "outOfRange"
   | "empty"
   | "emptyColumn"
@@ -401,6 +403,41 @@ export function buildIssues(input: IssueInputs): PageIssue[] {
           batchSafe: true,
           check,
           rows: symbols.minority,
+        });
+        continue;
+      }
+
+      if (check.id.startsWith("validity.percentmix.")) {
+        const mix = meta.stats.percentMix;
+        if (mix === undefined) continue;
+        const first = mix.pairs?.[0];
+        issues.push({
+          id: `percentMix.${column}`,
+          severity: "fix",
+          kind: "percentMix",
+          column,
+          columnName: meta.name,
+          title: `“${meta.name}” mixes percentages with fractions`,
+          evidence: `${n(mix.percent)} written as percentages, like “${mix.examples.join("”, “")}” · ${n(mix.plain)} as fractions, like “${mix.plainExample}”`,
+          impact: `As read, “${mix.examples[0] ?? "10%"}” counts as ${parseNumber(mix.examples[0] ?? "10%", meta.numberLocale)}, not ${first?.to ?? "0.1"}: averages and sums of this column are wrong until one scale is chosen`,
+          points,
+          examples: mix.examples,
+          dist: {
+            now: [
+              { label: mix.plainExample, count: mix.plain, cls: "target", note: "fraction, like" },
+              { label: mix.examples[0] ?? "", count: mix.percent, cls: "variant", note: "percentage, like" },
+            ],
+            after: [{ label: mix.plainExample, count: mix.plain + mix.percent, cls: "target", note: "all fractions, like" }],
+          },
+          // Rewriting the percentages as fractions is offered, never applied in a batch: only the person knows the intended scale.
+          fixes:
+            mix.pairs === null
+              ? []
+              : [{ kind: "standardise", column, pairs: mix.pairs.map((pair) => [pair.from, pair.to]), preview: mix.pairs.slice(0, 5) }],
+          fixLabel: mix.pairs === null ? "Show rows" : "Write as fractions…",
+          batchSafe: false,
+          check,
+          rows: mix.percent,
         });
         continue;
       }

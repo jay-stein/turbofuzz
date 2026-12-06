@@ -165,3 +165,67 @@ export function checkScaleMix(
   if (above === 0 || checked < 20 || unit / checked < FRACTION_SHARE) return null;
   return { above, checked, examples: [...examples] };
 }
+
+/** Distinct percentage spellings beyond which no one-click rewrite is offered (the rows can still be shown). */
+const PERCENT_PAIRS_MAX = 2000;
+
+export interface PercentMix {
+  /** Values written with a percent sign ("10%"); they read as 10, not 0.10. */
+  percent: number;
+  /** Values written without one, mostly fractions (0.05). */
+  plain: number;
+  examples: string[];
+  plainExample: string;
+  /** Each percentage spelling, the same share written as a fraction, and how often it occurs; null past the cap. */
+  pairs: { from: string; to: string; count: number }[] | null;
+}
+
+/**
+ * A number column where some values carry a percent sign ("10%") and the plain ones
+ * are fractions ("0.05"). Each value parses, so the column looks numeric, but "10%" is
+ * read as 10: two hundred times a 0.05 beside it. Any column name; the sign is the
+ * evidence. Returns null unless most plain values sit in -1..1 and most percentages
+ * above 1, so a column written "10" and "10%" (the same scale) is left to the symbols check.
+ */
+export function checkPercentMix(
+  type: ColumnType,
+  raw: readonly string[],
+  isMissing: (value: string) => boolean,
+  locale: NumberLocale,
+): PercentMix | null {
+  if (type !== "integer" && type !== "number") return null;
+  let percent = 0;
+  let percentAbove = 0;
+  let plain = 0;
+  let plainUnit = 0;
+  let plainExample = "";
+  const spellings = new Map<string, number>();
+  for (let i = 0; i < raw.length; i++) {
+    const text = (raw[i] ?? "").trim();
+    if (text === "" || isMissing(text)) continue;
+    const value = parseNumber(text, locale);
+    if (!Number.isFinite(value)) continue;
+    if (text.endsWith("%")) {
+      percent++;
+      if (Math.abs(value) > 1) percentAbove++;
+      spellings.set(text, (spellings.get(text) ?? 0) + 1);
+    } else {
+      plain++;
+      if (Math.abs(value) <= 1) plainUnit++;
+      if (plainExample === "") plainExample = text;
+    }
+  }
+  if (percent === 0 || plain === 0 || plainUnit / plain < 0.9 || percentAbove / percent < 0.5) return null;
+  const sorted = [...spellings].sort((a, b) => b[1] - a[1]);
+  const asFraction = (text: string): string => {
+    const share = String(Number((parseNumber(text, locale) / 100).toPrecision(12)));
+    return locale === "comma" ? share.replace(".", ",") : share;
+  };
+  return {
+    percent,
+    plain,
+    examples: sorted.slice(0, 3).map(([text]) => text),
+    plainExample,
+    pairs: sorted.length > PERCENT_PAIRS_MAX ? null : sorted.map(([from, count]) => ({ from, to: asFraction(from), count })),
+  };
+}

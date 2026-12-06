@@ -68,6 +68,14 @@ export interface ColumnStats {
   repeats?: { rows: number; values: number };
   /** Share-named columns written as fractions (0.15) with a few percentages (15) among them. */
   scaleMix?: { above: number; checked: number; examples: string[] };
+  /** Any number column: values written "10%" beside plain fractions (0.05); see checkPercentMix. */
+  percentMix?: {
+    percent: number;
+    plain: number;
+    examples: string[];
+    plainExample: string;
+    pairs: { from: string; to: string; count: number }[] | null;
+  };
   /** Latitude columns only: points at (0,0) and likely swapped pairs, against the paired longitude column. */
   coordinates?: { lonColumn: number; checked: number; zeroPair: number; swapped: number };
 }

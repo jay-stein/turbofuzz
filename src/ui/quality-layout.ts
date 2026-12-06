@@ -27,7 +27,7 @@ export interface RowsAffectedTile {
  * and the rest to review. Kinds not listed fall into the last group.
  */
 export const ISSUE_GROUPS: readonly { id: string; title: string; about: string; kinds: readonly IssueKind[] }[] = [
-  { id: "standardise", title: "Standardise", about: "The same thing written different ways, symbols in numbers, garbled characters", kinds: ["variants", "offFormat", "numberSymbols", "mojibake"] },
+  { id: "standardise", title: "Standardise", about: "The same thing written different ways, symbols in numbers, garbled characters", kinds: ["variants", "offFormat", "numberSymbols", "percentMix", "mojibake"] },
   { id: "junk", title: "Junk data", about: "Text where a value should be (N/A, -, ?), values that do not read, and columns with nothing in them", kinds: ["placeholders", "unreadable", "emptyColumn"] },
   { id: "dates", title: "Dates", about: "Mixed date formats, day and month swapped, dates in the wrong order", kinds: ["dateFormat", "dateConflict", "pairOrder"] },
   { id: "empty", title: "Fill the gaps", about: "Empty cells, filled the way you choose for each column", kinds: ["empty"] },

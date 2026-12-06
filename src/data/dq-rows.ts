@@ -47,7 +47,9 @@ export function computeRowsAffected(
     const symbols = aside("validity.symbols") ? null : (column.numberSymbols ?? null);
     const garbled = !aside("validity.mojibake") && column.mojibake != null;
     const conflict = aside("validity.dateconflict") ? null : minoritySide(column.dateConflict ?? null);
-    if (minority === null && tokens.size === 0 && conformance === null && dateFormats === null && symbols === null && conflict === null && !garbled) return;
+    // Stats are not there yet while a deferred load finalises its metrics.
+    const percentMix = !aside("validity.percentmix") && column.stats?.percentMix !== undefined;
+    if (minority === null && tokens.size === 0 && conformance === null && dateFormats === null && symbols === null && conflict === null && !garbled && !percentMix) return;
     for (let row = 0; row < rowCount; row++) {
       if (bits.get(row)) continue;
       const raw = column.raw[row];
@@ -76,6 +78,10 @@ export function computeRowsAffected(
         continue;
       }
       if (conflict !== null && dateSideOf(raw) === conflict) {
+        bits.set(row);
+        continue;
+      }
+      if (percentMix && raw.trim().endsWith("%")) {
         bits.set(row);
         continue;
       }
