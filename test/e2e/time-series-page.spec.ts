@@ -228,8 +228,13 @@ test("the board validates on an expanding or rolling window, ranks by any measur
   // The measure's explainer opens from "Which one?" beside Judge by: a guide to choosing, then the chosen measure explained.
   const exp = page.locator(".ts-page [data-ref=metricExp]");
   await expect(exp).toBeHidden();
+  // It opens and closes on the click itself, not on the next refit (it once waited for a background run to redraw).
   await page.getByRole("button", { name: "Which one?" }).click();
-  await expect(exp).toBeVisible();
+  await expect(exp).toBeVisible({ timeout: 500 });
+  await page.getByRole("button", { name: "Which one?" }).click();
+  await expect(exp).toBeHidden({ timeout: 500 });
+  await page.getByRole("button", { name: "Which one?" }).click();
+  await expect(exp).toBeVisible({ timeout: 500 });
   await expect(exp.locator(".ts-mg-row.on")).toContainText("MASE");
   await exp.locator(".ts-mg-row", { hasText: "typical miss in the column's own units" }).click();
   await expect(page.getByLabel("Judge by")).toHaveValue("mae");

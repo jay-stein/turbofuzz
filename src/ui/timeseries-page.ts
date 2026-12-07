@@ -2740,7 +2740,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   on("trSeg", "click", (e) => { const b = (e.target as Element).closest<HTMLButtonElement>("button[data-tr]"); if (b) change({ transform: b.dataset.tr as TsConfig["transform"] }); });
   on("cvSeg", "click", (e) => { const b = (e.target as Element).closest<HTMLButtonElement>("button[data-cv]"); if (b) change({ cv: b.dataset.cv as TsConfig["cv"] }, { fade: false }); });
   on("metricSel", "change", (e) => { uiChange({ metric: (e.target as HTMLSelectElement).value as MetricKey }); invalidate("panel"); });
-  on("metricHelp", "click", () => { metricOpen = !metricOpen; invalidate("panel"); });
+  on("metricHelp", "click", () => { metricOpen = !metricOpen; const M = models(); if (snap && M) renderMetricExp(snap, M, selectedModel(snap, ui) as ModelKey); });
   on("moreBtn", "click", () => { const box = ref("moreBox"), open = box.hidden; box.hidden = !open; ref("moreBtn").setAttribute("aria-expanded", String(open)); });
   on("metricExp", "click", (e) => { const k = (e.target as Element).closest<HTMLElement>("[data-pick-metric]")?.dataset.pickMetric; if (k) { ref<HTMLSelectElement>("metricSel").value = k; uiChange({ metric: k as MetricKey }); invalidate("panel"); } });
   on("modelSel", "change", () => { const k = ref<HTMLSelectElement>("modelSel").value; if (isArSlot(k)) showArima(k, false); else uiChange({ model: k as ModelKey | "auto" }); });
