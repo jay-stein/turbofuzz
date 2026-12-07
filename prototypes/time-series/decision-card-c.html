@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Time Series: option C, scatter-first decision</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --panel-2: #f0f2f5; --border: #d8dde3; --border-subtle: #eceff2;
+    --text: #1c2430; --dim: #556170; --accent: #2563eb; --accent-soft: #dbe6ff;
+    --ok: #15803d; --ok-soft: #dcfce7; --warn: #b45309; --warn-soft: #fef3c7; --you: #7c3aed; --you-soft: #ede9fe;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 Inter, system-ui, sans-serif; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lede { color: var(--dim); margin: 0 0 24px; max-width: 840px; }
+  .state { margin: 0 0 36px; }
+  .state > h2 { font-size: 16px; margin: 0 0 2px; }
+  .state > h2 span { display: inline-block; background: var(--text); color: #fff; border-radius: 4px; padding: 0 7px; margin-right: 6px; }
+  .state > p.how { color: var(--dim); margin: 0 0 10px; font-size: 13px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px 16px; box-shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 4px 12px rgb(16 24 40 / 6%); }
+  .kick { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); font-weight: 600; }
+  .pill { display: inline-block; border-radius: 999px; padding: 2px 10px; font-weight: 600; font-size: 13px; vertical-align: middle; }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .btn { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .link { color: var(--accent); font-size: 13px; text-decoration: none; }
+
+  /* the choice bar: Auto vs your choice, always on top of the card */
+  .choice { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--panel); padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .seg button.on.you { background: var(--you); }
+  .choice .hint { color: var(--dim); font-size: 13px; }
+
+  .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
+  svg text { font: 11px Inter, system-ui, sans-serif; fill: var(--dim); }
+  svg .nm { fill: var(--text); font-weight: 600; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--dim); margin-top: 2px; }
+  .legend i { display: inline-block; vertical-align: middle; margin-right: 4px; }
+  .side h3 { margin: 2px 0 2px; font-size: 20px; }
+  .side .sub { color: var(--dim); font-size: 13px; }
+  .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 6px; }
+  .score { border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px 10px; }
+  .score small { display: block; color: var(--dim); font-size: 12px; }
+  .score b { font-size: 18px; }
+  .score span { display: block; font-size: 12px; color: var(--dim); }
+  .side ul { list-style: none; padding: 0; margin: 8px 0; }
+  .side li { padding: 5px 0; border-bottom: 1px solid var(--border-subtle); display: grid; grid-template-columns: 20px 1fr; font-size: 13.5px; }
+  .ic { font-weight: 700; } .ic.ok { color: var(--ok); } .ic.warn { color: var(--warn); } .ic.unk { color: #94a3b8; }
+  .alts { margin-top: 10px; font-size: 13px; }
+  .alts b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); margin-bottom: 4px; }
+  .alt { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 6px; background: var(--panel-2); margin-bottom: 4px; }
+  .alt .btn { padding: 2px 8px; font-size: 12px; }
+  .youbox { margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: var(--you-soft); font-size: 13px; }
+  .acts { margin-top: 12px; display: flex; gap: 8px; }
+  .chartph { height: 110px; margin-top: 12px; border: 1px dashed var(--border); border-radius: 8px; display: grid; place-items: center; color: var(--dim); font-size: 13px; background: repeating-linear-gradient(90deg, transparent 0 40px, var(--border-subtle) 40px 41px); }
+
+  /* below the chart */
+  .fold { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); margin-bottom: 6px; }
+  .fold .chev { color: var(--dim); }
+  .fold b { min-width: 210px; }
+  .fold span { color: var(--dim); font-size: 13px; }
+  .gone { margin-top: 10px; font-size: 13px; color: var(--dim); }
+  .gone s { color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Option C · scatter first, decision beside it</h1>
+  <p class="lede">The card sits above the chart. A switch at the top says whether you're on <b>Auto's choice</b> or <b>your own</b>. Every dot is a model you can pick. Each model shows two scores: <b>accuracy on the backtests</b> (the dot) and <b>accuracy on unseen data</b> (the ring). Numbers are illustrative.</p>
+
+  <!-- ============ state 1: Auto ============ -->
+  <section class="state">
+    <h2><span>1</span>Auto's choice (what you see first)</h2>
+    <p class="how">The switch reads "Auto". The panel says it's Auto's choice and why, and lists the two models worth considering instead, each one click away.</p>
+    <div class="card">
+      <div class="choice">
+        <div class="seg"><button class="on">Auto's choice</button><button>Choose a model ▾</button></div>
+        <span class="hint">Auto ranks every model on the backtests by <b>accuracy (MASE)</b> · <a class="link" href="#">judge by another measure</a>. Click any dot to choose it yourself.</span>
+      </div>
+      <div class="grid">
+        <div>
+          <div class="kick">Every model: error vs simplicity</div>
+          <svg viewBox="0 0 540 270" width="100%" role="img" aria-label="Scatter of models">
+            <line x1="56" y1="225" x2="530" y2="225" stroke="#d8dde3"/><line x1="56" y1="10" x2="56" y2="225" stroke="#d8dde3"/>
+            <line x1="56" y1="52" x2="530" y2="52" stroke="#94a3b8" stroke-dasharray="4 3"/><text x="526" y="46" text-anchor="end">simple method · 1.00×</text>
+            <rect x="56" y="150" width="474" height="58" fill="#dcfce7" opacity=".55"/><text x="526" y="203" text-anchor="end">too close to call</text>
+            <text x="50" y="56" text-anchor="end">1.0×</text><text x="50" y="140" text-anchor="end">0.8×</text><text x="50" y="212" text-anchor="end">0.6×</text>
+            <text x="100" y="244">complex</text><text x="526" y="244" text-anchor="end">simple</text>
+            <text x="293" y="262" text-anchor="middle">simpler →</text>
+            <text x="14" y="120" transform="rotate(-90 14 120)" text-anchor="middle">error vs simple method (lower is better)</text>
+            <!-- each model: dot = backtests, ring = unseen data, joined -->
+            <line x1="160" y1="186" x2="160" y2="160" stroke="#2563eb" stroke-width="2"/><circle cx="160" cy="160" r="6" fill="#fff" stroke="#2563eb" stroke-width="2"/>
+            <circle cx="160" cy="186" r="9" fill="#2563eb"/><text x="174" y="190" class="nm">Holt-Winters · Auto</text>
+            <line x1="112" y1="183" x2="112" y2="168" stroke="#64748b" stroke-width="2"/><circle cx="112" cy="168" r="5" fill="#fff" stroke="#64748b" stroke-width="2"/>
+            <circle cx="112" cy="183" r="7" fill="#64748b"/><text x="104" y="200" text-anchor="end">ETS</text>
+            <line x1="455" y1="174" x2="455" y2="176" stroke="#64748b" stroke-width="2"/><circle cx="455" cy="176" r="5" fill="#fff" stroke="#64748b" stroke-width="2"/>
+            <circle cx="455" cy="174" r="7" fill="#64748b"/><text x="455" y="160" text-anchor="middle">Seasonal naive + drift</text>
+            <line x1="84" y1="150" x2="84" y2="96" stroke="#b45309" stroke-width="2"/><circle cx="84" cy="96" r="5" fill="#fff" stroke="#b45309" stroke-width="2"/>
+            <circle cx="84" cy="150" r="6" fill="#94a3b8"/><text x="92" y="92">Trend, seasons, drivers · worse on unseen</text>
+            <circle cx="230" cy="128" r="6" fill="#94a3b8"/><text x="238" y="124">Theta</text>
+            <circle cx="72" cy="140" r="6" fill="#94a3b8"/><text x="62" y="136" text-anchor="end">ARIMA</text>
+            <circle cx="500" cy="52" r="6" fill="#94a3b8"/>
+          </svg>
+          <div class="legend"><span><i style="width:10px;height:10px;border-radius:50%;background:#64748b"></i>accuracy on backtests (what Auto ranks by)</span><span><i style="width:9px;height:9px;border-radius:50%;border:2px solid #64748b"></i>accuracy on unseen data</span><span><i style="width:14px;height:2px;background:#b45309"></i>much worse on unseen data</span></div>
+        </div>
+        <div class="side">
+          <div class="kick">Auto's choice</div>
+          <h3>Holt-Winters <span class="pill warn">Use with care</span></h3>
+          <div class="sub">Most accurate on the backtests. You can pick any other model.</div>
+          <div class="scores">
+            <div class="score"><small>Accuracy · backtests</small><b class="mono">0.61×</b><span>39% less error than the simple method, 9 backtests</span></div>
+            <div class="score"><small>Accuracy · unseen data</small><b class="mono">0.78×</b><span>22% less error on the last stretch, never used to pick</span></div>
+          </div>
+          <ul>
+            <li><span class="ic warn">≈</span><span><b>Close call:</b> ETS is 2% behind, not a real difference</span></li>
+            <li><span class="ic unk">?</span><span><b>Shaded range:</b> not tested yet, a rough guide</span></li>
+          </ul>
+          <div class="alts"><b>Worth considering</b>
+            <div class="alt"><span><b style="display:inline;text-transform:none;letter-spacing:0;color:var(--text);font-size:13px">ETS</b> · as accurate, better on unseen data (0.74×)</span><button class="btn">Use</button></div>
+            <div class="alt"><span><b style="display:inline;text-transform:none;letter-spacing:0;color:var(--text);font-size:13px">Seasonal naive + drift</b> · simplest, steady on unseen data</span><button class="btn">Use</button></div>
+          </div>
+          <div class="acts"><button class="btn primary">Export this forecast</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="chartph">chart: the forecast from Holt-Winters</div>
+  </section>
+
+  <!-- ============ state 2: your choice ============ -->
+  <section class="state">
+    <h2><span>2</span>After you choose ETS</h2>
+    <p class="how">The switch turns purple and reads "Your choice". The panel compares your model with Auto's, so the cost of overriding is clear, and Auto is one click back.</p>
+    <div class="card">
+      <div class="choice">
+        <div class="seg"><button>Auto's choice</button><button class="on you">Your choice: ETS ▾</button></div>
+        <span class="hint">Auto would pick <b>Holt-Winters</b>. <a class="link" href="#">Back to Auto</a></span>
+      </div>
+      <div class="grid">
+        <div class="chartph" style="height:200px;margin:0">same scatter, ETS dot ringed in purple</div>
+        <div class="side">
+          <div class="kick" style="color:var(--you)">Your choice</div>
+          <h3>ETS (A,Ad,A) <span class="pill warn">Use with care</span></h3>
+          <div class="scores">
+            <div class="score"><small>Accuracy · backtests</small><b class="mono">0.62×</b><span>vs Auto's 0.61×</span></div>
+            <div class="score"><small>Accuracy · unseen data</small><b class="mono">0.74×</b><span>vs Auto's 0.78×, better</span></div>
+          </div>
+          <div class="youbox">Against Auto's choice: <b>2% more error on the backtests, 5% less on unseen data</b>. The difference isn't significant, so this is a fair choice.</div>
+          <div class="acts"><button class="btn primary">Export this forecast</button><button class="btn">Back to Auto</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ below the chart ============ -->
+  <section class="state">
+    <h2><span>3</span>Below the chart: everything else, closed until you open it</h2>
+    <p class="how">One row each. They always start closed on a new series; the page stops remembering an open fold, so nothing piles up. The model's parameters live in the first fold.</p>
+    <div class="fold"><span class="chev">▸</span><b>This model's details</b><span>parameters, equations, how it was fitted</span></div>
+    <div class="fold"><span class="chev">▸</span><b>All models, ranked</b><span>every measure, backtest and unseen-data scores, the table</span></div>
+    <div class="fold"><span class="chev">▸</span><b>How it was checked</b><span>each backtest, significance tests, shaded-range check, transforms, Trend flexibility</span></div>
+    <div class="fold"><span class="chev">▸</span><b>Background searches</b><span>AutoARIMA and DV-ARIMA progress and results</span></div>
+    <div class="fold"><span class="chev">▸</span><b>Notes on this series</b><span>findings and typical patterns</span></div>
+    <p class="gone">Moves off the top card into folds: <s>Peak / Low tiles</s> and the <s>Stationary?</s> tile (into "Notes on this series"), and the <s>"Does it work on new data?" bars</s> (now the two score tiles).</p>
+  </section>
+</main>
+</body>
+</html>

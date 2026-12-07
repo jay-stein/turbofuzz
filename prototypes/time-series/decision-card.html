@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Time Series: decision card mock-ups</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --panel-2: #f0f2f5; --border: #d8dde3; --border-subtle: #eceff2;
+    --text: #1c2430; --dim: #556170; --accent: #2563eb; --accent-soft: #dbe6ff;
+    --ok: #15803d; --ok-soft: #dcfce7; --warn: #b45309; --warn-soft: #fef3c7; --bad: #b42318; --bad-soft: #fde4e1;
+    --fc: #7c3aed; --fc-soft: #ede9fe;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 Inter, system-ui, sans-serif; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lede { color: var(--dim); margin: 0 0 8px; max-width: 820px; }
+  .rules { color: var(--dim); font-size: 13px; margin: 0 0 24px; padding-left: 18px; }
+  .opt { margin: 0 0 40px; }
+  .opt > h2 { font-size: 16px; margin: 0 0 2px; }
+  .opt > h2 span { display: inline-block; background: var(--text); color: #fff; border-radius: 4px; padding: 0 7px; margin-right: 6px; }
+  .opt > p.how { color: var(--dim); margin: 0 0 10px; font-size: 13px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; box-shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 4px 12px rgb(16 24 40 / 6%); }
+  .kick { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); font-weight: 600; }
+  .pill { display: inline-block; border-radius: 999px; padding: 2px 10px; font-weight: 600; font-size: 13px; }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .btn { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .link { color: var(--accent); font-size: 13px; text-decoration: none; }
+  .chartph { height: 120px; margin-top: 12px; border: 1px dashed var(--border); border-radius: 8px; display: grid; place-items: center; color: var(--dim); font-size: 13px; background: repeating-linear-gradient(90deg, transparent 0 40px, var(--border-subtle) 40px 41px); }
+  .pros { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; }
+  .pros div { background: var(--panel-2); border-radius: 6px; padding: 8px 10px; }
+  .pros b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); }
+
+  /* A: verdict banner */
+  .a-top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .a-model { font-size: 22px; font-weight: 700; }
+  .a-why { margin: 6px 0 12px; font-size: 15px; }
+  .checks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .check { border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px 10px; }
+  .check .q { font-size: 12px; color: var(--dim); }
+  .check .a { font-weight: 600; margin-top: 2px; }
+  .check .s { font-size: 12px; color: var(--dim); }
+  .check.ok { border-left: 4px solid var(--ok); } .check.warn { border-left: 4px solid var(--warn); } .check.unk { border-left: 4px solid #94a3b8; }
+  .a-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle); flex-wrap: wrap; gap: 8px; }
+  .a-fc { font-size: 13px; color: var(--dim); }
+  .a-fc b { color: var(--text); }
+
+  /* B: podium */
+  .b-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .podium { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 10px; }
+  .pod { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .pod.pick { border: 2px solid var(--accent); background: linear-gradient(var(--accent-soft), transparent 60%); }
+  .pod .role { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); font-weight: 600; }
+  .pod .nm { font-size: 17px; font-weight: 700; margin: 2px 0 8px; }
+  .pod dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 13px; }
+  .pod dt { color: var(--dim); } .pod dd { margin: 0; }
+  .pod .gap { margin-top: 8px; font-size: 12.5px; padding: 6px 8px; border-radius: 6px; background: var(--panel-2); }
+  .pod .btn { margin-top: 10px; width: 100%; }
+
+  /* C: scatter + decision side panel */
+  .c-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+  .c-side h3 { margin: 2px 0 4px; font-size: 20px; }
+  .c-side ul { list-style: none; padding: 0; margin: 10px 0; }
+  .c-side li { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); display: grid; grid-template-columns: 22px 1fr; font-size: 13.5px; }
+  .ic { font-weight: 700; } .ic.ok { color: var(--ok); } .ic.warn { color: var(--warn); } .ic.unk { color: #94a3b8; }
+  svg text { font: 11px Inter, system-ui, sans-serif; fill: var(--dim); }
+  .callout { margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: var(--warn-soft); color: #7c4a03; font-size: 13px; }
+
+  .vocab { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; font-size: 13.5px; }
+  .vocab table { border-collapse: collapse; width: 100%; }
+  .vocab td, .vocab th { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+  .vocab th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); }
+  s { color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Time Series · Forecast tab: a decision card on top</h1>
+  <p class="lede">Three layouts for the top of the Forecast tab. Each one answers, in order: <b>which model, how sure, why, what's the alternative, is the difference real.</b> The forecast numbers and chart come after the decision. Numbers are illustrative; the wording comes from today's verdict.</p>
+  <ul class="rules">
+    <li>One verdict word everywhere: <b>Reliable · Use with care · Can't judge yet</b>. "Good/Weaker/Poor on new data" and grade pills go.</li>
+    <li>One error unit up top: <b>× the simple method</b> (0.61× = 39% less error), plus the typical miss in the series' own units. MASE, RMSE etc. stay under "How it was checked".</li>
+    <li>"Lockbox", "held-back stretch" and "new data" all become <b>"unseen data"</b>.</li>
+  </ul>
+
+  <!-- ===================== A ===================== -->
+  <section class="opt">
+    <h2><span>A</span>Verdict banner: the four questions as tiles</h2>
+    <p class="how">Closest to today's badge, moved to the top and unfolded. Every check is visible with one plain answer. The alternative is one line.</p>
+    <div class="card">
+      <div class="kick">Recommended model</div>
+      <div class="a-top"><span class="a-model">Holt-Winters</span><span class="pill warn">Use with care</span><span style="color:var(--dim);font-size:13px">picked by Auto on accuracy (MASE) · <a class="link" href="#">use another model ▾</a></span></div>
+      <p class="a-why">39% less error than the simple method, and it held up on unseen data. The shaded range hasn't been tested yet.</p>
+      <div class="checks">
+        <div class="check ok"><div class="q">Beats a simple method?</div><div class="a">Yes · 0.61×</div><div class="s">39% less error than Simple smoothing over 9 backtests</div></div>
+        <div class="check warn"><div class="q">Best available?</div><div class="a">Close call</div><div class="s">ETS is 2% behind; the gap isn't significant (p = 0.41)</div></div>
+        <div class="check ok"><div class="q">Holds on unseen data?</div><div class="a">Yes · 0.78×</div><div class="s">Kept most of its edge on the last stretch, never used to pick</div></div>
+        <div class="check unk"><div class="q">Can you trust the shaded range?</div><div class="a">Not tested yet</div><div class="s">Needs 3 more backtests; treat it as a rough guide</div></div>
+      </div>
+      <div class="a-foot">
+        <span class="a-fc">Forecast: about <b class="mono">2.41M</b> a month for 12 months, likely <b class="mono">1.9M–2.9M</b> · typical miss <b class="mono">±310k</b> (8%)</span>
+        <span><button class="btn">Compare all models ↓</button> <button class="btn primary">Export this forecast</button></span>
+      </div>
+    </div>
+    <div class="chartph">chart (as today)</div>
+    <div class="pros"><div><b>Good for</b>Analysts who want every check answered in one look; least change from today.</div><div><b>Weak on</b>The alternative is one line, and there's no picture of the trade-off; that's still the scatter further down.</div></div>
+  </section>
+
+  <!-- ===================== B ===================== -->
+  <section class="opt">
+    <h2><span>B</span>Podium: the pick beside its two real alternatives</h2>
+    <p class="how">Shows the choice as a choice: the pick, the closest rival, and the simplest model that's nearly as good. Each card answers the same questions, so you compare across.</p>
+    <div class="card">
+      <div class="b-head"><div><div class="kick">Which model?</div><b style="font-size:16px">Holt-Winters, but ETS is a close call</b> <span class="pill warn">Use with care</span></div><a class="link" href="#">All 10 models ↓</a></div>
+      <div class="podium">
+        <div class="pod pick">
+          <div class="role">Recommended · Auto's pick</div>
+          <div class="nm">Holt-Winters</div>
+          <dl><dt>Error vs simple</dt><dd class="mono">0.61× <span style="color:var(--ok)">(−39%)</span></dd>
+              <dt>Unseen data</dt><dd class="mono">0.78× · held up</dd>
+              <dt>Typical miss</dt><dd class="mono">±310k (8%)</dd>
+              <dt>Shaded range</dt><dd>not tested yet</dd>
+              <dt>Simplicity</dt><dd>●●●○○ 4 parameters</dd></dl>
+          <button class="btn primary">Using this · Export</button>
+        </div>
+        <div class="pod">
+          <div class="role">Closest rival</div>
+          <div class="nm">ETS (A,Ad,A)</div>
+          <dl><dt>Error vs simple</dt><dd class="mono">0.62× (−38%)</dd>
+              <dt>Unseen data</dt><dd class="mono">0.74× · held up better</dd>
+              <dt>Typical miss</dt><dd class="mono">±316k (8%)</dd>
+              <dt>Shaded range</dt><dd>not tested yet</dd>
+              <dt>Simplicity</dt><dd>●●○○○ 5 parameters</dd></dl>
+          <div class="gap">Gap to the pick: <b>2%, not significant</b> (p = 0.41). Either is a fair choice.</div>
+          <button class="btn">Use ETS instead</button>
+        </div>
+        <div class="pod">
+          <div class="role">Simplest that's nearly as good</div>
+          <div class="nm">Seasonal naive + drift</div>
+          <dl><dt>Error vs simple</dt><dd class="mono">0.70× (−30%)</dd>
+              <dt>Unseen data</dt><dd class="mono">0.71× · held up</dd>
+              <dt>Typical miss</dt><dd class="mono">±352k (9%)</dd>
+              <dt>Shaded range</dt><dd>not tested yet</dd>
+              <dt>Simplicity</dt><dd>●●●●● 1 parameter</dd></dl>
+          <div class="gap">13% more error, but almost nothing to overfit, and it was <b>best on unseen data</b>.</div>
+          <button class="btn">Use this instead</button>
+        </div>
+      </div>
+      <div class="a-foot"><span class="a-fc">Forecast with the pick: about <b class="mono">2.41M</b> a month for 12 months, likely <b class="mono">1.9M–2.9M</b></span><a class="link" href="#">How it was checked ↓</a></div>
+    </div>
+    <div class="chartph">chart (as today)</div>
+    <div class="pros"><div><b>Good for</b>Making the trade-off obvious: accuracy vs simplicity vs unseen data, side by side. Overriding is one click.</div><div><b>Weak on</b>Takes the most height. Three cards can look alike when the models really are close.</div></div>
+  </section>
+
+  <!-- ===================== C ===================== -->
+  <section class="opt">
+    <h2><span>C</span>Scatter first, with the decision beside it</h2>
+    <p class="how">Moves today's accuracy-vs-simplicity scatter from below the chart to the top, with a decision panel beside it. Click a dot and the panel answers for that model.</p>
+    <div class="card c-grid">
+      <div>
+        <div class="kick">Every model: error vs simplicity</div>
+        <svg viewBox="0 0 520 260" width="100%" role="img" aria-label="Scatter of models">
+          <line x1="50" y1="220" x2="510" y2="220" stroke="#d8dde3"/><line x1="50" y1="10" x2="50" y2="220" stroke="#d8dde3"/>
+          <line x1="50" y1="60" x2="510" y2="60" stroke="#94a3b8" stroke-dasharray="4 3"/><text x="505" y="54" text-anchor="end">simple method 1.00×</text>
+          <rect x="50" y="160" width="460" height="60" fill="#dcfce7" opacity=".5"/><text x="505" y="214" text-anchor="end">within the noise of the best</text>
+          <text x="280" y="250" text-anchor="middle">simpler →</text>
+          <text x="14" y="120" transform="rotate(-90 14 120)" text-anchor="middle">← less error</text>
+          <g><circle cx="150" cy="185" r="9" fill="#2563eb"/><text x="164" y="182" style="fill:#1c2430;font-weight:600">Holt-Winters · pick</text></g>
+          <circle cx="110" cy="182" r="7" fill="#7c3aed"/><text x="70" y="172">ETS</text>
+          <circle cx="440" cy="172" r="7" fill="#15803d"/><text x="440" y="160" text-anchor="middle">Seasonal naive + drift</text>
+          <circle cx="80" cy="150" r="6" fill="#94a3b8"/><text x="88" y="146">AutoARIMA</text>
+          <circle cx="200" cy="130" r="6" fill="#94a3b8"/><text x="208" y="126">Theta</text>
+          <circle cx="70" cy="110" r="6" fill="#94a3b8"/><text x="78" y="106">Trend, seasons, drivers</text>
+          <circle cx="470" cy="60" r="6" fill="#94a3b8"/>
+        </svg>
+      </div>
+      <div class="c-side">
+        <div class="kick">Recommended</div>
+        <h3>Holt-Winters <span class="pill warn">Use with care</span></h3>
+        <div style="color:var(--dim);font-size:13px">Auto's pick on accuracy (MASE) · <a class="link" href="#">judge by another measure</a></div>
+        <ul>
+          <li><span class="ic ok">✓</span><span><b>Beats the simple method:</b> 39% less error (0.61×)</span></li>
+          <li><span class="ic ok">✓</span><span><b>Holds on unseen data:</b> 0.78×, kept most of its edge</span></li>
+          <li><span class="ic warn">≈</span><span><b>Close call:</b> ETS is 2% behind, not a real difference (p = 0.41)</span></li>
+          <li><span class="ic unk">?</span><span><b>Shaded range:</b> not tested yet, a rough guide</span></li>
+        </ul>
+        <div class="callout">Three models sit in the green band. Pick the simplest one you can explain; the error won't tell them apart.</div>
+        <div style="margin-top:12px;display:flex;gap:8px"><button class="btn primary">Export this forecast</button><button class="btn">How it was checked ↓</button></div>
+      </div>
+    </div>
+    <div class="chartph">chart (as today), then the forecast numbers</div>
+    <div class="pros"><div><b>Good for</b>Seeing at once whether the choice matters: one dot far ahead vs a cluster in the noise band. Reuses the scatter you already chose (2026-12-04).</div><div><b>Weak on</b>A chart needs a moment to read; less direct for someone who just wants "which one and how sure".</div></div>
+  </section>
+
+  <section class="opt">
+    <h2>Shared by all three: one vocabulary</h2>
+    <div class="vocab"><table>
+      <tr><th>Today</th><th>Becomes</th></tr>
+      <tr><td><s>Good / Weaker / Poor on new data</s> · <s>grade pills</s> · Reliable / Use with care / Can't judge yet</td><td><b>Reliable · Use with care · Can't judge yet</b>, one word for the pick, everywhere</td></tr>
+      <tr><td><s>Lockbox check</s> · <s>held-back stretch</s> · <s>New data</s> · <s>Unseen fold</s></td><td><b>Unseen data</b></td></tr>
+      <tr><td>0.61× · MASE 0.84 · RMSE 4,145,691 · WAPE 8%</td><td>Top: <b>0.61× the simple method</b> + <b>typical miss in units</b>. The rest only under "How it was checked"</td></tr>
+      <tr><td>Deep check significance (folded)</td><td><b>"Close call" / "real difference"</b> on the top card</td></tr>
+    </table></div>
+  </section>
+</main>
+</body>
+</html>
