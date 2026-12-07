@@ -57,6 +57,10 @@ test("DV-ARIMA follows AutoARIMA in the background and joins as its own row, kee
   await expect(ranked.locator("tr[data-arima='dv']")).toBeVisible({ timeout: 200_000 });
   await expect(ranked.locator("tr[data-arima='arima']")).toBeVisible();
   await expect(page.locator("[data-ref=answer] g.ts-pt[data-pcard=dv]")).toHaveCount(1);
+  // They share a column and often an order, so the scatter names each by the search that found it.
+  const labels = page.locator("[data-ref=pickSvg] .ts-pk-lab, [data-ref=pickSvg] .ts-pk-tag-n");
+  await expect(labels.filter({ hasText: /^DV-ARIMA/ })).toHaveCount(1);
+  await expect(labels.filter({ hasText: /^AutoARIMA/ })).toHaveCount(1);
   // The button now shows the background run instead of starting a second one.
   await expect(page.locator(".ts-page [data-ref=arimaVoteBtn]")).toHaveText("Show DV-ARIMA");
   // Shown on the chart, it is also what the data table and the answer card name, not the page model.

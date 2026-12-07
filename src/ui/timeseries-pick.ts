@@ -205,7 +205,7 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
   const sp = shown ? pts.find((p) => p.c === shown) : undefined;
   let tagBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
   if (sp) {
-    const name = sp.c.name.length > 26 ? sp.c.name.slice(0, 24) + "…" : sp.c.name;
+    const full = sp.c.arima ? sp.c.tag : sp.c.name, name = full.length > 26 ? full.slice(0, 24) + "…" : full;
     const tw = Math.max(96, name.length * 7.2 + 20);
     // Above the dot, else below, centred or slid to one side: whichever covers the fewest other dots and whiskers.
     const covers = (x: number, y: number): number => pts.filter((q) => q !== sp && q.x > x - 8 && q.x < x + tw + 8 && Math.min(q.y, q.yh ?? q.y) < y + 44 && Math.max(q.y, q.yh ?? q.y) > y - 8).length;
@@ -243,9 +243,11 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
     if (c.ratio > top && !pinned.some((x) => Math.abs(x - p.x) < 40)) { pinned.push(p.x); g += `<text class="ts-pk-tick" x="${p.x}" y="${p.y - 8}" text-anchor="middle">↑ ${c.ratio.toFixed(1)}×</text>`; }
     g += `<circle class="ts-pk-hit" cx="${p.x}" cy="${p.y}" r="13"/></g>`;
     o += g;
-    if (!(isShown || c === best || c === simple)) continue;
+    // The two ARIMA runs share a column and often an order, so each is always named by the search that found it.
+    if (!(isShown || c === best || c === simple || c.arima)) continue;
     // The shown model's name is on its tag; beside the dot only its error.
-    const text = isShown ? `${c.ratio.toFixed(2)}×` : `${c.name.length > 26 && short ? c.name.slice(0, 24) + "…" : c.name} ${c.ratio.toFixed(2)}×`;
+    const nm = c.arima ? c.tag : c.name;
+    const text = isShown ? `${c.ratio.toFixed(2)}×` : `${nm.length > 26 && short ? nm.slice(0, 24) + "…" : nm} ${c.ratio.toFixed(2)}×`;
     const tw = text.length * 7;
     // Beside the dot on the roomier side first, then the other, then a step up or down.
     const sides = p.x < W - 170 ? [true, false] : [false, true];
@@ -264,23 +266,25 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
   return o + labels.map((l) => l.html).join("");
 }
 
+/** A model's name as the card shows it: the two ARIMA runs can land on the same order, so they lead with which search found them. */
+export const candName = (c: Cand): string => (c.arima ? `${c.tag}: ${c.name}` : c.name);
+
 /**
- * The bar at the top of the decision card: whether the forecast is Auto's choice or yours, a select to choose any
- * model, and how Auto chooses. list is lowest error first; shownId is the model on the chart.
+ * Step 2 at the top of the decision card, after Judge by: whether the forecast uses the auto-selected model or one
+ * you selected, a select for any model, and how Auto selects. list is lowest error first; shownId is the model on the chart.
  */
 export function choiceBarHtml(list: Cand[], shownId: string, picked: boolean, autoName: string, metricLabel: string): string {
-  const opts = `<option value=""${picked ? "" : " selected"} disabled>Choose a model…</option>`
-    + list.map((c) => `<option value="${escapeHtml(c.id)}"${picked && c.id === shownId ? " selected" : ""}>${escapeHtml(c.name)}, ${c.ratio.toFixed(2)}×</option>`).join("");
+  const opts = `<option value=""${picked ? "" : " selected"} disabled>Select a model yourself…</option>`
+    + list.map((c) => `<option value="${escapeHtml(c.id)}"${picked && c.id === shownId ? " selected" : ""}>${escapeHtml(candName(c))}, ${c.ratio.toFixed(2)}×</option>`).join("");
   const hint = picked
-    ? `Auto would pick <b>${escapeHtml(autoName)}</b>.`
-    : `Auto ranks every model on the backtests by <b>${escapeHtml(metricLabel)}</b> and takes the lowest error. <button type="button" class="ts-link" data-miss-metric="1">Judge by another measure</button>`;
-  return `<div class="ts-choicebar">
-    <div class="ts-choice-seg${picked ? " you" : ""}" role="group" aria-label="Which model forecasts">
-      <button type="button" data-ans-show="auto" data-ans-stay="1" aria-pressed="${!picked}">Auto's choice</button>
-      <select data-choose="1" aria-label="Choose a model yourself" title="Choose any model; Auto's choice is one click back">${opts}</select>
-    </div>
-    <span class="ts-choice-hint">${hint} Click any dot to forecast with it.</span>
-  </div>`;
+    ? `Auto would select <b>${escapeHtml(autoName)}</b>, the lowest error on <b>${escapeHtml(metricLabel)}</b>.`
+    : `Auto selects the model with the lowest error on the backtests, judged by <b>${escapeHtml(metricLabel)}</b>.`;
+  return `<span class="ts-model-ctl"><span class="ts-step" aria-hidden="true">2</span><span class="ts-step-lab">Model</span>
+    <span class="ts-choice-seg${picked ? " you" : ""}" role="group" aria-label="Which model forecasts">
+      <button type="button" data-ans-show="auto" data-ans-stay="1" aria-pressed="${!picked}">Auto-selected</button>
+      <select data-choose="1" aria-label="Select a model yourself" title="Select any model; the auto-selected one is one click back">${opts}</select>
+    </span></span>
+    <span class="ts-choice-hint">${hint} Click any dot to forecast with it.</span>`;
 }
 
 /** The scatter's frame: the question, how to read it, the figure and its legend, with the side panel beside it. HTML. */
@@ -309,28 +313,29 @@ function unseenWord(seen: number, held: number | null): string {
 
 /**
  * Beside the scatter, the decision: whose choice it is (Auto's or yours), its verdict, its two scores (backtests and
- * unseen data), the three checks behind the verdict, against Auto's choice when you overrode it, and the models worth
+ * unseen data), the three checks behind the verdict, against the auto-selected model when you overrode it, and the models worth
  * considering instead, each one click away. HTML.
  */
 export function decisionSideHtml(list: Cand[], shown: Cand, o: SideInfo): string {
   const best = list[0]!, simple = bestSimple(list), x = (v: number | null): string => (v !== null && Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
   const simpleWhat = (c: Cand): string => (o.note && o.note.key === c.key ? escapeHtml(o.note.text) : c.ratio <= best.ratio * 1.1 ? "Simplest that is good enough" : "The best of the simple models");
   const slipped = (c: Cand): boolean => c.held !== null && c.held > c.ratio * 1.05;
-  const go = (c: Cand, mark: string, cls: string, what: string): string => `<button type="button" class="ts-ghost ts-choice ${cls}" data-ans-show="${c.id}" data-ans-stay="1"><span><i aria-hidden="true">${mark}</i> ${escapeHtml(c.name)}, ${x(c.ratio)}</span><small>${what}</small></button>`;
+  const go = (c: Cand, mark: string, cls: string, what: string): string => `<button type="button" class="ts-ghost ts-choice ${cls}" data-ans-show="${c.id}" data-ans-stay="1"><span><i aria-hidden="true">${mark}</i> ${escapeHtml(candName(c))}, ${x(c.ratio)}</span><small>${what}</small></button>`;
   const others = [
     simple && simple !== shown ? go(simple, "★", "simple", simpleWhat(simple)) : "",
     best !== shown ? go(best, "◆", "best", slipped(best) ? "Lowest error, but clearly worse on unseen data" : "Lowest error on the backtests") : "",
-    o.picked && o.auto && o.auto !== shown && o.auto !== best && o.auto !== simple ? go(o.auto, "", "", "Auto's choice") : "",
+    o.picked && o.auto && o.auto !== shown && o.auto !== best && o.auto !== simple ? go(o.auto, "", "", "The auto-selected model") : "",
   ].join("");
   const v = shown.verdict;
   const pill = v ? ` <span class="ts-pill ${v.cls}">${escapeHtml(v.label)}</span>` : "";
   const vs = o.picked && o.auto && o.auto !== shown
-    ? `<div class="ts-dc-vs">Against Auto's choice, <b>${escapeHtml(o.auto.name)}</b>: ${lessMore(shown.ratio / o.auto.ratio)} on the backtests${shown.held !== null && o.auto.held !== null ? `, ${lessMore(shown.held / o.auto.held)} on unseen data` : ""}. <button type="button" class="ts-link" data-ans-show="auto" data-ans-stay="1">Back to Auto</button></div>`
+    ? `<div class="ts-dc-vs">Against the auto-selected model, <b>${escapeHtml(candName(o.auto))}</b>: ${lessMore(shown.ratio / o.auto.ratio)} on the backtests${shown.held !== null && o.auto.held !== null ? `, ${lessMore(shown.held / o.auto.held)} on unseen data` : ""}. <button type="button" class="ts-link" data-ans-show="auto" data-ans-stay="1">Back to Auto</button></div>`
     : `<p class="ts-why">${o.why}</p>`;
   const checks = v && v.answers.length > 1 ? `<ul class="ts-dc-checks">${v.answers.map((a) => `<li class="${a.cls}" title="${escapeHtml(a.text)}"><span>${escapeHtml(a.q)}</span><b>${escapeHtml(a.a)}</b></li>`).join("")}</ul>` : "";
   const noSimple = simple ? "" : '<p class="ts-note">No simple model does better than the benchmark (repeating the last cycle) here.</p>';
-  return `<div class="ts-dc-kick${o.picked ? " you" : ""}">${o.picked ? "Your choice" : "Auto's choice"}</div>
-    <div class="ts-dc-name">${escapeHtml(shown.name)}${pill}</div>
+  const name = shown.arima ? `${escapeHtml(shown.tag)} <small class="ts-mono">${escapeHtml(shown.name)}</small>` : escapeHtml(shown.name);
+  return `<div class="ts-dc-kick${o.picked ? " you" : ""}">${o.picked ? "Selected by you" : "Auto-selected model"}</div>
+    <div class="ts-dc-name">${name}${pill}</div>
     ${shown.plain ? `<p class="ts-dc-plain">${escapeHtml(shown.plain)}</p>` : ""}
     <div class="ts-dc-scores">
       <div><small>Accuracy · backtests</small><b class="ts-mono">${x(shown.ratio)}</b><span>${lessMore(shown.ratio)} than repeating the last ${escapeHtml(o.cycle)}, over ${o.folds} backtests</span></div>

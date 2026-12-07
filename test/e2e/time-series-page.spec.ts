@@ -382,7 +382,7 @@ test("the chart names the forecast model and how it did; Trend flexibility expla
   await expect(howto.locator("p")).toBeHidden();
   await howto.locator("summary").click();
   await expect(howto.locator("p")).toContainText(/Each dot is a model.+benchmark/);
-  await expect(answer.locator(".ts-pick-side")).toContainText(/Auto's choice.+Accuracy · backtests.+Accuracy · unseen data/s);
+  await expect(answer.locator(".ts-pick-side")).toContainText(/Auto-selected model.+Accuracy · backtests.+Accuracy · unseen data/s);
   await expect(answer.locator(".ts-pk-ring")).toHaveCount(1);
   await expect(answer.locator(".ts-pk-tag")).toContainText("FORECASTING");
   await expect(answer.locator(".ts-pk-dot.best")).toHaveCount(1);
@@ -639,12 +639,12 @@ test("the verdict says why Auto chose its model, and the scatter picks another i
   await expect(answer.locator(`g.ts-pt.shown[data-pcard="${id}"]`)).toHaveCount(1);
   await expect(badge).toContainText("picked by you");
   // The panel says it is your choice and weighs it against Auto's; the why line gives way to that comparison.
-  await expect(answer.locator(".ts-dc-kick")).toHaveText("Your choice");
-  await expect(answer.locator(".ts-dc-vs")).toContainText("Against Auto's choice");
+  await expect(answer.locator(".ts-dc-kick")).toHaveText("Selected by you");
+  await expect(answer.locator(".ts-dc-vs")).toContainText("Against the auto-selected model");
   await expect(why).toHaveCount(0);
   // Back to Auto undoes it.
   await answer.getByRole("button", { name: "Back to Auto" }).click();
-  await expect(answer.locator(".ts-dc-kick")).toHaveText("Auto's choice");
+  await expect(answer.locator(".ts-dc-kick")).toHaveText("Auto-selected model");
   await expect(why).not.toContainText("Picked by you");
   // The Model select in the toolbar says Auto, and choosing a model there does what a click on its dot does.
   const modelSel = page.locator(".ts-page [data-ref=modelSel]");
@@ -751,19 +751,21 @@ test("the decision card says whose choice the model is, its two scores, and the 
   await expect(card.locator(".ts-ac-statmore")).toHaveCount(0);
   await stat.getByRole("button", { name: "The tests ▾" }).click();
   await expect(card.locator(".ts-ac-statmore")).toContainText("KPSS on the raw series, level");
-  // The decision comes first: Auto's choice, with its error on the backtests and on unseen data, each over the benchmark's.
-  await expect(card.getByRole("button", { name: "Auto's choice" })).toHaveAttribute("aria-pressed", "true");
+  // Step 1 is the measure, at the top of the card, not assumed out of sight.
+  await expect(card.locator(".ts-decide-head").getByLabel("Judge by")).toHaveValue("mase");
+  // The decision comes first: the auto-selected model, with its error on the backtests and on unseen data, each over the benchmark's.
+  await expect(card.getByRole("button", { name: "Auto-selected" })).toHaveAttribute("aria-pressed", "true");
   const side = card.locator(".ts-pick-side");
-  await expect(side.locator(".ts-dc-kick")).toHaveText("Auto's choice");
+  await expect(side.locator(".ts-dc-kick")).toHaveText("Auto-selected model");
   await expect(side.locator(".ts-dc-scores b")).toHaveText([/^\d\.\d\d×$/, /^(\d\.\d\d×|–)$/]);
   await expect(side.locator(".ts-dc-checks li")).toHaveCount(3);
   // Choosing another model says so, compares it with Auto's, and Auto is one click back.
   await card.locator("select[data-choose]").selectOption({ index: 2 });
-  await expect(side.locator(".ts-dc-kick")).toHaveText("Your choice");
-  await expect(side.locator(".ts-dc-vs")).toContainText(/Against Auto's choice, .+ on the backtests/);
-  await expect(card.locator(".ts-choice-hint")).toContainText("Auto would pick");
-  await card.getByRole("button", { name: "Auto's choice" }).click();
-  await expect(side.locator(".ts-dc-kick")).toHaveText("Auto's choice");
+  await expect(side.locator(".ts-dc-kick")).toHaveText("Selected by you");
+  await expect(side.locator(".ts-dc-vs")).toContainText(/Against the auto-selected model, .+ on the backtests/);
+  await expect(card.locator(".ts-choice-hint")).toContainText("Auto would select");
+  await card.getByRole("button", { name: "Auto-selected" }).click();
+  await expect(side.locator(".ts-dc-kick")).toHaveText("Auto-selected model");
   // Peak and low are on the chart; the card no longer repeats them.
   await expect(card).not.toContainText("Peak");
   const [download] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Export this forecast" }).click()]);

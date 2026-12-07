@@ -29,6 +29,11 @@ export const TEMPLATE = `
   <div class="ts-work">
     <div class="ts-stage">
       <section class="ts-card ts-answer-card" data-ref="answerCard" aria-label="Choose a model" hidden>
+        <div class="ts-decide-head">
+          <div class="ts-ctl ts-ctl-key ts-judge"><span class="ts-step" aria-hidden="true">1</span><label for="ts-metric">Judge by</label><select id="ts-metric" class="ts-select ts-select-key" data-ref="metricSel" title="The error measure that ranks the models and picks the auto-selected model. Choose the one that matches what the forecast is for.">${METRIC_KEYS.map((k) => `<option value="${k}">${METRIC_INFO[k].label}: ${METRIC_INFO[k].tag}${k === "mase" ? " (default)" : ""}</option>`).join("")}</select><button type="button" class="ts-help-btn" data-ref="metricHelp" aria-expanded="false" title="Which measure to judge by, and what this one means on this series">Which one?</button></div>
+          <div class="ts-decide-model" data-ref="choice"></div>
+        </div>
+        <div class="ts-metric-exp" data-ref="metricExp" aria-live="polite" hidden></div>
         <div class="ts-answer" data-ref="answer"></div>
         <div data-ref="answerLine"></div>
       </section>
@@ -53,7 +58,6 @@ export const TEMPLATE = `
           <div class="ts-tb" data-for="forecast" hidden>
             <div class="ts-ctl"><span>Forecast ahead</span><div class="ts-stepper"><button type="button" data-ref="hMinus" aria-label="Forecast less far ahead">&minus;</button><span class="ts-stepnum"><input type="number" class="ts-num" data-ref="hNum" min="1" step="1" aria-label="How far ahead to forecast"><span class="ts-numunit" data-ref="hUnit"></span></span><button type="button" data-ref="hPlus" aria-label="Forecast further ahead">+</button></div></div>
             <div class="ts-ctl ts-ctl-key"><label for="ts-model">Model</label><select id="ts-model" class="ts-select ts-select-key" data-ref="modelSel" title="The model the chart forecasts with. Auto picks it from the backtests."></select></div>
-            <div class="ts-ctl ts-ctl-key"><label for="ts-metric">Judge by</label><select id="ts-metric" class="ts-select ts-select-key" data-ref="metricSel" title="The error measure that ranks the models and picks the Auto model, the line on the chart">${METRIC_KEYS.map((k) => `<option value="${k}">${METRIC_INFO[k].label}: ${METRIC_INFO[k].tag}${k === "mase" ? " (default)" : ""}</option>`).join("")}</select><button type="button" class="ts-help-btn" data-ref="metricHelp" aria-expanded="false" title="Which measure to judge by, and what this one means on this series">Which one?</button></div>
             <button type="button" class="ts-more-btn" data-ref="moreBtn" aria-expanded="false" title="Quick spans, bands, drivers and the training window"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 5.5h8M15 5.5h2M3 14.5h2M9 14.5h8"/><circle cx="13" cy="5.5" r="2"/><circle cx="7" cy="14.5" r="2"/></svg><span>More settings</span><svg class="ts-more-chev" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
             <div class="ts-more" data-ref="moreBox" hidden>
             <div class="ts-ctl"><span>Quick spans</span><div class="ts-seg" data-ref="hPresets" role="group" aria-label="How far ahead"></div><span class="ts-note" data-ref="hMax"></span></div>
@@ -67,7 +71,6 @@ export const TEMPLATE = `
             <span class="ts-note">Built from every complete hour and day in the data, whatever the grain above.</span>
           </div>
         </div>
-        <div class="ts-metric-exp" data-ref="metricExp" aria-live="polite" hidden></div>
         <div class="ts-card-head">
           <div class="ts-legend" data-ref="legend"></div>
           <div class="ts-head-actions">

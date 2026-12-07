@@ -24,7 +24,7 @@ import { MODES, TEMPLATE } from "./timeseries-template.js";
 import { fillBoard } from "./timeseries-flexrow.js";
 import { forecastLineHtml, missLine, summarise } from "./timeseries-answer.js";
 import { applyDataCss } from "./dom.js";
-import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, metricGuideHtml, percentErrorCaution, choiceBarHtml, decisionSideHtml, pickShellHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
+import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, metricGuideHtml, percentErrorCaution, candName, choiceBarHtml, decisionSideHtml, pickShellHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
@@ -2044,7 +2044,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (list.length === 0) { box.innerHTML = ""; pick = null; return; }
     pick = { s, M, list };
     const label = METRIC_INFO[ui.metric].label, shown = shownCand(s, list) ?? list[0]!, auto = autoCand(M, list);
-    box.innerHTML = choiceBarHtml(list, shown.id, ui.model !== "auto" || arimaPicked(), auto?.name ?? MODEL_INFO[M.auto[ui.metric].pick].name, label) + pickShellHtml(label, cycleWord(s), M.origins.length, M.lockbox)
+    ref("choice").innerHTML = choiceBarHtml(list, shown.id, ui.model !== "auto" || arimaPicked(), auto ? candName(auto) : MODEL_INFO[M.auto[ui.metric].pick].name, label);
+    box.innerHTML = pickShellHtml(label, cycleWord(s), M.origins.length, M.lockbox)
       + (arimaLive() && !["mase", "mae", "wape"].includes(ui.metric) ? `<p class="ts-note ts-answer-note">AutoARIMA is scored on MASE, MAE and WAPE only, so it is not on the plot for ${label}.</p>` : "");
     drawPick();
     renderPickSide(s, M, list);

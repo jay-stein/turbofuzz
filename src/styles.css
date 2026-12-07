@@ -16904,7 +16904,14 @@ button.qp-tile:hover {
    then the forecast in one line (timeseries-answer.ts). */
 .ts-answer-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
 .ts-answer-card .ts-mono { font-size: inherit; }
-.ts-choicebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
+/* Step 1 Judge by, step 2 Model, then how Auto selects: one row above the scatter */
+.ts-decide-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
+.ts-decide-model { display: contents; }
+.ts-judge, .ts-model-ctl { display: inline-flex; align-items: center; gap: 8px; }
+.ts-decide-head .ts-judge label, .ts-decide-head .ts-step-lab { font-weight: 650; font-size: 13.5px; color: var(--text); text-transform: none; letter-spacing: 0; }
+.ts-decide-head .ts-step { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; background: var(--text); color: var(--panel); font: 700 11.5px/1 var(--font, inherit); flex: none; text-transform: none; }
+.ts-choice-hint { flex-basis: 100%; }
+.ts-answer-card .ts-dc-name small { flex-basis: 100%; font-size: 12.5px; font-weight: 500; color: var(--ts-dim); }
 .ts-choice-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .ts-choice-seg > button, .ts-choice-seg > select { border: 0; background: var(--panel); color: var(--text); font: inherit; font-size: 13.5px; padding: 7px 12px; cursor: pointer; }
 .ts-choice-seg > select { border-left: 1px solid var(--border); max-width: 300px; }
