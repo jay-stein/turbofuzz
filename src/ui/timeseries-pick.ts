@@ -135,7 +135,7 @@ export function simplerNote(M: ModelRun, mk: MetricKey): { key: ModelKey; text: 
   const alt = simplerAlternative(M, mk, M.auto[mk].pick);
   if (!alt) return null;
   const gap = alt.gap <= 0 ? `${Math.round(-alt.gap * 100)}% less error` : `within ${Math.max(1, Math.round(alt.gap * 100))}% of its error`;
-  return { key: alt.key, text: `About as accurate as ${MODEL_INFO[M.auto[mk].pick].name} (${gap}${alt.heldBetter ? ", better on the held-back stretch" : ""}) and simpler: a fair pick if you want simple (on benchmarks, about 2% less accurate on average)` };
+  return { key: alt.key, text: `About as accurate as ${MODEL_INFO[M.auto[mk].pick].name} (${gap}${alt.heldBetter ? ", better on unseen data" : ""}) and simpler: a fair pick if you want simple (on benchmarks, about 2% less accurate on average)` };
 }
 function whyAuto(M: ModelRun, mk: MetricKey, nm: (k: ModelKey) => string): string {
   const a = M.auto[mk];
@@ -149,9 +149,9 @@ function whyAuto(M: ModelRun, mk: MetricKey, nm: (k: ModelKey) => string): strin
     case "none": t = `Auto starts from ${nm("comb")}, an average of three smoothing models, and no other model beat it in the backtests.`; break;
     case "short": t = `There is too little history to test any model, so Auto uses ${nm("comb")}, the safest default.`; break;
     case "nolock": t = `${nm(r!)} had ${gain}% less error in the backtests, but there are too few of them to keep a stretch back to confirm it, ${kept}.`; break;
-    case "lock": t = `${nm(r!)} had ${gain}% less error in the backtests, but on the held-back stretch it did worse (${x(heldRatio(M, r!, mk))} against ${x(heldRatio(M, "comb", mk))}), ${kept}.`; break;
-    case "dm": t = `${nm(r!)} won in the backtests and on the held-back stretch, but by too little to rule out luck (a significance test), ${kept}.`; break;
-    case "won": t = `${nm(r!)} won in the backtests and on the held-back stretch, and a significance test says the win is real, so it replaced ${nm("comb")}.`; break;
+    case "lock": t = `${nm(r!)} had ${gain}% less error in the backtests, but on unseen data it did worse (${x(heldRatio(M, r!, mk))} against ${x(heldRatio(M, "comb", mk))}), ${kept}.`; break;
+    case "dm": t = `${nm(r!)} won in the backtests and on unseen data, but by too little to rule out luck (a significance test), ${kept}.`; break;
+    case "won": t = `${nm(r!)} won in the backtests and on unseen data, and a significance test says the win is real, so it replaced ${nm("comb")}.`; break;
   }
   return t;
 }
@@ -165,7 +165,7 @@ function starPath(x: number, y: number): string {
 
 /**
  * The scatter at its real size W × H: every model as a dot, backtest error (up) against complexity tier (across),
- * a whisker to its held-back error (amber when worse there), a ring on the model on the chart, a diamond on the
+ * a ring on a stalk for its error on unseen data (amber when worse there), a ring on the model on the chart, a diamond on the
  * lowest error, a star on the best simple model. list is lowest error first; shown is the id on the chart.
  */
 export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number): string {
@@ -232,8 +232,9 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
     const c = p.c, id = c.id, isShown = c === shown;
     const worse = p.yh !== null && c.held! > c.ratio * 1.05;
     const cls = isShown ? "shown" : c === simple ? "simple" : "";
-    let g = `<g class="ts-pt ${cls}" tabindex="0" role="button" data-pcard="${id}" data-ans-show="${id}" data-ans-stay="1" data-errs="Backtest ${c.ratio.toFixed(2)}× · held-back ${c.held !== null ? `${c.held.toFixed(2)}×` : "not tested"}" aria-label="${escapeHtml(c.name)}: ${c.ratio.toFixed(2)} times the error of repeating the last cycle${c.held !== null ? `, ${c.held.toFixed(2)} on held-back data` : ""}. Show on the chart.">`;
-    if (p.yh !== null) g += `<line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x}" x2="${p.x}" y1="${p.y}" y2="${p.yh}"/><line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x - 4}" x2="${p.x + 4}" y1="${p.yh}" y2="${p.yh}"/>`;
+    let g = `<g class="ts-pt ${cls}" tabindex="0" role="button" data-pcard="${id}" data-ans-show="${id}" data-ans-stay="1" data-errs="Backtests ${c.ratio.toFixed(2)}× · unseen data ${c.held !== null ? `${c.held.toFixed(2)}×` : "not tested"}" aria-label="${escapeHtml(c.name)}: ${c.ratio.toFixed(2)} times the error of repeating the last cycle${c.held !== null ? `, ${c.held.toFixed(2)} on unseen data` : ""}. Forecast with it.">`;
+    // Its error on unseen data: a ring at the end of a stalk from the dot, amber when clearly worse there.
+    if (p.yh !== null) g += `<line class="ts-pk-whisk${worse ? " warn" : ""}" x1="${p.x}" x2="${p.x}" y1="${p.y}" y2="${p.yh}"/><circle class="ts-pk-unseen${worse ? " warn" : ""}" cx="${p.x}" cy="${p.yh}" r="4.5"/>`;
     if (isShown) g += `<circle class="ts-pk-ring" cx="${p.x}" cy="${p.y}" r="15"/>`;
     g += c === best ? `<path class="ts-pk-dot best" d="M${p.x} ${p.y - 7}L${p.x + 7} ${p.y}L${p.x} ${p.y + 7}L${p.x - 7} ${p.y}Z"/>`
       : c === simple ? `<path class="ts-pk-dot simple" d="${starPath(p.x, p.y)}"/>`
@@ -264,23 +265,79 @@ export function pickSvg(list: Cand[], shown: Cand | null, W: number, H: number):
 }
 
 /**
- * Beside the scatter: why the chart shows this model (why: HTML), then the other good choices one click away, the
- * best simple model and the lowest-error one, each with what it is good for.
+ * The bar at the top of the decision card: whether the forecast is Auto's choice or yours, a select to choose any
+ * model, and how Auto chooses. list is lowest error first; shownId is the model on the chart.
  */
-export function pickSideHtml(list: Cand[], shown: Cand, why: string, backToAuto: boolean, note: { key: ModelKey; text: string } | null): string {
-  const best = list[0]!, simple = bestSimple(list);
-  const simpleWhat = (c: Cand): string => (note && note.key === c.key ? escapeHtml(note.text) : c.ratio <= best.ratio * 1.1 ? "Simplest that is good enough" : "The best of the simple models");
-  const x = (v: number | null): string => (v !== null && Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
+export function choiceBarHtml(list: Cand[], shownId: string, picked: boolean, autoName: string, metricLabel: string): string {
+  const opts = `<option value=""${picked ? "" : " selected"} disabled>Choose a model…</option>`
+    + list.map((c) => `<option value="${escapeHtml(c.id)}"${picked && c.id === shownId ? " selected" : ""}>${escapeHtml(c.name)}, ${c.ratio.toFixed(2)}×</option>`).join("");
+  const hint = picked
+    ? `Auto would pick <b>${escapeHtml(autoName)}</b>.`
+    : `Auto ranks every model on the backtests by <b>${escapeHtml(metricLabel)}</b> and takes the lowest error. <button type="button" class="ts-link" data-miss-metric="1">Judge by another measure</button>`;
+  return `<div class="ts-choicebar">
+    <div class="ts-choice-seg${picked ? " you" : ""}" role="group" aria-label="Which model forecasts">
+      <button type="button" data-ans-show="auto" data-ans-stay="1" aria-pressed="${!picked}">Auto's choice</button>
+      <select data-choose="1" aria-label="Choose a model yourself" title="Choose any model; Auto's choice is one click back">${opts}</select>
+    </div>
+    <span class="ts-choice-hint">${hint} Click any dot to forecast with it.</span>
+  </div>`;
+}
+
+/** The scatter's frame: the question, how to read it, the figure and its legend, with the side panel beside it. HTML. */
+export function pickShellHtml(metricLabel: string, cycle: string, folds: number, lockbox: boolean): string {
+  return `<div class="ts-pick">
+      <div class="ts-pick-plot"><div class="ts-pick-head"><b>Every model: error against simplicity</b><details class="ts-howto"><summary>How to read this</summary><p>Each dot is a model: lower is less error in the backtests, judged by <b>${escapeHtml(metricLabel)}</b>, as a multiple of the benchmark's (repeating the last ${escapeHtml(cycle)}, 1.00×). The ring on a stalk is its error on unseen data${lockbox ? ": the last stretch, kept aside and never used to rank or pick" : ""}. The backtests forecast ${folds} earlier stretches of your own history the model had not seen. Complexity runs from benchmarks to blends by how hard a model is to explain and check, not by how many values it fits. Hover a dot for its fitted values; click it to forecast with it.</p></details></div>
+        <div class="ts-pick-fig"><svg class="ts-pick-svg" data-ref="pickSvg" role="group" aria-label="Backtest error of each model against how complex it is"></svg></div>
+        <div class="ts-pick-legend"><span><i class="ts-lg-dot"></i>error on the backtests</span><span><i class="ts-lg-unseen"></i>error on unseen data</span><span><i class="ts-lg-unseen warn"></i>clearly worse on unseen data</span><span><i class="ts-lg-best">◆</i>lowest error</span><span><i class="ts-lg-simple">★</i>best simple model</span><span><i class="ts-lg-base"></i>benchmark (repeating the last ${escapeHtml(cycle)}) = 1.00×</span></div>
+      </div>
+      <aside class="ts-pick-side" data-ref="pickSide"></aside>
+    </div>`;
+}
+
+/** What the decision panel needs beyond the list: Auto's own choice, the reason it gave, and the backtests behind it. */
+export type SideInfo = { auto: Cand | null; picked: boolean; why: string; note: { key: ModelKey; text: string } | null; cycle: string; folds: number };
+
+/** "39% less error" or "8% more error", from a ratio of errors. */
+const lessMore = (r: number): string => { const p = Math.round(Math.abs(1 - r) * 100); return p === 0 ? "the same error" : `${p}% ${r < 1 ? "less" : "more"} error`; };
+
+/** What its unseen-data score means next to its backtest score, in a few words. */
+function unseenWord(seen: number, held: number | null): string {
+  if (held === null || !Number.isFinite(held)) return "Not tested: too little history to keep a stretch unseen";
+  if (!(seen < 1) || held >= 1) return `${lessMore(held)} than the benchmark on the last stretch: no edge there`;
+  return 1 - held >= (1 - seen) / 2 ? `${lessMore(held)} on the last stretch, never used to pick: it held up` : `${lessMore(held)} on the last stretch: it kept only some of its edge`;
+}
+
+/**
+ * Beside the scatter, the decision: whose choice it is (Auto's or yours), its verdict, its two scores (backtests and
+ * unseen data), the three checks behind the verdict, against Auto's choice when you overrode it, and the models worth
+ * considering instead, each one click away. HTML.
+ */
+export function decisionSideHtml(list: Cand[], shown: Cand, o: SideInfo): string {
+  const best = list[0]!, simple = bestSimple(list), x = (v: number | null): string => (v !== null && Number.isFinite(v) ? `${v.toFixed(2)}×` : "–");
+  const simpleWhat = (c: Cand): string => (o.note && o.note.key === c.key ? escapeHtml(o.note.text) : c.ratio <= best.ratio * 1.1 ? "Simplest that is good enough" : "The best of the simple models");
   const slipped = (c: Cand): boolean => c.held !== null && c.held > c.ratio * 1.05;
-  const go = (c: Cand, mark: string, cls: string, what: string): string => `<button type="button" class="ts-ghost ts-choice ${cls}" data-ans-show="${c.id}"><span><i aria-hidden="true">${mark}</i> ${escapeHtml(c.name)}, ${x(c.ratio)}</span><small>${what}</small></button>`;
+  const go = (c: Cand, mark: string, cls: string, what: string): string => `<button type="button" class="ts-ghost ts-choice ${cls}" data-ans-show="${c.id}" data-ans-stay="1"><span><i aria-hidden="true">${mark}</i> ${escapeHtml(c.name)}, ${x(c.ratio)}</span><small>${what}</small></button>`;
   const others = [
     simple && simple !== shown ? go(simple, "★", "simple", simpleWhat(simple)) : "",
-    best !== shown ? go(best, "◆", "best", slipped(best) ? "Lowest error, but slipped on held-back data" : "Lowest error") : "",
-    backToAuto ? '<button type="button" class="ts-ghost ts-choice" data-ans-show="auto"><span>Back to Auto</span></button>' : "",
+    best !== shown ? go(best, "◆", "best", slipped(best) ? "Lowest error, but clearly worse on unseen data" : "Lowest error on the backtests") : "",
+    o.picked && o.auto && o.auto !== shown && o.auto !== best && o.auto !== simple ? go(o.auto, "", "", "Auto's choice") : "",
   ].join("");
+  const v = shown.verdict;
+  const pill = v ? ` <span class="ts-pill ${v.cls}">${escapeHtml(v.label)}</span>` : "";
+  const vs = o.picked && o.auto && o.auto !== shown
+    ? `<div class="ts-dc-vs">Against Auto's choice, <b>${escapeHtml(o.auto.name)}</b>: ${lessMore(shown.ratio / o.auto.ratio)} on the backtests${shown.held !== null && o.auto.held !== null ? `, ${lessMore(shown.held / o.auto.held)} on unseen data` : ""}. <button type="button" class="ts-link" data-ans-show="auto" data-ans-stay="1">Back to Auto</button></div>`
+    : `<p class="ts-why">${o.why}</p>`;
+  const checks = v && v.answers.length > 1 ? `<ul class="ts-dc-checks">${v.answers.map((a) => `<li class="${a.cls}" title="${escapeHtml(a.text)}"><span>${escapeHtml(a.q)}</span><b>${escapeHtml(a.a)}</b></li>`).join("")}</ul>` : "";
   const noSimple = simple ? "" : '<p class="ts-note">No simple model does better than the benchmark (repeating the last cycle) here.</p>';
-  return `<div class="ts-pick-kick">Why ${escapeHtml(shown.name)}</div><p class="ts-why">${why}</p>`
-    + (others || noSimple ? `<div class="ts-pick-kick">Other good choices</div>${noSimple}<div class="ts-pick-go">${others}</div>` : "");
+  return `<div class="ts-dc-kick${o.picked ? " you" : ""}">${o.picked ? "Your choice" : "Auto's choice"}</div>
+    <div class="ts-dc-name">${escapeHtml(shown.name)}${pill}</div>
+    ${shown.plain ? `<p class="ts-dc-plain">${escapeHtml(shown.plain)}</p>` : ""}
+    <div class="ts-dc-scores">
+      <div><small>Accuracy · backtests</small><b class="ts-mono">${x(shown.ratio)}</b><span>${lessMore(shown.ratio)} than repeating the last ${escapeHtml(o.cycle)}, over ${o.folds} backtests</span></div>
+      <div><small>Accuracy · unseen data</small><b class="ts-mono">${x(shown.held)}</b><span>${unseenWord(shown.ratio, shown.held)}</span></div>
+    </div>
+    ${vs}${checks}
+    ${others || noSimple ? `<div class="ts-pick-kick">Worth considering</div>${noSimple}<div class="ts-pick-go">${others}</div>` : ""}`;
 }
 
 export type SearchState = "done" | "running" | "waiting" | "failed";

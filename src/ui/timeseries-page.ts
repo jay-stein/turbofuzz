@@ -22,9 +22,9 @@ import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
 import { fillBoard } from "./timeseries-flexrow.js";
-import { answerCardHtml, missLine, sizeAnswerBars, summarise } from "./timeseries-answer.js";
+import { forecastLineHtml, missLine, summarise } from "./timeseries-answer.js";
 import { applyDataCss } from "./dom.js";
-import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, metricGuideHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
+import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, metricGuideHtml, percentErrorCaution, choiceBarHtml, decisionSideHtml, pickShellHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
 
 import { cite, openModelDetails } from "./timeseries-model-docs.js";
 import { PLAIN, trustVerdict, type Verdict } from "../data/timeseries/verdict.js";
@@ -1903,25 +1903,20 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const key = selectedModel(s, ui), f = key && s.futures ? s.futures[key] : null;
     return key && f ? { name: MODEL_INFO[key].name, mono: false, v: verdictFor(s, M, key), F: f.F, lo80: f.lo80, hi80: f.hi80, picked: ui.model !== "auto" } : null;
   }
-  /** The card above the chart: the forecast in words, and whether the model works on data it never saw (timeseries-answer). */
+  /** The decision card above the chart: the scatter and the choice (renderAnswer), then the forecast in one line (timeseries-answer). */
   let statOpen = false;
   function renderAnswerCard(s: TsSnapshot): void {
     const box = ref("answerCard"), M = models(), sf = M && s.futures && ui.mode === "forecast" ? shownModel(s, M) : null;
     const c = sf && M ? shownCand(s, candidates(s, M)) : null, key = selectedModel(s, ui);
     box.hidden = !M || !sf || !c || !key;
     if (!M || !sf || !c || !key) return;
-    const H = Math.min(M.H, sf.F.length), T = times(), g = s.A.g, F = sf.F, ar = arimaShown ? arimaRow(s, M, arimaShown) : null;
-    const { avg, lo, hi, pk, lw } = summarise(F, sf.lo80, sf.hi80, H), cyc = cycleWord(s);
+    const H = Math.min(M.H, sf.F.length), g = s.A.g, ar = arimaShown ? arimaRow(s, M, arimaShown) : null;
+    const { avg, lo, hi } = summarise(sf.F, sf.lo80, sf.hi80, H);
     const mae = ar ? ar.mae : M.models[key].metrics.mae, wape = ar ? ar.wape : M.models[key].metrics.wape;
-    box.innerHTML = answerCardHtml({
+    ref("answerLine").innerHTML = forecastLineHtml({
       noun: nounFor(g, 1), nouns: nounFor(g, 2), H, avg: compact(avg), lo: compact(lo), hi: compact(hi),
-      peak: { v: compact(F[pk]!), when: periodLabel(g, T[M.T + pk]!) }, low: { v: compact(F[lw]!), when: periodLabel(g, T[M.T + lw]!) },
-      miss: compact(mae), missPct: Number.isFinite(wape) ? `${(wape * 100).toFixed(wape < 0.1 ? 1 : 0)}%` : "",
-      model: sf.name, mono: sf.mono, who: sf.picked ? "picked by you" : ar ? "chosen by Auto: the lowest error once the ARIMA search finished" : "chosen by Auto",
-      bench: M.m <= 1 ? "repeat the last value" : /^\d/.test(cyc) ? `repeat the value from ${cyc} before` : `repeat the same ${nounFor(g, 1)} from last ${cyc}`,
-      benchName: M.m <= 1 ? "naive" : "seasonal naive", seen: c.ratio, held: c.held, folds: ar ? ar.of : M.models[key].folds.of, measure: METRIC_INFO[ui.metric].label, stat: s.stationarity, statOpen,
+      miss: compact(mae), missPct: Number.isFinite(wape) ? `${(wape * 100).toFixed(wape < 0.1 ? 1 : 0)}%` : "", stat: s.stationarity, statOpen,
     });
-    sizeAnswerBars(box);
   }
   /** The ranked table's AutoARIMA row while it searches, or why it has no result. */
   function arimaStatusRow(span: number): string {
@@ -2037,9 +2032,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   /** What the scatter last drew, so a resize can redraw it without recomputing. */
   let pick: { s: TsSnapshot; M: ModelRun; list: Cand[] } | null = null;
   /**
-   * Pick a forecast: every model as a dot, backtest error (up) against complexity (across), with a whisker to its
-   * error on the held-back stretch, so a model that won the backtests and slipped on unseen data shows it at a
-   * glance. Beside it, the model on the chart, with the lowest-error and best simple models one click away.
+   * The decision card's body: whose choice it is (Auto's or yours) with a select for any model, then every model as a
+   * dot, backtest error (up) against complexity (across), with a ring for its error on unseen data, so a model that won
+   * the backtests and slipped on unseen data shows it at a glance. Beside it, the decision panel (timeseries-pick).
    */
   function renderAnswer(s: TsSnapshot, M: ModelRun, list: Cand[]): void {
     const box = ref("answer");
@@ -2048,14 +2043,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (focused) pickFocus ??= focused;
     if (list.length === 0) { box.innerHTML = ""; pick = null; return; }
     pick = { s, M, list };
-    const cycle = cycleWord(s);
-    box.innerHTML = `<div class="ts-pick">
-      <div class="ts-pick-plot"><div class="ts-pick-head"><b>Most accurate, or simple and good enough?</b><details class="ts-howto"><summary>How to read this</summary><p>Each dot is a model: lower is less error in the backtests, judged by <b>${METRIC_INFO[ui.metric].label}</b>, as a multiple of the benchmark's (repeating the last ${cycle}, 1.00×). The whisker runs to its error on the held-back stretch${M.lockbox ? ", kept aside and never used to rank or pick" : ""}. The backtests forecast ${M.origins.length} earlier stretches of your own history the model had not seen. Complexity runs from benchmarks to blends by how hard a model is to explain and check, not by how many values it fits. Hover a dot for its fitted values; click it to forecast with it.</p></details></div>
-        <div class="ts-pick-fig"><svg class="ts-pick-svg" data-ref="pickSvg" role="group" aria-label="Backtest error of each model against how complex it is"></svg></div>
-        <div class="ts-pick-legend"><span><i class="ts-lg-ring"></i>forecasting with</span><span><i class="ts-lg-best">◆</i>lowest backtest error</span><span><i class="ts-lg-simple">★</i>best simple model</span><span><i class="ts-lg-whisk"></i>to held-back error</span><span><i class="ts-lg-whisk warn"></i>worse on held-back</span><span><i class="ts-lg-base"></i>benchmark (repeating the last ${cycle}) = 1.00×</span></div>
-      </div>
-      <aside class="ts-pick-side" data-ref="pickSide"></aside>
-    </div>${arimaLive() && !["mase", "mae", "wape"].includes(ui.metric) ? `<p class="ts-note ts-answer-note">AutoARIMA is scored on MASE, MAE and WAPE only, so it is not on the plot for ${METRIC_INFO[ui.metric].label}.</p>` : ""}`;
+    const label = METRIC_INFO[ui.metric].label, shown = shownCand(s, list) ?? list[0]!, auto = autoCand(M, list);
+    box.innerHTML = choiceBarHtml(list, shown.id, ui.model !== "auto" || arimaPicked(), auto?.name ?? MODEL_INFO[M.auto[ui.metric].pick].name, label) + pickShellHtml(label, cycleWord(s), M.origins.length, M.lockbox)
+      + (arimaLive() && !["mase", "mae", "wape"].includes(ui.metric) ? `<p class="ts-note ts-answer-note">AutoARIMA is scored on MASE, MAE and WAPE only, so it is not on the plot for ${label}.</p>` : "");
     drawPick();
     renderPickSide(s, M, list);
     renderSearchNote();
@@ -2077,8 +2067,10 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const ar = shown.arima && isArSlot(shown.id) ? arimaRow(s, M, shown.id) : null;
     const lead = !ar ? "" : arimaPicked() ? "Picked by you. " : "Auto switched to it: the ARIMA search finished with the lowest error of all. ";
     const why = ar ? `${lead}${escapeHtml(ar.verdict.sentence)} <button type="button" class="ts-link" data-arima-params="1" data-arima-open="1">Parameters</button>` : whyLineHtml(M, ui.metric, ui.model !== "auto");
-    side.innerHTML = pickSideHtml(list, shown, why, ui.model !== "auto" || arimaPicked(), simplerNote(M, ui.metric));
+    side.innerHTML = decisionSideHtml(list, shown, { auto: autoCand(M, list), picked: ui.model !== "auto" || arimaPicked(), why, note: simplerNote(M, ui.metric), cycle: cycleWord(s), folds: M.origins.length });
   }
+  /** Auto's own choice in the list: the ARIMA run it switched to, else its pick on the Judge by measure. */
+  const autoCand = (M: ModelRun, list: Cand[]): Cand | null => list.find((c) => c.id === (arimaAuto && arimaLive(arimaAuto) ? arimaAuto : M.auto[ui.metric].pick)) ?? null;
   /** Draws the scatter at the plot's real width; called on render and on resize. */
   function drawPick(): void {
     const svg = host.querySelector<SVGSVGElement>("[data-ref=pickSvg]");
@@ -2146,7 +2138,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
         <td><span class="ts-errtrack"><span class="ts-errbar" data-css="width:${Math.min(100, Math.max(3, (c.ratio / top) * 100)).toFixed(0)}%;opacity:${c.simple ? 0.45 : 0.85}"></span></span><span class="ts-ratio">${c.ratio.toFixed(2)}×</span></td>
         <td>${heldCell(c)}</td></tr>`;
     }).join("");
-    table.innerHTML = `<thead><tr><th>#</th><th>Model <small>click a row to see its forecast</small></th><th title="The model's ${METRIC_INFO[ui.metric].label} divided by that of repeating the last ${cycleWord(s)}: below 1× is better. Follows Judge by.">${METRIC_INFO[ui.metric].label}<br><small>vs repeating the last ${cycleWord(s)}</small></th><th title="One more stretch of history, kept aside and never used to rank or pick; the same measure">On held-back data</th></tr></thead><tbody>${rows}</tbody>`;
+    table.innerHTML = `<thead><tr><th>#</th><th>Model <small>click a row to see its forecast</small></th><th title="The model's ${METRIC_INFO[ui.metric].label} divided by that of repeating the last ${cycleWord(s)}: below 1× is better. Follows Judge by.">${METRIC_INFO[ui.metric].label}<br><small>vs repeating the last ${cycleWord(s)}</small></th><th title="One more stretch of history, kept aside and never used to rank or pick; the same measure">On unseen data</th></tr></thead><tbody>${rows}</tbody>`;
   }
   function renderBoard(): void {
     const s = snap as TsSnapshot, board = ref("board"), card = ref("modelCard");
@@ -2697,10 +2689,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   on("flex", "input", (e) => { const v = Number((e.target as HTMLInputElement).value); ref("flexOut").textContent = `${v} · ${v <= 3 ? "Stiff" : v >= 8 ? "Bendy" : "Medium"}`; });
   on("flex", "change", (e) => change({ flex: Number((e.target as HTMLInputElement).value) }, { fade: false }));
   on("flexCheck", "click", () => checkFlex());
-  /** The Under the hood cards start closed; a person's choice is remembered in this browser. */
-  const folds: Record<string, boolean> = { compare: false, compute: false, hood: false, notes: false };
-  const FOLD_BODY: Record<string, string> = { compare: "foldCompare", compute: "foldCompute", hood: "foldHood", notes: "foldNotes" };
-  try { Object.assign(folds, JSON.parse(localStorage.getItem("ts.forecast.folds.v3") || "{}")); } catch { /* storage unavailable */ }
+  /** The Under the hood cards start closed every time the page opens: the evidence is there when asked for, never in the way. */
+  const folds: Record<string, boolean> = { model: false, compare: false, compute: false, hood: false, notes: false };
+  const FOLD_BODY: Record<string, string> = { model: "foldModel", compare: "foldCompare", compute: "foldCompute", hood: "foldHood", notes: "foldNotes" };
   function applyFolds(): void {
     for (const b of host.querySelectorAll<HTMLButtonElement>(".ts-fold")) {
       const k = b.dataset.fold ?? "", open = !!folds[k];
@@ -2711,7 +2702,6 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   for (const b of host.querySelectorAll<HTMLButtonElement>(".ts-fold")) b.addEventListener("click", () => {
     const k = b.dataset.fold ?? "";
     folds[k] = !folds[k];
-    try { localStorage.setItem("ts.forecast.folds.v3", JSON.stringify(folds)); } catch { /* ignore */ }
     applyFolds();
     // The findings measure their two-line clamp when shown: a closed card has no height to measure.
     if (k === "notes" && folds[k]) invalidate("ui");
@@ -2721,10 +2711,9 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const a = (e.target as Element).closest<HTMLElement>("[data-ac]")?.dataset.ac, go = (el: Element | null): void => el?.scrollIntoView({ block: "start", behavior: "smooth" });
     if (a === "export") exportForecast();
     else if (a === "months") { if (!tableOpen) ref("tableBtn").click(); go(ref("tableWrap")); }
-    else if (a === "compare" || a === "hood") { folds[a] = true; applyFolds(); go(host.querySelector(`.ts-fold[data-fold=${a}]`)); }
-    else if (a === "why") go(ref("answer"));
     else if (a === "stat" && snap) { statOpen = !statOpen; renderAnswerCard(snap); }
   });
+  on("answerCard", "change", (e) => { const t = e.target as HTMLSelectElement; if (t.dataset.choose && t.value) chooseModel(t.value); });
   on("deepBtn", "click", () => runDeep());
   on("arimaBtn", "click", () => { arimaStopped = ""; runArima(false); });
   on("arimaVoteBtn", "click", () => { if (arimaLive("dv")) showArima("dv"); else runArima(true); });
@@ -2743,7 +2732,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   on("metricHelp", "click", () => { metricOpen = !metricOpen; const M = models(); if (snap && M) renderMetricExp(snap, M, selectedModel(snap, ui) as ModelKey); });
   on("moreBtn", "click", () => { const box = ref("moreBox"), open = box.hidden; box.hidden = !open; ref("moreBtn").setAttribute("aria-expanded", String(open)); });
   on("metricExp", "click", (e) => { const k = (e.target as Element).closest<HTMLElement>("[data-pick-metric]")?.dataset.pickMetric; if (k) { ref<HTMLSelectElement>("metricSel").value = k; uiChange({ metric: k as MetricKey }); invalidate("panel"); } });
-  on("modelSel", "change", () => { const k = ref<HTMLSelectElement>("modelSel").value; if (isArSlot(k)) showArima(k, false); else uiChange({ model: k as ModelKey | "auto" }); });
+  const chooseModel = (k: string): void => { if (isArSlot(k)) showArima(k, false); else uiChange({ model: k as ModelKey | "auto" }); };
+  on("modelSel", "change", () => chooseModel(ref<HTMLSelectElement>("modelSel").value));
   on("docsBtn", "click", () => openDocs(snap && selectedModel(snap, ui) || "auto"));
   on("guideBtn", "click", () => openModelGuide(Object.fromEntries(MODEL_KEYS.map((k) => [k, MODEL_INFO[k].name])) as Record<ModelKey, string>));
   on("hMinus", "click", () => { if (snap) change({ horizon: Math.max(1, snap.H - 1) }, { fade: false }); });
