@@ -373,7 +373,7 @@ test("the chart names the forecast model and how it did; Trend flexibility expla
   // The numbers behind the verdict are in the same card.
   const detail = page.locator(".ts-page [data-ref=heroDetail]");
   await expect(detail).toContainText(/repeating the last cycle at the same horizons, over \d+ backtest folds · MASE \d\.\d\d/);
-  await expect(detail).toContainText(/Lockbox check: picked on folds 1–\d+; on fold \d+, which the choice never saw, it ranked #\d of 8/);
+  await expect(detail).toContainText(/Unseen-data check: selected on backtests 1–\d+; on backtest \d+, kept unseen until the selection was made, it ranked #\d of 8/);
   // The scatter of every model on top, then every model in one list, lowest error first, the pick marked Auto.
   const answer = page.locator("[data-ref=answer]");
   await expect(answer.locator("g.ts-pt").first()).toBeVisible();

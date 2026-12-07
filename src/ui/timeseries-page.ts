@@ -1566,7 +1566,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     if (!M) return "Auto";
     const a = M.auto[ui.metric];
     if (M.autoPolicy === "backtest") return `Auto · backtest winner on ${METRIC_INFO[ui.metric].label}`;
-    return a.pick === "comb" ? "Auto · the combination (default)" : `Auto · beat the combination on folds, lockbox and significance`;
+    return a.pick === "comb" ? "Auto · the combination (default)" : `Auto · beat the combination on backtests, unseen data and significance`;
   }
   /** How the pick did on the lockbox fold, which the choice never saw. */
   function lockLine(M: ModelRun, key: ModelKey): string {
@@ -1577,7 +1577,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     const vd = snap ? verdictFor(snap, M, key) : null;
     const level = vd ? vd.level : "middling";
     const verdict = level === "holds" ? "Reliable: it beats the simple methods on data it never saw and its range held up" : level === "middling" ? `Use with care: ${vd?.why ?? "its edge over the simple methods is not clear"}` : level === "baseline" ? "The baseline every other model is measured against" : "Can't judge yet: too little history to hold a test back";
-    return `<div class="ts-badge-lock"><b>Lockbox check</b>: picked on folds 1–${R - 1}; on fold ${R}, which the choice never saw, it ranked <b>#${rank} of ${CORE_KEYS.length}</b> (${METRIC_INFO[mk].label} ${metricText(mk, v)})${beats}. ${verdict}.</div>`;
+    return `<div class="ts-badge-lock"><b>Unseen-data check</b>: selected on backtests 1–${R - 1}; on backtest ${R}, kept unseen until the selection was made, it ranked <b>#${rank} of ${CORE_KEYS.length}</b> (${METRIC_INFO[mk].label} ${metricText(mk, v)})${beats}. ${verdict}.</div>`;
   }
   let curve: { key: string; points: { flex: number; mase: number }[] } | null = null;
   let curveBusy = false;

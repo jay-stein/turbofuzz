@@ -255,7 +255,7 @@ export const TOPICS: Topic[] = [
       <p>Auto is the <b>Combination</b>. A rival replaces it only by passing three tests in turn, each on data the previous one did not decide:</p>
       <ol>
         <li>it scores better on the <b>selection folds</b> (all folds but the last) on the measure you ranked by;</li>
-        <li>it also scores better on the <b>lockbox fold</b>, the last one, held back from every choice;</li>
+        <li>it also scores better on <b>unseen data</b>: the last backtest, kept back from every selection;</li>
         <li>a <b>Diebold–Mariano test</b> [ref:dm] finds it more accurate than the Combination at the 5% level. The loss is each fold's mean absolute error; because folds overlap, the variance is Newey–West [ref:newey] with lag = overlap − 1, with the Harvey–Leybourne–Newbold small-sample correction [ref:hln] and a t distribution on n − 1 degrees of freedom. Fewer than three folds give no test, and the Combination stays.</li>
       </ol>
       <p>The model card names the step that stopped a rival, or the evidence that let it through.</p>
@@ -282,7 +282,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "backtest",
-    title: "Backtest, lockbox, scores and bands",
+    title: "Backtests, unseen data, scores and bands",
     html: `
       <p><b>Folds.</b> Up to ten forecast origins, spaced H/3 apart and ending H before the split, each forecasting H periods ahead from the history before it: time series cross-validation [ref:fpp3] (5.10) [ref:cv]. With an <i>expanding</i> window each fold trains on everything before its origin; with a <i>rolling</i> window on a fixed length (the first fold's), so older behaviour is forgotten.</p>
       <p><b>No leakage.</b> Smoothing weights and the ETS form are fitted on the history before the first fold, so no fold is scored on periods the choice was tuned on; MASE's scale is taken from the training data before the first fold [ref:mase]; the Auto pick is made on all folds but the last.</p>

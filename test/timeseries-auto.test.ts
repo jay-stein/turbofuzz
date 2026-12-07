@@ -17,7 +17,7 @@ test("with a season of 24 or less, Auto defaults to the Combination and says why
   for (const a of Object.values(s.models.auto)) {
     assert.ok(a.why.length > 20);
     if (a.pick === "comb") assert.match(a.why, /Combination/);
-    else assert.match(a.why, /replaced the Combination: it led .* selection folds and on the lockbox fold, and a Diebold-Mariano test/);
+    else assert.match(a.why, /replaced the Combination: it led .* backtests and on unseen data, and a Diebold-Mariano test/);
   }
   assert.equal(s.models.best, s.models.auto.mase.pick);
   // The Combination is the plain average of its three members.
