@@ -118,11 +118,11 @@ export const TEMPLATE = `
         <div class="ts-hood-detail" data-ref="heroDetail"></div>
         <span class="ts-note" data-ref="boardNote"></span>
         <div class="ts-boardwrap"><table class="ts-board" data-ref="board"></table></div>
-        <div class="ts-flexbox">
-          <div class="ts-ctl"><label>Trend flexibility</label><input type="range" data-ref="flex" min="1" max="10" step="1" aria-label="Trend flexibility"><output data-ref="flexOut"></output><span class="ts-note">trend, seasons and drivers model (and the Blend)</span><button class="ts-ghost" type="button" data-ref="flexCheck" title="Backtest every setting from 1 to 10 on the same folds: a validation curve">Check every setting</button></div>
+        <div data-ref="flexPark" hidden><div class="ts-flexbox" data-ref="flexBox">
+          <div class="ts-ctl"><label>Trend flexibility</label><input type="range" data-ref="flex" min="1" max="10" step="1" aria-label="Trend flexibility"><output data-ref="flexOut"></output><span class="ts-note">this model only, and the Blend that uses it; no other model changes</span><button class="ts-ghost" type="button" data-ref="flexCheck" title="Backtest every setting from 1 to 10 on the same folds: a validation curve">Check every setting</button></div>
           <p class="ts-flexnote" data-ref="flexNote"></p>
           <div class="ts-flexcurve" data-ref="flexCurve" hidden></div>
-        </div>
+        </div></div>
         <dl class="ts-modelcard" data-ref="modelCard"></dl>
         </div>
         <button class="ts-fold" type="button" data-fold="compute" aria-expanded="false"><span class="ts-fold-chev" aria-hidden="true"></span><svg class="ts-fold-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5A3 3 0 0 0 6.3 4.3 3.5 3.5 0 0 0 4 8a3.5 3.5 0 0 0 .8 2.3A3.6 3.6 0 0 0 4 12.5a3.5 3.5 0 0 0 2 3.2A3.2 3.2 0 0 0 9 19.5a3 3 0 0 0 3-2.2V5.5Z"/><path d="M12 5.5a3 3 0 0 1 5.7-1.2A3.5 3.5 0 0 1 20 8a3.5 3.5 0 0 1-.8 2.3 3.6 3.6 0 0 1 .8 2.2 3.5 3.5 0 0 1-2 3.2 3.2 3.2 0 0 1-3 3.8 3 3 0 0 1-3-2.2V5.5Z"/><path d="M8 9.5a2 2 0 0 1 2-1M16 9.5a2 2 0 0 0-2-1M8 14a2.2 2.2 0 0 0 2.2 1.2M16 14a2.2 2.2 0 0 1-2.2 1.2"/></svg><b>Background searches</b><span class="ts-note" data-ref="computeNote">AutoARIMA, then DV-ARIMA and the Deep check, run by themselves; each joins the ranking when it finishes</span></button>

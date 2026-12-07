@@ -16540,6 +16540,10 @@ button.qp-tile:hover {
 .ts-badge-body { color: var(--ts-dim); margin-top: 2px; }
 /* Trend flexibility: what it does, and the validation curve */
 .ts-flexbox { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+/* In the board, under the trend, seasons and drivers row: indented, wraps, and not a clickable model row */
+.ts-board tbody tr.ts-flexrow { cursor: default; background: none; }
+.ts-board tr.ts-flexrow > td { white-space: normal; padding: 0 8px 10px 24px; }
+.ts-flexrow .ts-flexbox { margin: 0; padding: 8px 10px; background: var(--panel-2); }
 .ts-flexnote { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ts-dim); }
 .ts-flexnote b { color: var(--text); }
 .ts-flexcurve { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: flex-start; margin-top: 10px; }

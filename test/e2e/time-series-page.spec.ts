@@ -390,6 +390,11 @@ test("the chart names the forecast model and how it did; Trend flexibility expla
   await expect(compact.locator("tr[data-model] .ts-autotag")).toHaveCount(1);
   await expect(page.locator("[data-ref=board] thead")).toContainText("Unseen fold");
   await expect(page.locator(".ts-page [data-ref=flexNote]")).toContainText(/ridge \(L2\) penalty of λ = /);
+  // Trend flexibility sits in the board, in the row straight under the one model it changes, and survives a refit.
+  await expect(page.locator('[data-ref=board] tr[data-model="reg"] + tr.ts-flexrow [data-ref=flex]')).toBeVisible();
+  await page.locator("[data-ref=board] [data-ref=flex]").fill("8");
+  await expect(page.locator("[data-ref=board] [data-ref=flexOut]")).toHaveText("8 · Bendy");
+  await expect(page.locator('[data-ref=board] tr[data-model="reg"] + tr.ts-flexrow [data-ref=flex]')).toHaveValue("8", { timeout: 30_000 });
   await page.getByRole("button", { name: "Check every setting" }).click();
   const curve = page.locator(".ts-page [data-ref=flexCurve]");
   await expect(curve.locator("svg circle")).toHaveCount(10, { timeout: 30_000 });

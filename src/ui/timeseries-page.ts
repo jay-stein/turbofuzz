@@ -21,6 +21,7 @@ import { arimaCard, paramCard, type ParamCard } from "./timeseries-params.js";
 import { arimaHtml } from "./timeseries-arima-view.js";
 import { deepHtml } from "./timeseries-deep-view.js";
 import { MODES, TEMPLATE } from "./timeseries-template.js";
+import { fillBoard } from "./timeseries-flexrow.js";
 import { answerCardHtml, missLine, sizeAnswerBars, summarise } from "./timeseries-answer.js";
 import { applyDataCss } from "./dom.js";
 import { bestSimple, bgPillHtml, isArSlot, metricExpHtml, metricGuideHtml, percentErrorCaution, pickSideHtml, pickSvg, modelOptionsHtml, searchNoteHtml, simplerNote, whyLineHtml, type ArSlot, type BgJob, type Cand, type SearchState } from "./timeseries-pick.js";
@@ -2150,7 +2151,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   function renderBoard(): void {
     const s = snap as TsSnapshot, board = ref("board"), card = ref("modelCard");
     const M = models();
-    if (!M || !s.futures) { board.innerHTML = `<tbody><tr><td class="ts-emptycell">${"error" in s.models ? escapeHtml(s.models.error) : ""}</td></tr></tbody>`; card.innerHTML = ""; ref("boardCompact").innerHTML = ""; ref("metricExp").hidden = true; return; }
+    const fill = (html: string): void => fillBoard(board, ref("flexBox"), ref("flexPark"), html);
+    if (!M || !s.futures) { fill(`<tbody><tr><td class="ts-emptycell">${"error" in s.models ? escapeHtml(s.models.error) : ""}</td></tr></tbody>`); card.innerHTML = ""; ref("boardCompact").innerHTML = ""; ref("metricExp").hidden = true; return; }
     const sel = selectedModel(s, ui) as ModelKey, fut = s.futures;
     renderMetricExp(s, M, sel);
     const fullYard = sel === "sn" ? null : yardstickOf(s, M, sel).key;
@@ -2164,7 +2166,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
     for (const b of ref("trSeg").querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed", String(b.dataset.tr === s.cfg.transform));
     ref<HTMLSelectElement>("metricSel").value = mk;
     ref("boardNote").innerHTML = `Ranked by <b>${info.label}</b> (${info.short.toLowerCase()}), ${M.cv} window, ${M.origins.length} folds. Change the measure with Judge by, above the chart.`;
-    board.innerHTML = `<thead><tr><th>Model</th><th title="${info.short}: ${mk === "bias" ? "nearer zero is better" : "lower is better"}">${info.label} <small>${mk === "bias" ? "nearer 0 is better" : "lower is better"}</small></th><th>${heldMode ? "Held-out" : "Backtest"} error vs repeat-last-cycle</th><th>Grade</th><th title="Selection folds where it beat repeating the last cycle">Folds beaten</th>${M.lockbox ? `<th title="The last fold, held back: never used to rank or pick, so its score is not flattered by the choice">Unseen fold <small>${info.label}, rank</small></th>` : ""}<th>${heldMode ? "Held-out check" : "Band check"}</th></tr></thead><tbody>` +
+    fill(`<thead><tr><th>Model</th><th title="${info.short}: ${mk === "bias" ? "nearer zero is better" : "lower is better"}">${info.label} <small>${mk === "bias" ? "nearer 0 is better" : "lower is better"}</small></th><th>${heldMode ? "Held-out" : "Backtest"} error vs repeat-last-cycle</th><th>Grade</th><th title="Selection folds where it beat repeating the last cycle">Folds beaten</th>${M.lockbox ? `<th title="The last fold, held back: never used to rank or pick, so its score is not flattered by the choice">Unseen fold <small>${info.label}, rank</small></th>` : ""}<th>${heldMode ? "Held-out check" : "Band check"}</th></tr></thead><tbody>` +
       keys.map((k) => {
         const m = M.models[k], r = ratioOf(s, k), gd = grade(r, k), f = fut[k], v = size(k);
         const chk = f.held ? `${f.held.hit} of ${f.held.tot} inside 80%` : m.check ? `${m.check.hit} of ${m.check.tot} inside 80%` : "–";
@@ -2184,7 +2186,7 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
         return `<tr data-arima="${slot}" title="${slot === "arima" ? "Click for the parameters" : "Click to show it on the chart"}"><td><span class="ts-mname ts-mono">${escapeHtml(ar.label)}</span><button type="button" class="ts-info" data-info="autoarima" aria-label="How AutoARIMA works" title="How AutoARIMA works">ⓘ</button><span class="ts-auto">${slot === "arima" && arimaWho() === "run by you" ? "Run by you" : "Automatic"}</span><span class="ts-mmeth">${ar.dv ? "DV-ARIMA, AutoARIMA with the differencing chosen by a forecast vote" : "AutoARIMA, the textbook's automatic search"}; scored on these folds with its order held</span></td>
           <td>${mk === "mase" ? ar.mase.toFixed(2) : "<small>MASE only</small>"}</td><td>${ar.ratio.toFixed(2)}×</td><td><span class="ts-pill ${gd.cls}">${gd.text}</span></td><td>${ar.won} of ${ar.of}</td>${M.lockbox ? `<td>${ar.lockMase !== null ? `${ar.lockMase.toFixed(2)}${ar.rank !== null ? ` <small>#${ar.rank}</small>` : ""}` : "–"}</td>` : ""}<td>–</td></tr>`;
         }).join("");
-      })() + "</tbody>";
+      })() + "</tbody>");
     card.innerHTML = modelRows(s, sel, mk).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
     renderCompact();
   }
@@ -2692,7 +2694,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
   on("lastYear", "change", (e) => uiChange({ lastYear: (e.target as HTMLInputElement).checked }));
   on("showShift", "change", (e) => uiChange({ showShift: (e.target as HTMLInputElement).checked }));
   on("sens", "input", (e) => change({ sens: Number((e.target as HTMLInputElement).value) }, { fade: false }));
-  on("flex", "input", (e) => change({ flex: Number((e.target as HTMLInputElement).value) }, { fade: false }));
+  on("flex", "input", (e) => { const v = Number((e.target as HTMLInputElement).value); ref("flexOut").textContent = `${v} · ${v <= 3 ? "Stiff" : v >= 8 ? "Bendy" : "Medium"}`; });
+  on("flex", "change", (e) => change({ flex: Number((e.target as HTMLInputElement).value) }, { fade: false }));
   on("flexCheck", "click", () => checkFlex());
   /** The Under the hood cards start closed; a person's choice is remembered in this browser. */
   const folds: Record<string, boolean> = { compare: false, compute: false, hood: false, notes: false };
