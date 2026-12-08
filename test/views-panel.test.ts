@@ -238,7 +238,7 @@ test("adding a measure chooses the aggregate before adding", async () => {
   assert.ok(columnItem !== undefined, "the column list offers a submenu step");
   (columnItem as unknown as { click(): void }).click();
   const meanItem = [...doc.querySelectorAll(".context-menu .context-item")].find(
-    (item) => item.textContent === "Average (mean)",
+    (item) => item.textContent === "Average",
   );
   assert.ok(meanItem !== undefined, "the aggregate menu lists every option");
   (meanItem as unknown as { click(): void }).click();
@@ -1083,7 +1083,7 @@ test("removing the first of two values recomputes the view and shows the new tab
   (host.querySelector('button[aria-label="Add a value"]') as unknown as { click(): void }).click();
   const columnItem = [...doc.querySelectorAll(".context-menu .context-item")].find((item) => item.textContent === "amount …");
   (columnItem as unknown as { click(): void }).click();
-  const meanItem = [...doc.querySelectorAll(".context-menu .context-item")].find((item) => item.textContent === "Average (mean)");
+  const meanItem = [...doc.querySelectorAll(".context-menu .context-item")].find((item) => item.textContent === "Average");
   (meanItem as unknown as { click(): void }).click();
   await tick();
   assert.equal(host.querySelectorAll(".views-total td").length, 3, "one label and two value cells");
@@ -1295,7 +1295,7 @@ test("an unrenamed view's title follows its fields; a renamed one keeps its name
   const addMean = (): void => {
     (host.querySelector('button[aria-label="Add a value"]') as unknown as { click(): void }).click();
     (([...doc.querySelectorAll(".context-menu .context-item")].find((item) => item.textContent === "amount …")) as unknown as { click(): void }).click();
-    (([...doc.querySelectorAll(".context-menu .context-item")].find((item) => item.textContent === "Average (mean)")) as unknown as { click(): void }).click();
+    (([...doc.querySelectorAll(".context-menu .context-item")].find((item) => item.textContent === "Average")) as unknown as { click(): void }).click();
   };
   addMean();
   await tick();

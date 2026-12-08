@@ -1,11 +1,10 @@
 /**
  * The words for an aggregate, the same on the Pivot page, in the chart builder and in every chart
- * setting. "Average (mean)" says it in both voices: the plain one and the one a statistics
- * textbook uses.
+ * setting. Plain words: "Average", not "Average (mean)" (owner: people know what an average is).
  */
 const LABELS: Record<string, string> = {
   sum: "Sum",
-  mean: "Average (mean)",
+  mean: "Average",
   median: "Median",
   min: "Min",
   max: "Max",

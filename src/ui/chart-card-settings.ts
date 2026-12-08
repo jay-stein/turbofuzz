@@ -588,7 +588,7 @@ export function syncValueAggOptions(card: ChartCard): void {
   const meta = card.meta(card.config.valueColumn ?? -1);
   const options: [NonNullable<ChartCardConfig["valueAgg"]>, string][] =
     meta === undefined
-      ? [["mean", "Average (mean)"], ["sum", "Sum"]]
+      ? [["mean", "Average"], ["sum", "Sum"]]
       : meta.type === "boolean"
         ? [
             ["true", "True count"],
@@ -616,7 +616,7 @@ export function syncValueAggOptions(card: ChartCard): void {
                 ["mode", "Mode"],
               ]
             : [
-                ["mean", "Average (mean)"],
+                ["mean", "Average"],
                 ["sum", "Sum"],
                 ["median", "Median"],
                 ["min", "Min"],

@@ -118,7 +118,7 @@ export function buildPart1(card: ChartCard, root: HTMLElement, preset: Partial<C
     card.valueAggSelect = card.buildSelect("chart-picker chart-picker-small", "Aggregation");
     (
       [
-        ["mean", "Average (mean)"],
+        ["mean", "Average"],
         ["sum", "Sum"],
         ["median", "Median"],
         ["min", "Min"],

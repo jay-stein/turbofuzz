@@ -266,7 +266,7 @@ export function buildPart4(card: ChartCard, head: HTMLElement, more: HTMLButtonE
     for (const [value, label] of [
       ["count", "Rows"],
       ["sum", "Sum"],
-      ["mean", "Average (mean)"],
+      ["mean", "Average"],
       ["min", "Min"],
       ["max", "Max"],
     ] as const) {
@@ -414,7 +414,7 @@ export function buildPart5(card: ChartCard, field: (label: string, input: HTMLEl
     card.dotValuesWrap = dotField("Values", [card.dotValueMinInput, "to", card.dotValueMaxInput], "The value range the radii span: values outside it get the smallest or largest dot, so one extreme cannot shrink the rest");
     card.dotScaleWrap = dotField("Scale", [card.dotScaleSelect], "How value becomes radius");
     card.mapColorAggSelect = el("select", { class: "chart-picker chart-picker-small", "aria-label": "Colour of a place" }) as HTMLSelectElement;
-    for (const [value, label] of [["mean", "Average (mean)"], ["sum", "Sum"], ["min", "Min"], ["max", "Max"]] as const) {
+    for (const [value, label] of [["mean", "Average"], ["sum", "Sum"], ["min", "Min"], ["max", "Max"]] as const) {
       card.mapColorAggSelect.append(el("option", { value }, [label]) as HTMLOptionElement);
     }
     card.mapColorAggSelect.addEventListener("change", () => {

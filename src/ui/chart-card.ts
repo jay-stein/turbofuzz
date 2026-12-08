@@ -1200,7 +1200,7 @@ export class ChartCard {
   }
 
   /** Type-aware aggregation choices for the bound value column. */
-  /** The aggregation as a sentence has it: "Average of price", not the menu's "Average (mean)". */
+  /** The aggregation as a sentence has it: "Average of price", not the menu's bare "Average". */
   aggPhrase(): string {
     const label = this.valueAggSelect.selectedOptions[0]?.textContent ?? this.config.valueAgg ?? "Average";
     return label.replace(/ \(mean\)$/, "");

@@ -263,7 +263,7 @@ export function openChartSetupDialog(
         ["count", "Count of values"],
         ["distinct", "Distinct values"],
         ["sum", "Sum"],
-        ["mean", "Average (mean)"],
+        ["mean", "Average"],
         ["median", "Median"],
         ["min", "Min"],
         ["max", "Max"],
