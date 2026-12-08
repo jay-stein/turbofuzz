@@ -9380,11 +9380,13 @@ select.chart-number {
   text-align: center;
 }
 
+/* The whole column name, wrapped, never cut to "Cargo Weig…" (owner). The role tag ("Value") sits under the name, not beside it. */
+.chart-rail-field:has(> .chart-rail-role) { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 6px; }
+.chart-rail-field > .chart-rail-role { grid-column: 2; margin-left: 0; padding-left: 0; max-width: none; }
 .chart-rail-name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 /* The docked card: one headline, the plot, and settings beside it instead of over it. */
@@ -13685,7 +13687,9 @@ body:has(.th-filter-popover) .hint-callout {
 }
 
 .chart-add-field {
-  max-width: 220px;
+  max-width: 260px;
+  padding-block: 4px;
+  text-align: left;
 }
 
 /* A long column name must not turn a quick start into a paragraph. */
@@ -13702,10 +13706,11 @@ body:has(.th-filter-popover) .hint-callout {
   background: var(--accent-soft);
 }
 
+/* The whole column name, wrapped onto a second line when long, never cut off (owner). */
 .chart-add-field-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .chart-add-field-meta {
