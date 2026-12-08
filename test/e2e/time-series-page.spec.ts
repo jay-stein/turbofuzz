@@ -76,16 +76,28 @@ test("clicking a period filters the Table to it, shown as dates", async ({ page 
   await expect(page.locator(".filter-chip-label")).toContainText(/order_date · \d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}/);
 });
 
-test("several rows per date are called out as several series, with one-click fixes", async ({ page }) => {
+test("several rows per date are a calm note (a total is one series), with one-click splits", async ({ page }) => {
   await openPage(page);
   const banner = page.locator(".ts-mixed");
-  await expect(banner).toContainText("Several series in one line");
+  await expect(banner).toContainText("Each point is the total of several rows");
+  await expect(banner).toHaveClass(/ts-mixed-note/);
   await expect(banner).toContainText("holds 3 rows");
   await expect(banner).toContainText("one per player");
+  await expect(banner).toContainText("To follow one player instead");
+  // How the rows combine is the headline's word: the note does not offer sum or mean.
+  await expect(banner.getByRole("button", { name: /Average|Keep the/ })).toHaveCount(0);
   await expect(page.locator(".ts-strip")).toContainText("Frequency");
 
-  // Keeping the sum hides the banner for this choice only.
-  await banner.getByRole("button", { name: "Keep the sum" }).click();
+  // Last among rows at the same moment is arbitrary: the note turns into a warning.
+  await page.locator(".ts-tok[data-tok=agg]").click();
+  await page.locator(".ts-popover button", { hasText: /^last$/ }).first().click();
+  await expect(banner).toContainText("Each point keeps the last of several rows");
+  await expect(banner).not.toHaveClass(/ts-mixed-note/);
+  await page.locator(".ts-tok[data-tok=agg]").click();
+  await page.locator(".ts-popover button", { hasText: /^sum$/ }).first().click();
+
+  // Got it hides the note, and it stays hidden when the aggregation changes.
+  await banner.getByRole("button", { name: "Got it" }).click();
   await expect(banner).toBeHidden();
   await page.locator(".ts-tok[data-tok=agg]").click();
   await page.locator(".ts-popover button", { hasText: "mean" }).first().click();

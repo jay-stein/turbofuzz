@@ -20,7 +20,7 @@ test("rows from many places in one line: the page says so, suggests the column a
   await page.locator(".view-tabs button", { hasText: "Time Series" }).first().click();
   const banner = page.locator(".ts-page [data-ref=mixed]");
   await expect(banner).toBeVisible({ timeout: 20_000 });
-  await expect(banner).toContainText("Several series in one line");
+  await expect(banner).toContainText("of several rows");
   await expect(banner).toContainText("start station name");
   await expect(banner).toContainText("60 different");
   // The suggested values are buttons, with their row counts; the two-way flag is offered as another column to pick by.
@@ -63,7 +63,7 @@ test("the mixed-series notice is full size on Explore and a slim line on the oth
   await page.keyboard.press("Escape");
   await page.locator(".view-tabs button", { hasText: "Time Series" }).first().click();
   const banner = page.locator(".ts-page [data-ref=mixed]");
-  await expect(banner).toContainText("Several series in one line", { timeout: 20_000 });
+  await expect(banner).toContainText("of several rows", { timeout: 20_000 });
   await expect(banner).not.toHaveClass(/ts-mixed-slim/);
   await page.locator(".ts-modes [data-mode=forecast]").click();
   await expect(banner).toHaveClass(/ts-mixed-slim/);
