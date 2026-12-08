@@ -897,9 +897,11 @@ async function walk(page, set) {
   async function axesCheck(step, picks, type, change) {
     const made = await makeChart(page, picks, type);
     if (made.used === undefined) return add("INFO", set.name, step, `no chart to set axes on: ${made.refused ?? made.error}`);
-    const axes = card(page).locator('.chart-side-group[data-group="axes"]');
-    if ((await axes.count()) === 0) return add("FAIL", set.name, step, "no Axes section in the settings");
-    if (!(await axes.evaluate((node) => node.open))) await axes.locator("summary").click();
+    // Each axis's range sits in its X axis / Y axis box, folded under "Range and ticks".
+    const axes = card(page).locator(".chart-sidebar");
+    const folds = axes.locator(".chart-xy:not(.hidden) details.chart-axis-scale:not(.hidden)");
+    if ((await folds.count()) === 0) return add("FAIL", set.name, step, "no Range and ticks in the X axis / Y axis boxes");
+    for (const fold of await folds.all()) if (!(await fold.evaluate((node) => node.open))) await fold.locator("summary").click();
     await page.mouse.move(0, 0);
     const before = await signature(page);
     const problem = await change(axes).catch((error) => `stopped: ${String(error).split("\n")[0]}`);
