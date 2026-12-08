@@ -16,6 +16,7 @@ import type { Frame } from "./chart-card-types.js";
 import { refAxisTop, setRefAxis, setRefX } from "./chart-ref-lines.js";
 import { axesSet, axisLo, axisTicks, clipToPlot, dateTicks, drawTickMark, stepTicks, userDateTicks, userXRange, userXStep, valueBase, valueTop, valueY } from "./chart-axes.js";
 import { calcIsShare } from "./chart-calc.js";
+import { autoTiltChanged, slotLabels, startDraw, xTickText, yTickText } from "./chart-tick-angle.js";
 import { barFill, markColor, markKey, markLabelled } from "./chart-mark-colors.js";
 import { RANKED_BARS_ABOVE, SPLIT_AXIS_LIMIT, GROUP_LINE_LIMIT, KDE_SIGMA_BINS } from "./chart-card-types.js";
 import { disposePanels, drawPanelGrid, panelsOn } from "./chart-panels.js";
@@ -138,6 +139,13 @@ export function subtitle(card: ChartCard): string {
 }
 
 export function drawChart(card: ChartCard, ctx: CanvasRenderingContext2D, width: number, height: number, forExport = false): void {
+  startDraw(card);
+  drawChartOnce(card, ctx, width, height, forExport);
+  // Auto label angle: level X labels clashed (or no longer do), so draw again with room for the other.
+  if (autoTiltChanged(card)) drawChartOnce(card, ctx, width, height, forExport);
+}
+
+function drawChartOnce(card: ChartCard, ctx: CanvasRenderingContext2D, width: number, height: number, forExport: boolean): void {
   ctx.clearRect(0, 0, width, height);
   card.splitLegend = null;
   // An export draws on its own canvas: nothing from the last on-screen draw may place its lines.
@@ -516,7 +524,7 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(card.axisText(value), frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, card.axisText(value), y);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
@@ -688,16 +696,13 @@ export function drawSplitAggregate(card: ChartCard, ctx: CanvasRenderingContext2
     for (const tick of dateTicks(card, bucketTimes, room)) {
       const x = frame.left + (tick.index + 0.5) * slot;
       if (tick.mark === true) drawTickMark(ctx, frame, x, ui, tick.label !== "");
-      if (tick.label !== "") ctx.fillText(tick.label, x, frame.top + frame.plotH + 14 * ui);
+      if (tick.label !== "") xTickText(card, ctx, frame, tick.label, x, x, frame.top + frame.plotH + 14 * ui);
     }
   } else {
-    const step = Math.max(1, Math.ceil(buckets.length / 8));
-    for (let b = 0; b < buckets.length; b += step) {
-      ctx.fillText(
-        card.fit(ctx, buckets[b] ?? "", Math.max(16, slot * step - 4 * ui)),
-        frame.left + (b + 0.5) * slot,
-        frame.top + frame.plotH + 14 * ui,
-      );
+    const fit = slotLabels(card, ctx, ui, slot, buckets, Math.max(1, Math.ceil(buckets.length / 8)));
+    for (let b = 0; b < buckets.length; b += fit.step) {
+      const x = frame.left + (b + 0.5) * slot;
+      xTickText(card, ctx, frame, card.fit(ctx, buckets[b] ?? "", fit.width), x, x, frame.top + frame.plotH + 14 * ui);
     }
   }
   ctx.textAlign = "left";
@@ -907,7 +912,7 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(card.axisText(value), frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, card.axisText(value), y);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
@@ -1130,17 +1135,13 @@ export function drawViewAggregate(card: ChartCard, ctx: CanvasRenderingContext2D
     for (const tick of dateTicks(card, Array.from(axisTimes), room)) {
       const x = frame.left + (tick.index + 0.5) * slot;
       if (tick.mark === true) drawTickMark(ctx, frame, x, ui, tick.label !== "");
-      if (tick.label !== "") ctx.fillText(tick.label, x, frame.top + frame.plotH + 14 * ui);
+      if (tick.label !== "") xTickText(card, ctx, frame, tick.label, x, x, frame.top + frame.plotH + 14 * ui);
     }
   } else {
-    const step = Math.max(1, Math.ceil(n / 8));
-    for (let i = 0; i < n; i += step) {
-      const label = result.labels[i] ?? "";
-      ctx.fillText(
-        card.fit(ctx, label, Math.max(16, slot * step - 4 * ui)),
-        frame.left + (i + 0.5) * slot,
-        frame.top + frame.plotH + 14 * ui,
-      );
+    const fit = slotLabels(card, ctx, ui, slot, result.labels.slice(0, n), Math.max(1, Math.ceil(n / 8)));
+    for (let i = 0; i < n; i += fit.step) {
+      const x = frame.left + (i + 0.5) * slot;
+      xTickText(card, ctx, frame, card.fit(ctx, result.labels[i] ?? "", fit.width), x, x, frame.top + frame.plotH + 14 * ui);
     }
   }
   ctx.textAlign = "left";
@@ -1462,7 +1463,7 @@ export function drawSeries(card: ChartCard, ctx: CanvasRenderingContext2D, frame
       drawTickMark(ctx, frame, x, ui, tick.label !== "");
       if (tick.label === "") continue;
       const half = ctx.measureText(tick.label).width / 2;
-      ctx.fillText(tick.label, Math.min(frame.left + frame.plotW - half, Math.max(frame.left + half, x)), frame.top + frame.plotH + 16 * ui);
+      xTickText(card, ctx, frame, tick.label, x, Math.min(frame.left + frame.plotW - half, Math.max(frame.left + half, x)));
     }
   } else if (calendarAxis) {
     // Ticks on calendar boundaries across the whole range, not just three raw dates.
@@ -1475,7 +1476,7 @@ export function drawSeries(card: ChartCard, ctx: CanvasRenderingContext2D, frame
     for (const tick of dateTicks(card, times, room)) {
       const x = frame.left + ((times[tick.index]! - min) / tickSpan) * frame.plotW;
       const half = ctx.measureText(tick.label).width / 2;
-      ctx.fillText(tick.label, Math.min(frame.left + frame.plotW - half, Math.max(frame.left + half, x)), frame.top + frame.plotH + 16 * ui);
+      xTickText(card, ctx, frame, tick.label, x, Math.min(frame.left + frame.plotW - half, Math.max(frame.left + half, x)));
     }
     ctx.textAlign = "left";
   }
@@ -1487,28 +1488,20 @@ export function drawSeries(card: ChartCard, ctx: CanvasRenderingContext2D, frame
       const label = formatTick(value, tickKind, tickSpan);
       const x = frame.left + ((value - min) / tickSpan) * frame.plotW;
       const half = ctx.measureText(label).width / 2;
-      ctx.fillText(label, Math.min(frame.left + frame.plotW - half, Math.max(frame.left + half, x)), frame.top + frame.plotH + 16 * ui);
+      xTickText(card, ctx, frame, label, x, Math.min(frame.left + frame.plotW - half, Math.max(frame.left + half, x)));
     }
     ctx.textAlign = "left";
   }
   const minLabel = formatTick(min, tickKind, tickSpan);
-  if (!calendarAxis && stepped === null) ctx.fillText(minLabel, frame.left, frame.top + frame.plotH + 16 * ui);
+  if (!calendarAxis && stepped === null) xTickText(card, ctx, frame, minLabel, frame.left);
   // On narrow cards the midpoint label collides with the edge labels.
   if (!calendarAxis && stepped === null && frame.plotW >= 220 * (ui / 1.25)) {
     const midLabel = formatTick(mid, tickKind, tickSpan);
-    ctx.fillText(
-      midLabel,
-      frame.left + frame.plotW / 2 - ctx.measureText(midLabel).width / 2,
-      frame.top + frame.plotH + 16 * ui,
-    );
+    xTickText(card, ctx, frame, midLabel, frame.left + frame.plotW / 2, frame.left + frame.plotW / 2 - ctx.measureText(midLabel).width / 2);
   }
   const maxLabel = formatTick(max, tickKind, tickSpan);
   if (!calendarAxis && stepped === null) {
-    ctx.fillText(
-      maxLabel,
-      frame.left + frame.plotW - 4 * ui - ctx.measureText(maxLabel).width,
-      frame.top + frame.plotH + 16 * ui,
-    );
+    xTickText(card, ctx, frame, maxLabel, frame.left + frame.plotW, frame.left + frame.plotW - 4 * ui - ctx.measureText(maxLabel).width);
   }
   if (hasOverflow) {
     const overflowLabel = `> ${formatTick(max, tickKind, tickSpan)}`;
@@ -1555,7 +1548,7 @@ export function drawCountAxis(card: ChartCard, ctx: CanvasRenderingContext2D, fr
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(formatCount(value), frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, formatCount(value), y);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
@@ -1660,7 +1653,7 @@ export function drawGroupedHistogram(card: ChartCard, ctx: CanvasRenderingContex
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(`${Math.round(value * 100)}%`, frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, `${Math.round(value * 100)}%`, y);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
@@ -1697,19 +1690,11 @@ export function drawGroupedHistogram(card: ChartCard, ctx: CanvasRenderingContex
   const histTickKind: "histogram" | AxisFormat = axisKindFor(meta.type) ?? "histogram";
   const histTickSpan = max - min;
   const mid = (min + max) / 2;
-  ctx.fillText(formatTick(min, histTickKind, histTickSpan), frame.left, frame.top + frame.plotH + 16 * ui);
+  xTickText(card, ctx, frame, formatTick(min, histTickKind, histTickSpan), frame.left);
   const midLabel = formatTick(mid, histTickKind, histTickSpan);
-  ctx.fillText(
-    midLabel,
-    frame.left + frame.plotW / 2 - ctx.measureText(midLabel).width / 2,
-    frame.top + frame.plotH + 16 * ui,
-  );
+  xTickText(card, ctx, frame, midLabel, frame.left + frame.plotW / 2, frame.left + frame.plotW / 2 - ctx.measureText(midLabel).width / 2);
   const maxLabel = formatTick(max, histTickKind, histTickSpan);
-  ctx.fillText(
-    maxLabel,
-    frame.left + frame.plotW - 4 * ui - ctx.measureText(maxLabel).width,
-    frame.top + frame.plotH + 16 * ui,
-  );
+  xTickText(card, ctx, frame, maxLabel, frame.left + frame.plotW, frame.left + frame.plotW - 4 * ui - ctx.measureText(maxLabel).width);
 
   // Hover over a bin: the curve nearest the pointer, alone: its share of its own rows there and the count.
   const binStep = (max - min) / bins;
@@ -1801,19 +1786,11 @@ export function drawGroupedLines(card: ChartCard, ctx: CanvasRenderingContext2D,
     axisKindFor(card.meta(card.config.column)?.type ?? "date") ?? "line";
   const lineTickSpan = max - min;
   const mid = (min + max) / 2;
-  ctx.fillText(formatTick(min, lineTickKind, lineTickSpan), frame.left, frame.top + frame.plotH + 16 * ui);
+  xTickText(card, ctx, frame, formatTick(min, lineTickKind, lineTickSpan), frame.left);
   const midLabel = formatTick(mid, lineTickKind, lineTickSpan);
-  ctx.fillText(
-    midLabel,
-    frame.left + frame.plotW / 2 - ctx.measureText(midLabel).width / 2,
-    frame.top + frame.plotH + 16 * ui,
-  );
+  xTickText(card, ctx, frame, midLabel, frame.left + frame.plotW / 2, frame.left + frame.plotW / 2 - ctx.measureText(midLabel).width / 2);
   const maxLabel = formatTick(max, lineTickKind, lineTickSpan);
-  ctx.fillText(
-    maxLabel,
-    frame.left + frame.plotW - 4 * ui - ctx.measureText(maxLabel).width,
-    frame.top + frame.plotH + 16 * ui,
-  );
+  xTickText(card, ctx, frame, maxLabel, frame.left + frame.plotW, frame.left + frame.plotW - 4 * ui - ctx.measureText(maxLabel).width);
 
   // Hover over a period: the line nearest the pointer, alone, with its colour and row count there.
   card.hitRegions = [];

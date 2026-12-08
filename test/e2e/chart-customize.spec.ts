@@ -61,7 +61,10 @@ test("a new chart shows its data settings; Refine and Format open on a click and
   await expect(control("Group by")).toBeVisible();
   await expect(card.getByRole("button", { name: "+ Add a line" })).toBeHidden();
   await expect(card.getByLabel("Chart title")).toBeHidden();
-  const visible = await card.locator(".chart-sidebar").locator("select, input, button").evaluateAll((all) => all.filter((node) => (node as HTMLElement).checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })).length);
+  // An axis's label angle (Auto, 0°, 45°, 90°, any other) is one control.
+  const visible = await card.locator(".chart-sidebar").locator("select, input, button, .chart-angle").evaluateAll((all) =>
+    all.filter((node) => node.closest(".chart-angle") === node || node.closest(".chart-angle") === null).filter((node) => (node as HTMLElement).checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })).length,
+  );
   expect(visible).toBeLessThanOrEqual(12);
 
   await section("Refine").locator("summary").click();

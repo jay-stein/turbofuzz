@@ -4,6 +4,8 @@ import { buildPart1, buildPart2, buildPart3 } from "./chart-card-build-1.js";
 import { dataDrawerRows, undo, restoreConfig, setColumns, setSources, refreshView, aggregateResult, valueViewDef, refreshValue, syncScope, syncNote, lintNote, syncSummaryText, issueColumns, syncDataIssues, fieldsInUse, setKind, dropSettingsTheNewKindCannotUse, refreshForConfig, setPrimaryColumn, applyColumnDefaults, defaultStepFor, defaultTitle, seriesTarget, resetBinRange, commitBinOptions, refreshBins, xZoomBase, chartScope, canvasLabel, boundFormatter, canDraw } from "./chart-card-data.js";
 import { groupSettings, dock, fieldSlots, toggleSidebar, bindSettingsDismiss, renderSourceOptions, syncSourceControls, syncFieldVisibility, toggleExtraValue, syncExtraValues, setViewShape, pivotRailItems, syncViewShapeOptions, syncPivotOptions, allowsPrimary, syncValueAggOptions, syncOptions, syncChartFilterControls, fillColumnSelect, renderControls, fillPaletteOptions, syncPalette, applyPalette, forgetSettingsDisclosure } from "./chart-card-settings.js";
 import { syncAxesSettings } from "./chart-axes-settings.js";
+import { xLabelRoom } from "./chart-tick-angle.js";
+import { syncXYSections } from "./chart-xy-sections.js";
 import { GRAIN_DAYS, spacingGrain } from "./chart-card-data.js";
 import type { DateTickUnit } from "./chart-axes.js";
 import { type ExportTheme, exportHtml, importChartSpecFile, exportPng, openStats, chartExtract, drawnBins, histogramExtract, exportCsv, chartCsvRows, gridCsvRows, syncDeepDive, openCardMenu, toggleFocus, closeFocus, openExportMenu, downloadChartSpec, downloadChartCode, downloadBlob } from "./chart-card-export.js";
@@ -1845,6 +1847,7 @@ export class ChartCard {
     this.drawReferenceLines(ctx);
     // The Axes settings offer what this draw's axes are.
     syncAxesSettings(this);
+    syncXYSections(this);
     this.drawBrushOverlay(ctx);
     this.drawSelection(ctx);
     if (this.selectionSlot !== null) {
@@ -2193,7 +2196,8 @@ export class ChartCard {
     // A heatmap's colour key sits above its grid, in room of its own, so it covers no cell.
     const keyRoom = this.config.kind === "heatmap" && this.panelUi === null && legendOn(this) ? 26 : 0;
     const top = ((this.panelUi !== null ? 24 : this.plotHasHeadline ? (drawnTitle ? 40 : bareMap ? 6 : 28) : 58) + keyRoom) * ui;
-    const bottom = (this.panelUi !== null ? 26 : bareMap ? 6 : 40 + (xTitle ? 14 : 0)) * ui;
+    // Tilted X labels hang below the axis: the room grows to hold them (chart-tick-angle.ts).
+    const bottom = (this.panelUi !== null ? 26 : bareMap ? 6 : 40 + (xTitle ? 14 : 0)) * ui + (bareMap ? 0 : xLabelRoom(this, ui));
     return {
       ui,
       left,

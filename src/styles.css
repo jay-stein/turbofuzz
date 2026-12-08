@@ -9108,6 +9108,159 @@ select.chart-number {
   flex-wrap: wrap;
 }
 
+.chart-axis-scale {
+  display: grid;
+  gap: 6px;
+}
+
+.chart-axis-scale[open] > summary {
+  margin-bottom: 2px;
+}
+
+.chart-axis-scale-title {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.chart-axis-foot.hidden,
+.chart-axis-scale.hidden,
+.chart-angle.hidden {
+  display: none;
+}
+
+/* A label angle: Auto and three angles as one segmented control, then a box for any other. */
+.chart-angle-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.chart-angle-btn {
+  padding: 3px 7px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.chart-angle-btn:first-child {
+  border-left: 0;
+}
+
+.chart-angle-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.chart-card .chart-angle .chart-angle-input {
+  width: 40px;
+  padding: 3px 5px;
+  appearance: textfield;
+}
+
+.chart-angle .chart-angle-input::-webkit-inner-spin-button,
+.chart-angle .chart-angle-input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.chart-angle {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.chart-angle .chart-angle-btn {
+  padding: 3px 5px;
+  font-size: 12px;
+}
+
+/* The add-a-value list sits in a flex column: the sidebar's 60% flex-basis for lists would set its
+   height there, not its width, and squeeze it to a sliver. */
+.chart-card .chart-sidebar .chart-extra-values .chart-extra-add {
+  flex: none;
+  max-width: none;
+}
+
+/* A date axis's tick unit and format lists keep room for their words beside the boxes. */
+.chart-card-layout.docked .chart-sidebar .chart-xy .chart-tag > select.chart-axis-select {
+  flex: none;
+  width: auto;
+  min-width: 96px;
+  max-width: 140px;
+}
+
+/* The X axis and Y axis boxes (chart-xy-sections.ts): a tint and a badge each, to match the plot. */
+.chart-xy {
+  --xy: #0f766e;
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 10px 10px;
+  border: 1px solid color-mix(in srgb, var(--xy) 40%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--xy) 8%, var(--panel));
+}
+
+.chart-xy-y {
+  --xy: #7c3aed;
+}
+
+.chart-xy.hidden {
+  display: none;
+}
+
+.chart-xy-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.chart-xy-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--xy);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.chart-xy-where {
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+.chart-xy-body {
+  display: grid;
+  gap: 8px;
+}
+
+/* The box names the axis: the row's own "X axis" line would say it twice. */
+.chart-xy .chart-axis-name {
+  display: none;
+}
+
+/* A chart without axes (a map, a treemap) keeps its fields in plain groups. */
+.chart-xy.plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.chart-xy.plain .chart-xy-head {
+  display: none;
+}
+
 .chart-axis-status {
   font-size: var(--fs-sm);
   color: var(--danger, #c0392b);

@@ -29,6 +29,9 @@ export interface ChartAxes {
   xEvery?: { unit: DateTickUnit; n: number } | null;
   /** A date axis: how each tick reads. */
   xFormat?: DateTickFormat;
+  /** Tick labels' angle in degrees, 0–90 (chart-tick-angle.ts); unset is Auto. */
+  xAngle?: number | null;
+  yAngle?: number | null;
 }
 
 export const DATE_FORMAT_LABELS: Record<DateTickFormat, string> = {

@@ -6,9 +6,24 @@
 import type { ChartCard } from "./chart-card.js";
 import { el } from "./dom.js";
 import { DATE_FORMAT_LABELS, axesSet, type ChartAxes, type DateTickFormat, type DateTickUnit } from "./chart-axes.js";
+import { cleanAngle, userAngle } from "./chart-tick-angle.js";
+
+/** An axis's label angle: Auto, three common angles, and a box for any other. */
+interface AngleControl {
+  root: HTMLElement;
+  presets: HTMLButtonElement[];
+  custom: HTMLInputElement;
+}
 
 interface AxesControls {
   root: HTMLElement;
+  xAngle: AngleControl;
+  yAngle: AngleControl;
+  /** The reset button and the status line, under both axes. */
+  foot: HTMLElement;
+  /** Each axis's range and ticks: shown only for an axis of numbers or dates. */
+  xScale: HTMLDetailsElement;
+  yScale: HTMLDetailsElement;
   xRow: HTMLElement;
   yRow: HTMLElement;
   none: HTMLElement;
@@ -52,6 +67,75 @@ function field(label: string, control: HTMLElement): HTMLElement {
 
 const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
+const ANGLES: readonly (number | null)[] = [null, 0, 45, 90];
+
+/** Chart types whose tick labels take an angle (chart-tick-angle.ts). */
+const ANGLE_KINDS: ReadonlySet<string> = new Set(["histogram", "line", "bar", "barplot", "scatter", "density", "box", "heatmap", "bubble"]);
+
+/** Whether anything is set on the axes, label angles included. */
+function anySet(axes: ChartAxes | undefined): boolean {
+  return axesSet(axes) || cleanAngle(axes?.xAngle) !== null || cleanAngle(axes?.yAngle) !== null;
+}
+
+function angleControl(card: ChartCard, axis: "x" | "y"): AngleControl {
+  const name = axis === "x" ? "X" : "Y";
+  const presets = ANGLES.map((angle) =>
+    el(
+      "button",
+      {
+        class: "chart-angle-btn",
+        type: "button",
+        "data-angle": angle === null ? "auto" : String(angle),
+        "aria-pressed": "false",
+        title: angle === null ? (axis === "x" ? "Level, tilted 45° only when the labels would clash" : "Level") : `${name} axis labels at ${angle}°`,
+      },
+      [angle === null ? "Auto" : `${angle}°`],
+    ) as HTMLButtonElement,
+  );
+  const custom = el("input", {
+    class: "text-input chart-axis-input chart-angle-input",
+    type: "number",
+    min: "0",
+    max: "90",
+    step: "1",
+    placeholder: "°",
+    "aria-label": `${name} axis label angle in degrees`,
+    title: "Any angle from 0° (level) to 90° (upright)",
+  }) as HTMLInputElement;
+  const set = (angle: number | null): void => {
+    const next: ChartAxes = { ...(card.config.axes ?? {}) };
+    if (axis === "x") next.xAngle = angle;
+    else next.yAngle = angle;
+    if (angle === null) delete next[axis === "x" ? "xAngle" : "yAngle"];
+    card.config.axes = anySet(next) ? next : undefined;
+    card.render();
+  };
+  presets.forEach((button, index) => button.addEventListener("click", () => set(ANGLES[index] ?? null)));
+  custom.addEventListener("change", () => set(custom.value.trim() === "" ? null : cleanAngle(Number(custom.value))));
+  const root = el("div", { class: "chart-tag chart-axis-field chart-angle", role: "group", "aria-label": `${name} axis label angle` }, [
+    el("span", { class: "chart-tag-label" }, ["Labels"]),
+    el("span", { class: "chart-angle-seg" }, presets),
+    custom,
+  ]);
+  return { root, presets, custom };
+}
+
+/** An axis's range and ticks, folded under one line; it opens by itself while anything in it is set. */
+function scaleFold(name: "X" | "Y"): HTMLDetailsElement {
+  const fold = el("details", { class: "chart-axis-scale" }) as HTMLDetailsElement;
+  fold.append(el("summary", { class: "chart-axis-scale-title", title: `Set the ${name} axis's range and where its ticks go` }, ["Range and ticks"]));
+  return fold;
+}
+
+function syncAngle(control: AngleControl, angle: number | null): void {
+  for (const button of control.presets) {
+    const value = button.dataset.angle === "auto" ? null : Number(button.dataset.angle);
+    button.setAttribute("aria-pressed", String(value === angle));
+  }
+  const text = angle === null ? "" : String(angle);
+  if (document.activeElement !== control.custom && control.custom.value !== text) control.custom.value = text;
+}
+
 /** A box's value: a number, a date (as ms), blank (null), or undefined when it does not read. */
 function readValue(box: HTMLInputElement, date: boolean): number | null | undefined {
   const text = box.value.trim();
@@ -67,6 +151,11 @@ function readValue(box: HTMLInputElement, date: boolean): number | null | undefi
 export function buildAxesSettings(card: ChartCard): HTMLElement {
   const c: AxesControls = {
     root: el("div", { class: "chart-side-section chart-axes" }),
+    xAngle: angleControl(card, "x"),
+    yAngle: angleControl(card, "y"),
+    foot: el("div", { class: "chart-axis-foot" }),
+    xScale: scaleFold("X"),
+    yScale: scaleFold("Y"),
     xRow: el("div", { class: "chart-axis-row" }),
     yRow: el("div", { class: "chart-axis-row" }),
     none: el("p", { class: "chart-axis-none hidden" }, ["This chart has no axes to set."]),
@@ -94,21 +183,15 @@ export function buildAxesSettings(card: ChartCard): HTMLElement {
   c.xNumberTicks.append(field("Tick every", c.xStep));
   c.xDateTicks.append(
     el("div", { class: "chart-tag chart-axis-field", role: "group", "aria-label": "X axis tick interval" }, [el("span", { class: "chart-tag-label" }, ["Tick every"]), c.xEveryN, c.xEveryUnit]),
-    field("Labels", c.xFormat),
+    field("Date format", c.xFormat),
   );
-  c.xRow.append(
-    el("div", { class: "chart-axis-name" }, ["X axis"]),
-    el("div", { class: "chart-axis-range" }, [field("Min", c.xMin), field("Max", c.xMax)]),
-    c.xNumberTicks,
-    c.xDateTicks,
-    c.tickNote,
-  );
-  c.yRow.append(
-    el("div", { class: "chart-axis-name" }, ["Y axis"]),
-    el("div", { class: "chart-axis-range" }, [field("Min", c.yMin), field("Max", c.yMax)]),
-    el("div", { class: "chart-axis-ticks" }, [field("Tick every", c.yStep)]),
-  );
-  c.root.append(c.xRow, c.yRow, c.none, el("div", { class: "chart-axis-foot" }, [c.reset, c.status]));
+  c.xScale.append(el("div", { class: "chart-axis-range" }, [field("Min", c.xMin), field("Max", c.xMax)]), c.xNumberTicks, c.xDateTicks, c.tickNote);
+  c.yScale.append(el("div", { class: "chart-axis-range" }, [field("Min", c.yMin), field("Max", c.yMax)]), el("div", { class: "chart-axis-ticks" }, [field("Tick every", c.yStep)]));
+  // The label angle is in view; the range and ticks are one click away, as Refine and Format are.
+  c.xRow.append(el("div", { class: "chart-axis-name" }, ["X axis"]), c.xAngle.root, c.xScale);
+  c.yRow.append(el("div", { class: "chart-axis-name" }, ["Y axis"]), c.yAngle.root, c.yScale);
+  c.foot.append(c.reset, c.status);
+  c.root.append(c.xRow, c.yRow, c.none, c.foot);
   controls.set(card, c);
 
   const apply = (): void => {
@@ -149,9 +232,15 @@ export function buildAxesSettings(card: ChartCard): HTMLElement {
       if (before.xEvery !== undefined && before.xEvery !== null) next.xEvery = before.xEvery;
       if (before.xFormat !== undefined) next.xFormat = before.xFormat;
     }
+    // The label angles have their own buttons: a range change keeps them.
+    if (cleanAngle(before.xAngle) !== null) next.xAngle = before.xAngle;
+    if (cleanAngle(before.yAngle) !== null) next.yAngle = before.yAngle;
     c.status.textContent = problems.join(" · ");
-    if (problems.length > 0) return;
-    card.config.axes = axesSet(next) ? next : undefined;
+    if (problems.length > 0) {
+      c.foot.classList.remove("hidden");
+      return;
+    }
+    card.config.axes = anySet(next) ? next : undefined;
     card.refreshBins();
     card.render();
   };
@@ -177,12 +266,27 @@ export function syncAxesSettings(card: ChartCard): void {
   const xType = card.meta(xColumn)?.type;
   const xShown = card.axisXKind !== null;
   c.xDate = card.axisXKind === "date" || (xShown && (xType === "date" || xType === "datetime"));
-  c.xRow.classList.toggle("hidden", !xShown);
-  c.yRow.classList.toggle("hidden", !card.axisYUsed);
-  c.none.classList.toggle("hidden", xShown || card.axisYUsed);
+  // A chart of named categories has no range to set, but its labels can still be angled.
+  const angled = ANGLE_KINDS.has(kind) && card.panelUi === null;
+  c.xScale.classList.toggle("hidden", !xShown);
+  c.yScale.classList.toggle("hidden", !card.axisYUsed);
+  c.xAngle.root.classList.toggle("hidden", !angled);
+  c.yAngle.root.classList.toggle("hidden", !angled);
+  c.xRow.classList.toggle("hidden", !xShown && !angled);
+  c.yRow.classList.toggle("hidden", !card.axisYUsed && !angled);
+  c.none.classList.toggle("hidden", xShown || card.axisYUsed || angled);
   c.xNumberTicks.classList.toggle("hidden", c.xDate);
   c.xDateTicks.classList.toggle("hidden", !c.xDate);
-  c.reset.disabled = !axesSet(card.config.axes);
+  c.reset.disabled = !anySet(card.config.axes);
+  // Reset shows once there is something to reset, or a box's value is refused.
+  c.foot.classList.toggle("hidden", c.reset.disabled && c.status.textContent === "");
+  // A range or tick that is set is never hidden behind a closed fold.
+  const xSet = [axes.xMin, axes.xMax, axes.xStep].some((value) => typeof value === "number") || (axes.xEvery ?? null) !== null || (axes.xFormat ?? "auto") !== "auto";
+  const ySet = [axes.yMin, axes.yMax, axes.yStep].some((value) => typeof value === "number");
+  if (xSet) c.xScale.open = true;
+  if (ySet) c.yScale.open = true;
+  syncAngle(c.xAngle, userAngle(card, "x"));
+  syncAngle(c.yAngle, userAngle(card, "y"));
   const type = c.xDate ? "date" : "number";
   for (const box of [c.xMin, c.xMax]) {
     if (box.type !== type) {
@@ -217,4 +321,10 @@ export function syncAxesSettings(card: ChartCard): void {
   const note = c.xDate ? card.axisXTickNote : "";
   c.tickNote.textContent = note;
   c.tickNote.classList.toggle("hidden", note === "");
+}
+
+/** The X and Y rows and the reset line, for the X and Y sections to hold (chart-xy-sections.ts). */
+export function axesParts(card: ChartCard): { xRow: HTMLElement; yRow: HTMLElement; foot: HTMLElement } | undefined {
+  const c = controls.get(card);
+  return c === undefined ? undefined : { xRow: c.xRow, yRow: c.yRow, foot: c.foot };
 }

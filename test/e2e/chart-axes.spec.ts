@@ -53,14 +53,17 @@ const card = (page: Page) => page.locator(".chart-card:not(.hidden)");
 const texts = (page: Page): Promise<string[]> =>
   card(page).locator("canvas.chart-canvas").evaluate((canvas) => (window as unknown as { __texts: (c: HTMLCanvasElement) => string[] }).__texts(canvas as HTMLCanvasElement));
 
+/** Each axis's range and ticks sit in its own X axis or Y axis box in the settings, under "Range and ticks". */
 async function openAxes(page: Page) {
-  const axes = card(page).locator('.chart-side-group[data-group="axes"]');
-  if (!(await axes.evaluate((node) => (node as HTMLDetailsElement).open))) await axes.locator("summary").click();
-  return axes;
+  const side = card(page).locator(".chart-sidebar");
+  for (const fold of await side.locator(".chart-xy:not(.hidden) details.chart-axis-scale:not(.hidden)").all()) {
+    if (!(await fold.evaluate((node) => (node as HTMLDetailsElement).open))) await fold.locator("summary").click();
+  }
+  return side;
 }
 
 async function set(page: Page, label: string, value: string): Promise<void> {
-  const box = card(page).locator(`.chart-axes [aria-label="${label}"]`);
+  const box = card(page).locator(`.chart-sidebar [aria-label="${label}"]`);
   await box.fill(value);
   await box.press("Enter");
   await box.blur();
@@ -69,8 +72,11 @@ async function set(page: Page, label: string, value: string): Promise<void> {
 test("a line over dates: X dates, ticks every year in the chosen format, a Y range with a tick every 20, and Undo", async ({ page }) => {
   await chart(page, ["date", "sales"], "Line");
   const axes = await openAxes(page);
-  await expect(axes.locator(".chart-axis-row:not(.hidden) .chart-axis-name")).toHaveText(["X axis", "Y axis"]);
-  await expect(axes.locator('[aria-label="X axis minimum"]')).toHaveAttribute("type", "date");
+  await expect(axes.locator(".chart-xy:not(.hidden) .chart-xy-name")).toHaveText(["X axis", "Y axis"]);
+  // The date field sits in the X box with its range; the value in the Y box with its own.
+  await expect(axes.locator(".chart-xy-x")).toContainText("Date");
+  await expect(axes.locator(".chart-xy-x [aria-label='X axis minimum']")).toHaveAttribute("type", "date");
+  await expect(axes.locator(".chart-xy-y [aria-label='Y axis minimum']")).toBeVisible();
   const rows = card(page).locator(".chart-data-drawer, .chart-data").filter({ hasText: "Data behind this chart" }).first();
   await expect(rows).toContainText("36 rows");
 
@@ -109,4 +115,49 @@ test("a scatter takes a number range on both axes, and its ticks every N", async
   await set(page, "X axis maximum", "130");
   await set(page, "A tick on the X axis every", "5");
   await expect.poll(async () => (await texts(page)).filter((text) => /^1[123]\d$/.test(text))).toEqual(["110", "115", "120", "125", "130"]);
+});
+
+/** Twelve teams with long names, and their points. */
+function teams(): string {
+  const lines = ["team,points"];
+  for (let t = 0; t < 12; t++) for (let r = 0; r < 5; r++) lines.push(`Team number ${t + 1} of the league,${10 + t * 3 + r}`);
+  return lines.join("\n");
+}
+
+test("bar labels: Auto tilts long names so every one shows; 90°, a typed angle and Undo", async ({ page }) => {
+  await page.addInitScript(TEXT_LOG);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({ name: "teams.csv", mimeType: "text/csv", buffer: Buffer.from(teams()) });
+  await page.locator(".nav-row").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".view-tabs button", { hasText: "Chart" }).click();
+  await page.locator(".chart-add-panel").waitFor();
+  for (const name of ["team", "points"]) {
+    await page.locator(".chart-add-field").filter({ has: page.locator(".chart-add-field-name", { hasText: new RegExp(`^${name}$`) }) }).click();
+  }
+  await page.locator(".chart-add-panel").getByRole("button", { name: /^Bar/ }).first().click();
+  await card(page).locator(".chart-canvas").waitFor();
+  const x = card(page).locator(".chart-xy-x");
+  await expect(x.locator(".chart-xy-name")).toHaveText("X axis");
+  await expect(x).toContainText("Category");
+  const angle = x.getByRole("group", { name: "X axis label angle" });
+  await expect(angle.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+  // Level, eight labels at most fit: Auto tilts them and names all twelve teams.
+  const named = async () => new Set((await texts(page)).map((text) => /^Team number (\d+) /.exec(text)?.[1]).filter((n) => n !== undefined)).size;
+  await expect.poll(named).toBe(12);
+
+  await angle.getByRole("button", { name: "90°" }).click();
+  await expect(angle.getByRole("button", { name: "90°" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(named).toBe(12);
+  await angle.getByLabel("X axis label angle in degrees").fill("30");
+  await angle.getByLabel("X axis label angle in degrees").press("Enter");
+  await expect(angle.getByRole("button", { name: "90°" })).toHaveAttribute("aria-pressed", "false");
+  await expect(angle.getByLabel("X axis label angle in degrees")).toHaveValue("30");
+
+  // 0° keeps them level: some are skipped again.
+  await angle.getByRole("button", { name: "0°", exact: true }).click();
+  await expect.poll(named).toBeLessThan(12);
+  await card(page).getByRole("button", { name: "Undo the last change to this chart" }).click();
+  await expect(angle.getByLabel("X axis label angle in degrees")).toHaveValue("30");
 });

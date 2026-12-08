@@ -21,6 +21,7 @@ import type { ChartCard } from "./chart-card.js";
 import type { BubbleLayer, Frame } from "./chart-card-types.js";
 import { refAxisRange } from "./chart-ref-lines.js";
 import { axesSet } from "./chart-axes.js";
+import { noteXClash, xAngle, xLabelRun, xTickText, yTickText } from "./chart-tick-angle.js";
 import { panelGrid } from "./chart-extra.js";
 import { BORDER_DARKER, BORDER_ALPHA, addMarkerPath, leastSquares, cropDensityGrid } from "./chart-card-types.js";
 
@@ -287,12 +288,12 @@ export function drawBubbleGrid(card: ChartCard, ctx: CanvasRenderingContext2D, f
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(formatCompact(value), frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, formatCompact(value), y);
   }
   ctx.textAlign = "center";
   for (const value of xTicks) {
     const x = frame.left + ((value - xMin) / Math.max(1e-12, xMax - xMin)) * frame.plotW;
-    ctx.fillText(formatChartNumber(value), x, frame.top + frame.plotH + 14 * ui);
+    xTickText(card, ctx, frame, formatChartNumber(value), x, x, frame.top + frame.plotH + 14 * ui);
   }
   ctx.textAlign = "left";
 
@@ -1476,12 +1477,11 @@ export function drawHeatmap(card: ChartCard, ctx: CanvasRenderingContext2D, fram
   // last cell is nearly transparent, so every name came out barely visible.
   ctx.fillStyle = frame.dim;
   ctx.textAlign = "center";
+  const levelW = Math.max(8, cellW - 4 * ui);
+  if (xLabels.some((label) => ctx.measureText(label).width > levelW)) noteXClash(card);
+  const labelW = xAngle(card) > 0 ? xLabelRun(card, ui) : levelW;
   xLabels.forEach((label, x) => {
-    ctx.fillText(
-      card.fit(ctx, label, Math.max(8, cellW - 4 * ui)),
-      frame.left + (x + 0.5) * cellW,
-      frame.top + frame.plotH + 16 * ui,
-    );
+    xTickText(card, ctx, frame, card.fit(ctx, label, labelW), frame.left + (x + 0.5) * cellW);
   });
   ctx.textAlign = "right";
   yLabels.forEach((label, y) => {

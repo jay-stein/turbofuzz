@@ -20,6 +20,7 @@ import { bindTitleEdit } from "./chart-title-edit.js";
 import { lineAxisAllowed, relLineOn } from "./chart-rel-line.js";
 import { ROW_ORDER } from "../data/rel-line.js";
 import { buildAxesSettings } from "./chart-axes-settings.js";
+import { buildXYSections, syncXYSections } from "./chart-xy-sections.js";
 
 /**
  * The settings panel in parts. What every chart needs stays in view: its type, its fields, how
@@ -76,9 +77,11 @@ export function groupSettings(card: ChartCard): void {
     card.sidebar.querySelector(".chart-side-map"),
     card.sidebar.querySelector(".chart-side-ref"),
   ]);
-  const axes = group("axes", "Axes", "range, ticks, date labels", [buildAxesSettings(card)]);
+  // Each axis's range, ticks and label angle sit in that axis's own box, with its field.
+  buildAxesSettings(card);
   const format = group("format", "Format", "titles, colours and markers", [settings]);
-  card.sidebar.append(calc, refine, axes, format);
+  card.sidebar.append(calc, refine, format);
+  buildXYSections(card);
 }
 
 /**
@@ -962,6 +965,7 @@ export function renderControls(card: ChartCard): void {
   card.syncDotControls(mapKind, kind === "scatter");
   card.syncRefLines();
   card.syncKindButton();
+  syncXYSections(card);
   // On a map the grid only matters for the heat view: the plain dots need no cells.
   card.gridField.classList.toggle("hidden", mapKind && card.config.mapMode !== "heat");
   (card.gridField.firstElementChild as HTMLElement).textContent = mapKind ? "Heat cells" : "Grid";

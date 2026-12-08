@@ -17,6 +17,7 @@ import { el } from "./dom.js";
 import { openPrompt } from "./dialog.js";
 import type { ChartCard } from "./chart-card.js";
 import type { Frame } from "./chart-card-types.js";
+import { noteXClash, xAngle, xLabelRun, xTickText, yTickText } from "./chart-tick-angle.js";
 import { refAxisTop, setRefAxis } from "./chart-ref-lines.js";
 import { POINT_LIMIT, ANIMATED_KINDS } from "./chart-card-types.js";
 
@@ -648,7 +649,7 @@ export function drawAnimatedHistogram(card: ChartCard, ctx: CanvasRenderingConte
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(formatCount(value), frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, formatCount(value), y);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
@@ -679,19 +680,11 @@ export function drawAnimatedHistogram(card: ChartCard, ctx: CanvasRenderingConte
     axisKindFor(card.meta(card.config.column)?.type ?? "number") ?? "histogram";
   const animTickSpan = hist.max - hist.min;
   const mid = (hist.min + hist.max) / 2;
-  ctx.fillText(formatTick(hist.min, animTickKind, animTickSpan), frame.left, frame.top + frame.plotH + 16 * ui);
+  xTickText(card, ctx, frame, formatTick(hist.min, animTickKind, animTickSpan), frame.left);
   const midLabel = formatTick(mid, animTickKind, animTickSpan);
-  ctx.fillText(
-    midLabel,
-    frame.left + frame.plotW / 2 - ctx.measureText(midLabel).width / 2,
-    frame.top + frame.plotH + 16 * ui,
-  );
+  xTickText(card, ctx, frame, midLabel, frame.left + frame.plotW / 2, frame.left + frame.plotW / 2 - ctx.measureText(midLabel).width / 2);
   const maxLabel = formatTick(hist.max, animTickKind, animTickSpan);
-  ctx.fillText(
-    maxLabel,
-    frame.left + frame.plotW - 4 * ui - ctx.measureText(maxLabel).width,
-    frame.top + frame.plotH + 16 * ui,
-  );
+  xTickText(card, ctx, frame, maxLabel, frame.left + frame.plotW, frame.left + frame.plotW - 4 * ui - ctx.measureText(maxLabel).width);
 
   const time = result.frames[frameIndex]?.label ?? "";
   card.font(ctx, ui, 12, "600");
@@ -877,7 +870,7 @@ export function drawAnimatedBars(card: ChartCard, ctx: CanvasRenderingContext2D,
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(formatCount(value), frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, formatCount(value), y);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
@@ -909,10 +902,12 @@ export function drawAnimatedBars(card: ChartCard, ctx: CanvasRenderingContext2D,
     ctx.fillStyle = frame.dim;
     ctx.textAlign = "center";
     let text = label === "" ? "(blank)" : label;
-    const maxLabelW = Math.max(10, slotW - 6 * ui);
+    const levelW = Math.max(10, slotW - 6 * ui);
+    if (ctx.measureText(text).width > levelW) noteXClash(card);
+    const maxLabelW = xAngle(card) > 0 ? xLabelRun(card, ui) : levelW;
     while (text.length > 2 && ctx.measureText(text).width > maxLabelW) text = text.slice(0, -2);
     if (text !== label) text = `${text}…`;
-    ctx.fillText(text, frame.left + (index + 0.5) * slotW, frame.top + frame.plotH + 16 * ui);
+    xTickText(card, ctx, frame, text, frame.left + (index + 0.5) * slotW);
   });
   ctx.textAlign = "left";
 

@@ -19,6 +19,7 @@ import type { Frame } from "./chart-card-types.js";
 import { refAxisRange, refAxisTop, setRefAxis } from "./chart-ref-lines.js";
 import { axisLo, axisTicks, valueTop, valueY } from "./chart-axes.js";
 import { markColor } from "./chart-mark-colors.js";
+import { noteXClash, xAngle, xLabelRun, xTickText, yTickText } from "./chart-tick-angle.js";
 import { relLineAxisLabels, relLineOn } from "./chart-rel-line.js";
 import { BORDER_DARKER, BORDER_ALPHA, addMarkerPath, DEFAULT_BIN_COUNT, POINT_LIMIT, GROUP_LINE_LIMIT } from "./chart-card-types.js";
 
@@ -927,7 +928,7 @@ export function drawBars(card: ChartCard, ctx: CanvasRenderingContext2D, frame: 
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(yLabel(value), frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, yLabel(value), y);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
@@ -958,16 +959,19 @@ export function drawBars(card: ChartCard, ctx: CanvasRenderingContext2D, frame: 
     ctx.fillStyle = frame.dim;
     ctx.fillText(pctLabel, cx, topY + 11 * ui);
 
-    const maxLabelW = Math.max(10, slotW - 6 * ui);
+    const levelW = Math.max(10, slotW - 6 * ui);
     const fullLabel = bar.label === "" ? "(blank)" : bar.label;
+    if (ctx.measureText(fullLabel).width > levelW) noteXClash(card);
+    const tilted = xAngle(card) > 0;
+    const maxLabelW = tilted ? xLabelRun(card, ui) : levelW;
     let label = fullLabel;
     while (label.length > 2 && ctx.measureText(label).width > maxLabelW) {
       label = label.slice(0, -2);
     }
     if (label !== fullLabel) label = `${label}…`;
     ctx.fillStyle = frame.dim;
-    ctx.fillText(label, cx, frame.top + frame.plotH + 16 * ui);
-    if (bar.other === true) {
+    xTickText(card, ctx, frame, label, cx);
+    if (bar.other === true && !tilted) {
       ctx.fillText("rest", cx, frame.top + frame.plotH + 28 * ui);
     }
   });
@@ -1018,12 +1022,12 @@ export function drawAxes(card: ChartCard, ctx: CanvasRenderingContext2D, frame: 
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(formatTick(value, yKind, ySpan), frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, formatTick(value, yKind, ySpan), y);
   }
   ctx.textAlign = "center";
   for (const value of xTicks) {
     const x = frame.left + ((value - xMin) / (xMax - xMin)) * frame.plotW;
-    ctx.fillText(formatTick(value, xKind, xSpan), x, frame.top + frame.plotH + 16 * ui);
+    xTickText(card, ctx, frame, formatTick(value, xKind, xSpan), x);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
@@ -1138,7 +1142,7 @@ export function drawBox(card: ChartCard, ctx: CanvasRenderingContext2D, frame: F
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(tickLabel(value), frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, tickLabel(value), y);
   }
   ctx.textAlign = "left";
   ctx.beginPath();
@@ -1205,9 +1209,13 @@ export function drawBox(card: ChartCard, ctx: CanvasRenderingContext2D, frame: F
 
     ctx.fillStyle = frame.dim;
     card.font(ctx, ui, 10);
-    const maxWidth = Math.max(10, slot - 6 * ui);
+    const levelWidth = Math.max(10, slot - 6 * ui);
     const label = group.label === "" ? "(blank)" : group.label;
-    ctx.fillText(card.fit(ctx, label, maxWidth), cx, frame.top + frame.plotH + 16 * ui);
+    if (ctx.measureText(label).width > levelWidth) noteXClash(card);
+    // Tilted names fill the room below the plot: the row counts stay in the hover.
+    const tilted = xAngle(card) > 0;
+    xTickText(card, ctx, frame, card.fit(ctx, label, tilted ? xLabelRun(card, ui) : levelWidth), cx);
+    if (tilted) return;
     card.font(ctx, ui, 9);
     ctx.fillText(formatCount(group.count), cx, frame.top + frame.plotH + 27 * ui);
     if (group.other) ctx.fillText("rest", cx, frame.top + frame.plotH + 38 * ui);
@@ -1235,11 +1243,7 @@ export function drawBox(card: ChartCard, ctx: CanvasRenderingContext2D, frame: F
         midY - 8 * ui,
       );
       card.font(ctx, ui, 10);
-      ctx.fillText(
-        card.fit(ctx, label === "" ? "(blank)" : label, Math.max(10, slot - 6 * ui)),
-        cx,
-        frame.top + frame.plotH + 16 * ui,
-      );
+      xTickText(card, ctx, frame, card.fit(ctx, label === "" ? "(blank)" : label, xAngle(card) > 0 ? xLabelRun(card, ui) : Math.max(10, slot - 6 * ui)), cx);
     });
   }
   ctx.textAlign = "left";

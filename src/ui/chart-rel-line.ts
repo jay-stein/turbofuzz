@@ -8,6 +8,7 @@
  */
 import type { ChartCard } from "./chart-card.js";
 import type { Frame } from "./chart-card-types.js";
+import { noteXClash, xAngle, xLabelRun, xTickText, yTickText } from "./chart-tick-angle.js";
 import type { HitRegion } from "./chart-hit-regions.js";
 import type { ColumnMeta } from "../worker/protocol.js";
 import { ROW_ORDER, type RelLineBand, type RelLineStat } from "../data/rel-line.js";
@@ -187,7 +188,7 @@ export function drawRelLine(card: ChartCard, ctx: CanvasRenderingContext2D, fram
     ctx.lineTo(frame.left + frame.plotW, y + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText(formatCompact(value), frame.left - 6 * ui, y + 3 * ui);
+    yTickText(card, ctx, frame, formatCompact(value), y);
   }
   ctx.beginPath();
   ctx.moveTo(frame.left, frame.top + frame.plotH + 0.5);
@@ -198,10 +199,12 @@ export function drawRelLine(card: ChartCard, ctx: CanvasRenderingContext2D, fram
   if (categorical) {
     const labels = result.xLabels ?? [];
     const step = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(frame.plotW / (64 * ui)))));
-    for (let i = 0; i < n; i += step) ctx.fillText(card.fit(ctx, labels[i] === "" ? "(blank)" : (labels[i] ?? ""), 60 * ui * step), xAt(i), base);
+    if (step > 1) noteXClash(card);
+    const width = xAngle(card) > 0 ? xLabelRun(card, ui) : 60 * ui * step;
+    for (let i = 0; i < n; i += step) xTickText(card, ctx, frame, card.fit(ctx, labels[i] === "" ? "(blank)" : (labels[i] ?? ""), width), xAt(i), xAt(i), base);
   } else {
     const ticks = axisTicks(card, "x", xMin, xMax, Math.max(2, Math.floor(frame.plotW / (80 * ui))));
-    for (const value of ticks) if (value >= xMin - xPad && value <= xMax + xPad) ctx.fillText(formatCompact(value), xAt(value), base);
+    for (const value of ticks) if (value >= xMin - xPad && value <= xMax + xPad) xTickText(card, ctx, frame, formatCompact(value), xAt(value), xAt(value), base);
   }
   ctx.textAlign = "left";
 
