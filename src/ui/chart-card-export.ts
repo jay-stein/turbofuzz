@@ -751,8 +751,8 @@ export function openCardMenu(card: ChartCard, anchor: HTMLElement): void {
       },
       {
         label: "Remove chart",
-        title: "Remove this chart…",
-        action: () => card.confirmRemove(),
+        title: "Remove this chart (Undo brings it back)",
+        action: () => card.remove(),
       },
     ],
     "context-menu chart-card-menu",

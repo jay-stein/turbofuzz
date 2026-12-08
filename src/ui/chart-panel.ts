@@ -63,6 +63,7 @@ import {
   pickDefaultCard,
 } from "./chart-utils.js";
 import { el } from "./dom.js";
+import { showToast } from "./toast.js";
 
 export interface ChartsPanelOptions {
   datasetName(): string;
@@ -690,7 +691,7 @@ export class ChartsPanel {
               const current = this.tabStrip.querySelector<HTMLElement>(".charts-tab.active .charts-tab-label");
               if (current !== null) this.renameTab(entry.card, current);
             } },
-            { label: "Remove chart…", title: "Remove this chart (it asks first)", action: () => entry.card.confirmRemove() },
+            { label: "Remove chart", title: "Remove this chart (Undo brings it back)", action: () => entry.card.remove() },
           ], "context-menu", { x: event.clientX, y: event.clientY });
         });
       }
@@ -720,7 +721,7 @@ export class ChartsPanel {
         title: "Remove this chart",
       }, ["×"]);
       close.addEventListener("click", () => {
-        if (entry.type === "card") entry.card.confirmRemove();
+        if (entry.type === "card") entry.card.remove();
         else void this.removeOrphan(entry.root);
       });
       return el("div", { class: `charts-tab-wrap${selected ? " active" : ""}` }, [tab, close]);
@@ -970,7 +971,7 @@ export class ChartsPanel {
           this.peek.highlight(source === this.activeCard() && source.config.source === "" ? actions : null);
         },
         requestSliceBreakdown: this.options.requestSliceBreakdown,
-        onRemove: (target) => this.removeCard(target),
+        onRemove: (target) => this.removeWithUndo(target),
         onDuplicate: (target) => this.duplicateCard(target),
         onTitleChange: (target) => this.syncTabLabel(target),
         onNotice: this.options.onNotice,
@@ -1074,6 +1075,20 @@ export class ChartsPanel {
     this.stale.delete(card);
     card.dispose();
     this.dropEntry(entry);
+  }
+
+  /** Removed at once, no question; a toast's Undo puts the same chart back in the same place. */
+  private removeWithUndo(card: ChartCard): void {
+    const entry = this.entries.find((candidate) => candidate.type === "card" && candidate.card === card);
+    if (entry === undefined) return;
+    const at = this.entries.indexOf(entry);
+    const name = this.entryLabel(entry);
+    const config = chartSpecToConfig(card.getSpec(), this.columns).config ?? card.getConfig();
+    this.removeCard(card);
+    showToast(`Removed “${name}”`, () => {
+      this.addCard(config);
+      this.moveEntry(this.entries[this.entries.length - 1]!, Math.min(at, this.entries.length - 1));
+    });
   }
 
   duplicateCard(card: ChartCard): void {

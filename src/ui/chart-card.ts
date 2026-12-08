@@ -49,7 +49,6 @@ import type { AggregateMessage, ColumnMeta, PivotMessage, GroupedBinsMessage, Re
 import { type AxisFormat, type CategoryBar, CHART_KIND_LABELS, type ChartCardKind, DEFAULT_MAP_MODE, formatChartNumber, formatCompact, describeStep, isGroupable, isIdLikeColumn, isNumericType, isPairKind, looksLikeIdName, VALUE_AGGREGATE_KINDS } from "./chart-utils.js";
 import { el } from "./dom.js";
 import { calcIsShare, calcLabel, calcLag, calcWindow, percentText } from "./chart-calc.js";
-import { openConfirm } from "./dialog.js";
 import { MapRegions, type MapRegionsOptions } from "./map-regions.js";
 import { type MapHtmlPayload } from "./map-html-export.js";
 import { ERROR_BAR_KINDS, type MapViewport, type ValueScale, type BrushRange, type BrushSpace, type MapOverlay, type MapMarkerDraw, type ChartCardOptions, type ChartSeriesTarget, type ChartCardConfig, type ChartSource, type BubbleLayer, type Frame, type RegionRequests } from "./chart-card-types.js";
@@ -1399,16 +1398,9 @@ export class ChartCard {
     return applyPalette(this, value);
   }
 
-  /** Removing a chart asks first: the action is not part of the Recipe. */
-  confirmRemove(): void {
-    void openConfirm({
-      title: "Remove this chart?",
-      body: `“${this.chartName()}” will be removed with its tab. Chart settings are not part of the Recipe, so this cannot be undone with Undo.`,
-      confirmLabel: "Remove",
-      danger: true,
-    }).then((confirmed) => {
-      if (confirmed) this.options.onRemove(this);
-    });
+  /** Removing a chart does not ask (owner: a question adds friction); the panel offers Undo in a toast instead. */
+  remove(): void {
+    this.options.onRemove(this);
   }
 
   syncPlaceholder(): void {

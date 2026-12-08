@@ -696,12 +696,8 @@ test("charts panel adds, duplicates and removes independent cards", async () => 
 
   openCardMenu(cards[1]);
   menuItem("Remove chart").click();
-  const confirmRemove = [...doc.querySelectorAll(".modal .primary")].pop() as unknown as {
-    click(): void;
-  };
-  assert.ok(confirmRemove !== undefined, "removal asks for confirmation");
-  confirmRemove.click();
   await tick();
+  assert.equal(doc.querySelectorAll(".modal").length, 0, "removal does not ask first");
   assert.equal(host.querySelectorAll(".chart-card").length, 2);
 
   assert.equal(host.querySelectorAll(".charts-tab").length, 2, "removing a chart closes its tab");
@@ -995,11 +991,6 @@ test("an emptied chart grid stays empty through column changes", async () => {
   ) as unknown as { click(): void } | undefined;
   assert.ok(remove !== undefined);
   remove.click();
-  const confirmRemove = [...doc.querySelectorAll(".modal .primary")].pop() as unknown as {
-    click(): void;
-  };
-  assert.ok(confirmRemove !== undefined);
-  confirmRemove.click();
   await tick();
   assert.equal(host.querySelectorAll(".chart-card").length, 0);
   panel.setColumns([city(), meta({ name: "amount", type: "number" })]);
@@ -1220,7 +1211,7 @@ test("top-terms bars draw and filter rows by term", async () => {
   card.dispose();
 });
 
-test("the red x removes a chart only after confirmation", async () => {
+test("the red x removes a chart at once, and the toast's Undo brings it back in its place", async () => {
   const window = setupDom();
   captureMockContext(window, []);
   const host = document.createElement("div");
@@ -1229,22 +1220,20 @@ test("the red x removes a chart only after confirmation", async () => {
     meta({ name: "city", type: "category", categories: { labels: ["a", "b"], counts: [1, 1] } }),
   ]);
   panel.addCard({ kind: "bar", column: 0 });
+  panel.addCard({ kind: "histogram", column: 0 });
   await tick();
   const doc = (globalThis as Record<string, unknown>).document as Window["document"];
+  const labels = (): string[] => [...host.querySelectorAll(".charts-tab")].map((tab) => (tab.textContent ?? "").trim());
+  const before = labels();
   (host.querySelector(".charts-tab-close") as unknown as { click(): void }).click();
-  const cancel = [...doc.querySelectorAll(".modal .ghost")].find((button) =>
-    (button.textContent ?? "").includes("Cancel"),
-  );
-  assert.ok(cancel !== undefined, "removal asks for confirmation");
-  (cancel as unknown as { click(): void }).click();
-  assert.equal(host.querySelectorAll(".chart-card").length, 1, "cancel keeps the chart");
-  (host.querySelector(".charts-tab-close") as unknown as { click(): void }).click();
-  const confirm = [...doc.querySelectorAll(".modal .primary")].pop() as unknown as {
-    click(): void;
-  };
-  confirm.click();
   await tick();
-  assert.equal(host.querySelectorAll(".chart-card").length, 0, "confirm removes the chart");
+  assert.equal(doc.querySelectorAll(".modal").length, 0, "removal does not ask first");
+  assert.equal(host.querySelectorAll(".chart-card").length, 1, "the chart goes at once");
+  assert.equal(doc.querySelector(".toast-text")?.textContent, `Removed “${before[0]}”`);
+  (doc.querySelector(".toast-undo") as unknown as { click(): void }).click();
+  await tick();
+  assert.equal(host.querySelectorAll(".chart-card").length, 2, "Undo brings it back");
+  assert.deepEqual(labels(), before, "in its old place");
   panel.dispose();
 });
 
