@@ -88,7 +88,7 @@ test("a line split by 15 carriers: its legend names the column, each line its ow
   // No two lines share a colour (numbered among all 15, the top ten used to repeat some).
   const colours = await legend.locator(".chart-legend-swatch").evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).style.background));
   expect(new Set(colours).size).toBe(11);
-  await expect(legend.locator(".chart-legend-hint")).toHaveText("Click a name to hide it");
+  await expect(legend.locator(".chart-legend-hint")).toHaveText("Click a name to hide it, double-click to show only it");
 
   const shown = await pixels(page);
   await items.filter({ hasText: /^C01$/ }).click();
@@ -97,6 +97,23 @@ test("a line split by 15 carriers: its legend names the column, each line its ow
   expect(await pixels(page)).not.toBe(shown);
   await legend.getByRole("button", { name: "Show all (1 hidden)" }).click();
   await expect(items.filter({ hasText: /^C01$/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page).locator(".chart-note")).toContainText("11 of 15 series shown");
+  await page.waitForTimeout(500);
+
+  // As in Plotly: a double-click shows that name alone; single clicks then add others back; a double-click on the one shown alone shows all.
+  const pressed = () => items.evaluateAll((nodes) => nodes.filter((node) => node.getAttribute("aria-pressed") === "true").map((node) => node.textContent));
+  await items.filter({ hasText: /^C03$/ }).click();
+  await items.filter({ hasText: /^C03$/ }).click();
+  await expect.poll(pressed).toEqual(["C03"]);
+  await page.waitForTimeout(500);
+  await items.filter({ hasText: /^C05$/ }).click();
+  await expect.poll(pressed).toEqual(["C03", "C05"]);
+  await page.waitForTimeout(500);
+  await items.filter({ hasText: /^C05$/ }).click();
+  await page.waitForTimeout(500);
+  await items.filter({ hasText: /^C03$/ }).click();
+  await items.filter({ hasText: /^C03$/ }).click();
+  await expect(items.locator(":scope[aria-pressed=false]")).toHaveCount(0);
   await expect(card(page).locator(".chart-note")).toContainText("11 of 15 series shown");
 });
 

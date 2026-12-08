@@ -12,6 +12,8 @@ export interface LegendEntry {
   hidden: boolean;
   /** Hide it, or show it again. */
   toggle(): void;
+  /** Show it alone: every other entry hidden. */
+  only(): void;
   /** Its colour picker, where the series' colour can be chosen. */
   pick: (() => void) | null;
   /** Right-click: leave its rows out of the chart. */
@@ -37,6 +39,15 @@ function toggled<K>(card: ChartCard, hidden: Set<K>, key: K): () => void {
   };
 }
 
+/** Every key but this one hidden, in one render. */
+function isolated<K>(card: ChartCard, hidden: Set<K>, keys: readonly K[], key: K): () => void {
+  return () => {
+    hidden.clear();
+    for (const other of keys) if (other !== key) hidden.add(other);
+    card.render();
+  };
+}
+
 /**
  * What the legend lists for this chart, or null when its colours name nothing (one series, or a
  * chart without colour groups). The screen and an exported picture both read it, so they agree.
@@ -56,11 +67,12 @@ export function legendModel(card: ChartCard): LegendModel | null {
     return {
       title: groupName,
       showAll: showSplit,
-      entries: card.splitLegend.map(({ label, color }) => ({
+      entries: card.splitLegend.map(({ label, color }, _i, all) => ({
         label,
         color,
         hidden: card.hiddenSplit.has(label),
         toggle: toggled(card, card.hiddenSplit, label),
+        only: isolated(card, card.hiddenSplit, all.map((entry) => entry.label), label),
         pick: () => openSeriesColours(card, label),
         exclude: null,
       })),
@@ -74,11 +86,12 @@ export function legendModel(card: ChartCard): LegendModel | null {
     return {
       title: card.meta(card.config.colorColumn)?.name ?? "",
       showAll: showSplit,
-      entries: labels.map((label, index) => ({
+      entries: labels.map((label, index, all) => ({
         label,
         color: colours[index] ?? card.primaryColor(),
         hidden: card.hiddenSplit.has(label),
         toggle: toggled(card, card.hiddenSplit, label),
+        only: isolated(card, card.hiddenSplit, all, label),
         pick: () => openSeriesColours(card, label),
         exclude: null,
       })),
@@ -102,11 +115,36 @@ export function legendModel(card: ChartCard): LegendModel | null {
       color: card.groupColor(index),
       hidden: card.hiddenGroups.has(code),
       toggle: toggled(card, card.hiddenGroups, code),
+      only: isolated(card, card.hiddenGroups, groups.map((group) => group.code), code),
       pick: null,
       // Without a group column there is nothing to leave out: the browser's own menu stays.
       exclude: card.config.groupColumn < 0 ? null : (at) => card.openExclusionMenu([{ kind: "values", column: card.config.groupColumn, code: card.legendCodeToGroupCode(code) }], at),
     })),
   };
+}
+
+/** Two clicks on the same name within this many milliseconds are a double-click (the legend redraws between them). */
+const DOUBLE_MS = 400;
+let lastClick: { card: ChartCard; label: string; at: number; alone: boolean } | null = null;
+
+/**
+ * As in Plotly: a click hides or shows a name; a double-click shows it alone, and a double-click on the one shown alone
+ * shows them all again. Single clicks after that add names back one by one. The legend is rebuilt on every click, so the
+ * double-click is timed here rather than left to the browser's dblclick, which needs the same element twice.
+ */
+function legendClick(card: ChartCard, model: LegendModel, entry: LegendEntry): void {
+  const now = performance.now();
+  const prev = lastClick;
+  if (prev !== null && prev.card === card && prev.label === entry.label && now - prev.at < DOUBLE_MS) {
+    lastClick = null;
+    if (prev.alone) model.showAll();
+    else entry.only();
+    return;
+  }
+  // Whether this name was the only one shown before the first click: then the double-click shows all.
+  const alone = !entry.hidden && model.entries.every((other) => other === entry || other.hidden);
+  lastClick = { card, label: entry.label, at: now, alone };
+  entry.toggle();
 }
 
 /** The legend above the plot: click a name to hide or show it; its swatch, where it has one, picks its colour. */
@@ -133,7 +171,7 @@ export function syncLegend(card: ChartCard): void {
       { class: `chart-legend-item${entry.hidden ? " off" : ""}`, type: "button", "aria-pressed": entry.hidden ? "false" : "true", title: `${entry.hidden ? "Show" : "Hide"} ${entry.label}` },
       [entry.label],
     ) as HTMLButtonElement;
-    name.addEventListener("click", entry.toggle);
+    name.addEventListener("click", () => legendClick(card, model, entry));
     const exclude = entry.exclude;
     if (exclude !== null) {
       name.addEventListener("contextmenu", (event) => {
@@ -157,7 +195,7 @@ export function syncLegend(card: ChartCard): void {
     all.addEventListener("click", model.showAll);
     card.legendEl.append(all);
   } else if (model.entries.length > 1) {
-    card.legendEl.append(el("span", { class: "chart-legend-hint" }, ["Click a name to hide it"]));
+    card.legendEl.append(el("span", { class: "chart-legend-hint" }, ["Click a name to hide it, double-click to show only it"]));
   }
 }
 
