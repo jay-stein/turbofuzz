@@ -36,6 +36,7 @@ import type { ColumnMeta, TimeSeriesExampleMessage, TimeSeriesMessage } from "..
 import { openSeriesExample } from "./ts-example-rows.js";
 import { downloadCsv } from "./chart-export.js";
 import { buildInsights, chg, escapeHtml, trendRate, measureWord, modelRows, periodName, ratioOf, seasonName, selectedModel, trendShift, type TsAction, type TsFinding, type TsTone } from "./timeseries-findings.js";
+import { mixedWords } from "./timeseries-mixed.js";
 import { rankFormats } from "../parse/date-format.js";
 import { onSettingsChange, readSettings, updateSettings } from "./settings.js";
 import { HOLIDAY_REGIONS, suggestRegion } from "../data/timeseries/holidays.js";
@@ -1192,17 +1193,8 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       : shape.repeatShare >= 0.9
         ? `Each moment in <b>${date}</b> holds <b>${nf.format(usual)} rows</b>`
         : `<b>${Math.round(shape.repeatShare * 100)}%</b> of moments in <b>${date}</b> hold more than one row (usually ${nf.format(usual)})`;
-    // A sum, mean, median, min or max of the rows is one honest series (a total, an average) and fine to forecast: a note, not a warning.
-    // Only first or last among rows that share a moment is a warning: they have no order, so the kept row is arbitrary.
-    const arbitrary = repeats && (c.agg === "first" || c.agg === "last");
-    const whole: Partial<Record<TsAgg, string>> = { sum: "total", mean: "average", twmean: "time-weighted average", median: "median", min: "lowest value", max: "highest value" };
-    const title = arbitrary ? `Each point keeps the ${c.agg} of several rows` : `Each point is the ${whole[c.agg] ?? c.agg} of several rows`;
+    const { title, lead } = mixedWords(c.agg, repeats, shape, where, usual);
     const name = key ? escapeHtml(key.name) : "";
-    const said = arbitrary
-      ? ` Rows at the same moment have no order, so the ${c.agg} one is whichever the file lists ${c.agg}. Change how they combine in the headline, or follow one of them.`
-      : ` This line is their ${whole[c.agg] ?? c.agg}: one series, which trend, seasons and forecasts can work with.`;
-    const lead = `${where}${key ? `, one per <b>${name}</b>` : ""}${shape.most > usual ? ` (up to ${nf.format(shape.most)})` : ""}.${said}`;
-    const tail = key ? ` To follow one <b>${name}</b> instead:` : sug ? ` To follow one <b>${escapeHtml(sug.name)}</b> instead, pick it:` : " To follow just one of them, filter the Table first.";
     const acts: string[] = [];
     if (key) acts.push(`<button type="button" class="primary" data-mixed="one" data-col="${key.column}">One ${name} at a time</button>`);
     else if (sug) {
@@ -1222,11 +1214,11 @@ export function createTimeSeriesPage(host: HTMLElement, options: TimeSeriesPageO
       ? ` <button type="button" class="small charts-peek-toggle ts-peek-btn" data-mixed="rows" title="Peek at up to 100 of the rows behind this line"><svg class="chart-peek-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Data peek</span></button>`
       : "";
     box.classList.toggle("ts-mixed-slim", slim);
-    box.classList.toggle("ts-mixed-note", !arbitrary);
-    const icon = `<div class="ts-mixed-icon" aria-hidden="true">${arbitrary ? "!" : "i"}</div>`;
+    const icon = `<div class="ts-mixed-icon" aria-hidden="true">!</div>`;
+    // Data peek on a line of its own, under the two sentences, not inside them.
     box.innerHTML = slim
       ? `${icon}<div class="ts-mixed-body"><b class="ts-mixed-title">${title}</b>${key || sug ? ` <button type="button" class="ts-link" data-mixed="expand">Choose one…</button>` : ""}${rowsLink}</div>`
-      : `${icon}<div class="ts-mixed-body"><b class="ts-mixed-title">${title}</b><p>${lead}${rowsLink}${tail}</p><div class="ts-mixed-acts">${acts.join("")}</div>${alt}</div>`;
+      : `${icon}<div class="ts-mixed-body"><b class="ts-mixed-title">${title}</b><p>${lead}</p>${rowsLink ? `<div class="ts-mixed-peek">${rowsLink}</div>` : ""}<div class="ts-mixed-acts">${acts.join("")}</div>${alt}</div>`;
     box.dataset.keyCol = String(key?.column ?? sug?.column ?? -1);
     box.dataset.keyKind = key ? "key" : "pick";
     box.dataset.keep = keepKey;

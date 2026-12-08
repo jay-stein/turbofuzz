@@ -49,6 +49,16 @@ export interface SeriesKey {
   coverage: number;
 }
 
+/** A column whose values differ among the rows that share a moment ("across different airlines"). */
+export interface SeriesMix {
+  column: number;
+  name: string;
+  /** Distinct values among the rows. */
+  distinct: number;
+  /** Share of repeated moments whose rows hold more than one of its values. */
+  share: number;
+}
+
 export interface SeriesSpacing {
   /** Typical gap between consecutive moments, in milliseconds. */
   typicalMs: number;
@@ -75,6 +85,8 @@ export interface SeriesShape {
   keys: SeriesKey[];
   /** Columns to pick one series by, best first (a few at most), when the rows mix several. */
   suggest: SeriesSuggestion[];
+  /** When no one column tells the rows of a moment apart: the columns whose values differ among them, broadest groups first. */
+  mixes: SeriesMix[];
   spacing: SeriesSpacing | null;
 }
 
@@ -107,7 +119,7 @@ const KEY_COVERAGE = 0.95;
  * Reads the shape of the rows `keep` selects (all rows when null). `times` are UTC
  * milliseconds per row; candidates are category columns coded per row.
  */
-export function seriesShape(times: Float64Array, keep: Uint8Array | null, candidates: readonly ShapeCandidate[], entities: readonly EntityCandidate[] = []): SeriesShape {
+export function seriesShape(times: Float64Array, keep: Uint8Array | null, candidates: readonly ShapeCandidate[], entities: readonly EntityCandidate[] = [], wide: readonly ShapeCandidate[] = entities): SeriesShape {
   const idx: number[] = [];
   for (let i = 0; i < times.length; i++) if ((keep === null || keep[i]) && Number.isFinite(times[i])) idx.push(i);
   idx.sort((a, b) => times[a] - times[b]);
@@ -164,8 +176,54 @@ export function seriesShape(times: Float64Array, keep: Uint8Array | null, candid
     repeatShare: moments.length ? runs.length / moments.length : 0,
     keys,
     suggest: suggestSeries(times, idx, entities),
+    mixes: keys.length ? [] : mixesOf(runs, idx, [...candidates, ...wide.filter((w) => !candidates.some((c) => c.column === w.column))]),
     spacing: spacingOf(moments),
   };
+}
+
+/** A column names the rows' make-up when its values differ among the rows of at least this share of repeated moments. */
+const MIX_SHARE = 0.5;
+/** Broad columns named before the finest one: the sentence stays short. */
+const MIX_BROAD = 2;
+/** A column with at least this share of the finest column's values is a copy of it (an airline's code beside its name). */
+const MIX_COPY = 0.5;
+/** Rows a column's values need on average to read as groups, not labels of single rows. */
+const MIX_ROWS_PER_VALUE = 4;
+
+/**
+ * Which columns vary among the rows that share a moment (102 cargo rows a month), when none tells them apart alone: the
+ * two broadest groups (fewest values: a region, an activity type), then the finest text column (the airline), which is
+ * what the rows mostly are. Columns nearly as fine as that one are copies of it and left out; numeric codes come last.
+ */
+export function mixesOf(runs: readonly [number, number][], idx: readonly number[], candidates: readonly ShapeCandidate[]): SeriesMix[] {
+  if (runs.length === 0) return [];
+  const step = Math.max(1, Math.ceil(runs.length / MAX_RUNS));
+  const out: (SeriesMix & { numeric: boolean })[] = [];
+  for (const cand of candidates) {
+    const values = new Set<number>();
+    let checked = 0, varied = 0;
+    for (let r = 0; r < runs.length; r += step) {
+      const [a, b] = runs[r];
+      checked++;
+      const first = cand.codes[idx[a]];
+      let differs = false;
+      for (let k = a; k < b; k++) {
+        const code = cand.codes[idx[k]];
+        if (code >= 0) values.add(code);
+        if (code !== first) differs = true;
+      }
+      if (differs) varied++;
+    }
+    const share = checked ? varied / checked : 0;
+    // A value seen only a couple of times (a note, a row id) names no group.
+    if (share >= MIX_SHARE && values.size >= 2 && values.size * MIX_ROWS_PER_VALUE <= idx.length) out.push({ column: cand.column, name: cand.name, distinct: values.size, share, numeric: cand.numeric === true });
+  }
+  out.sort((x, y) => Number(x.numeric) - Number(y.numeric) || x.distinct - y.distinct || y.share - x.share);
+  const text = out.filter((m) => !m.numeric);
+  const finest = (text.length ? text : out).reduce<(typeof out)[number] | null>((best, m) => (best === null || m.distinct > best.distinct ? m : best), null);
+  if (finest === null) return [];
+  const broad = out.filter((m) => m !== finest && m.distinct < finest.distinct * MIX_COPY).slice(0, MIX_BROAD);
+  return [...broad, finest].map(({ column, name, distinct, share }) => ({ column, name, distinct, share }));
 }
 
 /**

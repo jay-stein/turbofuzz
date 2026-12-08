@@ -47,6 +47,38 @@ test("several rows per moment: the column that tells them apart is named", () =>
   assert.equal(shape.keys[0]!.distinct, 5);
 });
 
+test("when no one column tells the rows apart: the broadest groups, then the finest column, without its copies or row labels", () => {
+  // 24 rows a month: 6 airlines × 2 activity types × 2 regions. No column alone is unique per month.
+  const months = 40, perMonth = 24;
+  const n = months * perMonth;
+  const col = (): Int32Array => new Int32Array(n);
+  const times = new Float64Array(n), airline = col(), activity = col(), region = col(), flag = col(), carrierId = col(), note = col();
+  for (let m = 0; m < months; m++) for (let k = 0; k < perMonth; k++) {
+    const i = m * perMonth + k;
+    times[i] = m * 30 * DAY;
+    airline[i] = k % 6;
+    activity[i] = Math.floor(k / 6) % 2;
+    region[i] = Math.floor(k / 12);
+    flag[i] = 0; // the same in every row: says nothing about the make-up
+    carrierId[i] = k % 6 + 100; // the airline again, as a numeric code: a copy
+    note[i] = i; // a different value on every row: a label, not a group
+  }
+  const shape = seriesShape(times, null, [
+    { column: 1, name: "airline", codes: airline },
+    { column: 2, name: "activity", codes: activity },
+    { column: 3, name: "region", codes: region },
+    { column: 4, name: "flag", codes: flag },
+    { column: 5, name: "carrier id", codes: carrierId, numeric: true },
+  ], [], [{ column: 6, name: "note", codes: note }]);
+  assert.deepEqual(shape.keys, []);
+  assert.deepEqual(shape.mixes.map((m) => [m.name, m.distinct]), [["activity", 2], ["region", 2], ["airline", 6]]);
+});
+
+test("a column that tells the rows apart is the answer, so no make-up list is given", () => {
+  const { times, series } = interleaved(100, 4, DAY);
+  assert.deepEqual(seriesShape(times, null, [{ column: 1, name: "store", codes: series }]).mixes, []);
+});
+
 test("one group's rows make one series again", () => {
   const { times, series } = interleaved(100, 4, DAY);
   const keep = Uint8Array.from(series, (s) => (s === 2 ? 1 : 0));

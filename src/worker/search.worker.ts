@@ -2671,8 +2671,9 @@ function handleGetTimeSeries(message: GetTimeSeriesRequest): void {
     const { rowGroup, times } = cache.input;
     const keep = config.group >= 0 ? Uint8Array.from(rowGroup, (g) => (g === config.group ? 1 : 0)) : null;
     // Suggestions are for the whole series; once one value is picked, the rows are already one series.
-    if (config.group < 0) cache.entities ??= cache.keep.length === times.length ? entityCandidates(dataset, cache.keep, message.dateColumn) : [];
-    shape = seriesShape(times, keep, cache.candidates, config.group < 0 ? cache.entities ?? [] : []);
+    // The many-valued columns also say what the rows are made of ("across 135 Operating Airline values"), picked or not.
+    cache.entities ??= cache.keep.length === times.length ? entityCandidates(dataset, cache.keep, message.dateColumn) : [];
+    shape = seriesShape(times, keep, cache.candidates, config.group < 0 ? cache.entities : [], cache.entities);
     cache.shapes.set(config.group, shape);
   }
   post({ type: "timeSeries", requestId: message.requestId, snapshot, shape, ms: performance.now() - started });
