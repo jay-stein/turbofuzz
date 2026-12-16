@@ -42,7 +42,10 @@ test("the worker reports multi-file metadata and source", async () => {
       { name: "b.csv", text: "id,value\n3,c" },
     ],
   });
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  // Wait for the reply itself, not a fixed time: a busy machine or CI runner can be slow.
+  for (let waited = 0; waited < 10_000 && !responses.some((r) => r.type === "loaded"); waited += 10) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
   const loaded = find("loaded", 1) as unknown as {
     source: string;
     rowCount: number;

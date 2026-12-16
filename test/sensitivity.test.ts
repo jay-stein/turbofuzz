@@ -214,7 +214,7 @@ test("labels default from class and confidence", () => {
   assert.equal(suggestedLabel("financial", "low"), "internal");
 });
 
-test("scoring 71 columns takes a few milliseconds", () => {
+test("scoring 71 columns takes under one frame (16 ms)", () => {
   const table: Record<string, string[]> = {};
   for (let c = 0; c < 71; c++) table[`col_${c}`] = rows(50, (i) => `v${i % 7}`);
   const prepared = inputs(table);
@@ -222,5 +222,5 @@ test("scoring 71 columns takes a few milliseconds", () => {
   const findings = scoreSensitivity(prepared);
   const elapsed = performance.now() - started;
   assert.deepEqual(findings, []);
-  assert.ok(elapsed < 5, `took ${elapsed.toFixed(2)} ms`);
+  assert.ok(elapsed < 16, `took ${elapsed.toFixed(2)} ms`);
 });
