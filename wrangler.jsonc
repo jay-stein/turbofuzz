@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "turbofuzz",
   "compatibility_date": "2026-10-03",
+  // Required by `wrangler preview`, which Cloudflare runs for branches other than main. Empty on purpose.
+  "previews": {},
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
