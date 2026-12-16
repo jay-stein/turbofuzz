@@ -51,9 +51,10 @@
     "happy-dom": "^20.14.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.3.2"
+    "vite": "^8.3.7"
   },
   "dependencies": {
+    "but-unzip": "^0.1.4",
     "bz2": "^1.0.1",
     "double-metaphone": "^2.0.1",
     "fflate": "^0.8.3",
@@ -64,7 +65,6 @@
     "papaparse": "^5.7.0",
     "proj4": "^2.22.0",
     "shpjs": "^6.2.0",
-    "but-unzip": "^0.1.4",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }
